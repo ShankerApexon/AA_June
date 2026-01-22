@@ -1,0 +1,55 @@
+{
+       "test_cases": [
+                {
+                    
+                    "test_case_id": "TC_20250108123100",
+                    "user_story_id": "US_20250108123045",
+                    "test_case_title": "Verify 'Forgot Password' link visibility",
+                    "test_case_description": "This test case verifies that the 'Forgot Password' link is visible on the login page.",
+                    "test_priority": "High",
+                    "test_tag":"smoke/sanity/regression/others",
+                    "test_type": "Functional",
+                    "sub_type": "positive",
+                    "preconditions": [
+                        "User is on the login page",
+                        "Application is running and accessible"
+                    ],
+                    "test_data": {},
+                    "test_steps": [
+                        "Open the application",
+                        "Navigate to the login page",
+                        "Verify that the 'Forgot Password' link is visible"
+                    ],
+                    "expected_result": "The 'Forgot Password' link should be visible on the login page.",
+                    "actual_result": "",
+                    "status": "not executed"
+                },
+                {
+                    "test_case_id": "TC_20250108123110",
+                    "user_story_id": "US_20250108123045",
+                    "test_case_title": "Verify password reset via email",
+                    "test_case_description": "This test case verifies that a user can reset their password using their registered email address.",
+                    "test_priority": "Medium",
+                    "test_tag":"smoke/sanity/regression/others",
+                    "test_type": "Functional",
+                    "sub_type": "positive",
+                    "preconditions": [
+                        "User is on the 'Reset Password' page",
+                        "Application is running and accessible"
+                    ],
+                    "test_data": {
+                        "email": "user@example.com"
+                    },
+                    "test_steps": [
+                        "Navigate to the 'Reset Password' page",
+                        "Enter the registered email address",
+                        "Click the 'Submit' button",
+                        "Check the email for a password reset link",
+                        "Click the reset link and set a new password"
+                    ],
+                    "expected_result": "The user should receive a reset link via email and successfully reset their password.",
+                    "actual_result": "",
+                    "status": "not executed"
+                }
+            ]
+        }

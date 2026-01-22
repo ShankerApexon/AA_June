@@ -1,0 +1,12 @@
+{
+    "qafFolderPath": "GenAI_QAF_MavenProject",
+    "appiumJavaFolderPath": "GenAI_AppiumJava",
+    "javaSeleniumFolderPath": "GenAI_JavaSelenium_Project",
+    "onFlyQAFFolderPath": "QAF_OnFly",
+    "testCasePath": "TestCase",
+    "runTimeTestCasePath": "runTimeTestCase",
+    "pafFolderPath": "Paf",
+    "apiTestCasePath": "API_TestCase",
+    "cypressPath": "Cypress",
+    "playwrightPath": "Playwright"
+}

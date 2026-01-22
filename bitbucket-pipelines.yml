@@ -1,0 +1,209 @@
+image: node:20
+
+definitions:
+  steps:
+    - step: &build-step
+        name: Build Fullstack App
+        size: 2x
+        caches:
+          - node
+          - pip
+        script:
+          - apt-get update && apt-get install -y python3.10 python3-pip python3.10-venv zip
+          - python3.10 --version
+          - |
+            echo "Freeing disk space..."
+            docker system prune -af || true
+            df -h
+          - |
+            echo "=== FRONTEND (React) ==="
+            cd react_frontend
+            rm -rf node_modules package-lock.json
+            npm install
+            npm ls rollup || true
+            npm run build
+            cd ..
+          - |
+            echo "=== BACKEND (FastAPI) ==="
+            cd backend
+            python3.10 -m venv antenv
+            source antenv/bin/activate
+            pip install --upgrade pip
+            pip install -r ../requirements.txt
+            deactivate
+            cd ..
+          - |
+            echo "=== MERGE FRONTEND INTO BACKEND STATIC FOLDER ==="
+            mkdir -p backend/static
+            rm -rf backend/static/*
+            if [ -d "react_frontend/dist" ]; then
+              echo "Copying from react_frontend/dist (Vite build)"
+              cp -r react_frontend/dist/* backend/static/
+            elif [ -d "react_frontend/build" ]; then
+              echo "Copying from react_frontend/build (CRA build)"
+              cp -r react_frontend/build/* backend/static/
+            else
+              echo "ERROR: No React build folder found (neither dist nor build)"
+              exit 1
+            fi
+            echo "React build copied successfully. Contents of backend/static:"
+            ls -la backend/static/ | head -20
+          - |
+            echo "=== VERIFY STARTUP SCRIPT ==="
+            if [ ! -f "react_startup.sh" ]; then
+              echo "ERROR: react_startup.sh not found in repository!"
+              exit 1
+            fi
+            echo "✓ react_startup.sh found"
+            ls -la react_startup.sh
+            chmod +x react_startup.sh
+          - |
+            echo "=== CREATE .deployment FILE ==="
+            echo '[config]' > .deployment
+            echo 'SCM_DO_BUILD_DURING_DEPLOYMENT=true' >> .deployment
+            echo 'ENABLE_ORYX_BUILD=false' >> .deployment
+            cat .deployment
+          - |
+            echo "=== PACKAGE FULLSTACK APP ==="
+            zip -r deploy.zip . \
+              -x "**/__pycache__/*" \
+              -x "**/node_modules/*" \
+              -x "**/antenv/*" \
+              -x "**/.git/*" \
+              -x "**/.github/*" \
+              -x "**/venv/*" \
+              -x "**/.venv/*" \
+              -x "**/dist/*" \
+              -x "**/build/*" \
+              -x "**/.vscode/*" \
+              -x "**/.idea/*" \
+              -x "**/*.pyc" \
+              -x "**/.DS_Store" \
+              -x "react_frontend/*" \
+              -x "*.log" \
+              -x "logs/*"
+            echo "Verifying key files are in zip:"
+            unzip -l deploy.zip | grep -E "(react_startup.sh|requirements.txt|\.deployment|config|backend)" | head -20 || echo "WARNING: some required files not found in zip!"
+            echo "Checking for config files:"
+            unzip -l deploy.zip | grep "app.setting.json" || echo "WARNING: app.setting.json not found in zip!"
+            echo "Checking for credential files:"
+            unzip -l deploy.zip | grep "encrypted_credentials.json" || echo "INFO: No encrypted_credentials.json (will be created on first run)"
+            unzip -l deploy.zip | grep "encryption_key.key" || echo "INFO: No encryption_key.key (will be created on first run)"
+        artifacts:
+          - deploy.zip
+
+    - step: &deploy-step
+        name: Deploy to Azure
+        size: 2x
+        deployment: production
+        script:
+          - apt-get update && apt-get install -y zip unzip curl
+          - |
+            echo "=== DOWNLOAD AND EXTRACT ARTIFACT ==="
+            unzip deploy.zip -d .
+          - |
+            echo "=== VERIFY DEPLOYMENT STRUCTURE ==="
+            echo "Deployment structure:"
+            ls -la
+            echo "Checking react_startup.sh:"
+            if [ -f "react_startup.sh" ]; then
+              ls -la react_startup.sh
+              echo "✓ react_startup.sh found"
+            else
+              echo "ERROR: react_startup.sh not found in root!"
+              exit 1
+            fi
+            echo "Checking backend folder:"
+            ls -la backend/ | head -20
+          - |
+            echo "=== MAKE STARTUP SCRIPT EXECUTABLE ==="
+            chmod +x react_startup.sh
+            echo "Startup script permissions:"
+            ls -la react_startup.sh
+          - |
+            echo "=== CREATE .deployment FILE ==="
+            echo '[config]' > .deployment
+            echo 'SCM_DO_BUILD_DURING_DEPLOYMENT=true' >> .deployment
+            echo 'ENABLE_ORYX_BUILD=false' >> .deployment
+            cat .deployment
+          - |
+            echo "=== INSTALL AZURE CLI ==="
+            curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+            az --version
+          - |
+            echo "=== DEPLOY TO AZURE WEB APP ==="
+            az login --service-principal \
+              --username $AZURE_SERVICE_PRINCIPAL_ID \
+              --password $AZURE_SERVICE_PRINCIPAL_SECRET \
+              --tenant $AZURE_TENANT_ID
+            az account set --subscription $AZURE_SUBSCRIPTION_ID
+            DEPLOYMENT_ATTEMPT=1
+            MAX_ATTEMPTS=3
+            while [ $DEPLOYMENT_ATTEMPT -le $MAX_ATTEMPTS ]; do
+              echo "Deployment attempt $DEPLOYMENT_ATTEMPT of $MAX_ATTEMPTS..."
+              if az webapp deployment source config-zip \
+                --resource-group $AZURE_RESOURCE_GROUP \
+                --name $AZURE_WEB_APP_NAME \
+                --src deploy.zip \
+                --timeout 600; then
+                echo "Deployment successful on attempt $DEPLOYMENT_ATTEMPT"
+                break
+              else
+                if [ $DEPLOYMENT_ATTEMPT -eq $MAX_ATTEMPTS ]; then
+                  echo "=========================================="
+                  echo "All deployment attempts failed"
+                  echo "=========================================="
+                  echo ""
+                  echo "Error: 409 Conflict - This usually means:"
+                  echo "1. Another deployment is in progress"
+                  echo "2. App Service is restarting"
+                  echo "3. Resource lock on Azure"
+                  echo ""
+                  echo "Solutions:"
+                  echo "1. Wait 2-3 minutes and manually trigger the pipeline again"
+                  echo "2. Check Azure Portal > Deployment Center for ongoing deployments"
+                  echo "3. Restart the App Service in Azure Portal"
+                  echo "4. Check if there are multiple pipelines running simultaneously"
+                  echo "=========================================="
+                  exit 1
+                else
+                  WAIT_TIME=$((DEPLOYMENT_ATTEMPT * 15))
+                  echo "Deployment attempt $DEPLOYMENT_ATTEMPT failed. Waiting ${WAIT_TIME} seconds before retry..."
+                  sleep $WAIT_TIME
+                fi
+              fi
+              DEPLOYMENT_ATTEMPT=$((DEPLOYMENT_ATTEMPT + 1))
+            done
+          - |
+            echo "=========================================="
+            echo "Deployment completed successfully!"
+            echo "=========================================="
+            echo ""
+            echo "CRITICAL: Configure startup command in Azure Portal:"
+            echo ""
+            echo "1. Go to: https://portal.azure.com"
+            echo "2. Navigate to: App Services > $AZURE_WEB_APP_NAME"
+            echo "3. Go to: Configuration > General Settings"
+            echo "4. Find: 'Startup Command' field"
+            echo "5. Set to: react_startup.sh"
+            echo "6. Click: Save"
+            echo "7. Restart the app"
+            echo ""
+            echo "This is a ONE-TIME configuration. After this,"
+            echo "all future deployments will use react_startup.sh automatically."
+            echo "=========================================="
+
+pipelines:
+  default:
+    - step: *build-step
+    - step: *deploy-step
+
+  branches:
+    main:
+      - step: *build-step
+      - step: *deploy-step
+
+  custom:
+    manual-deploy:
+      - step: *build-step
+      - step: *deploy-step

@@ -1,0 +1,34 @@
+{
+    "test_cases": [
+        {
+            "test_case_id": "TC_20250108123100",
+            "user_story_id": "US_20250108123045",
+            "test_case_title": "Verify 'Forgot Password' link visibility",
+            "test_case_description": "This test case verifies that the 'Forgot Password' link is visible on the login page.",
+            "test_priority": "High",
+            "test_tag": "smoke/sanity/regression/others",
+            "test_type": "Functional",
+            "sub_type": "positive",
+            "preconditions": [
+                "User is on the login page",
+                "Application is running and accessible"
+            ],
+            "test_data": {},
+            "test_steps": {
+                "plain_english": [
+                    "Open the application",
+                    "Navigate to the login page",
+                    "Verify that the 'Forgot Password' link is visible"
+                ],
+                "bdd": [
+                    "Given the user is on the login page",
+                    "When the user views the login page",
+                    "Then the 'Forgot Password' link should be visible"
+                ]
+            },
+            "expected_result": "The 'Forgot Password' link should be visible on the login page.",
+            "actual_result": "",
+            "status": "Pending"
+        }
+    ]
+}

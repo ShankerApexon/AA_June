@@ -1,0 +1,16 @@
+{
+    "user_stories": [
+        {
+            "user_story_id": "US_20250108123045",
+            "title": "As a user, I want to reset my password.",
+            "description": "As a registered user, I want to reset my password via email so that I can regain access to my account if I forget my current password.",
+            "acceptance_criteria": [
+                "The user should see a 'Forgot Password' link on the login page.",
+                "Clicking the link should navigate the user to a 'Reset Password' page.",
+                "The user should be prompted to enter their registered email address."
+            ]
+        }        
+    ]
+}
+
+

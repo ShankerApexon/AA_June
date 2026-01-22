@@ -1,0 +1,172 @@
+{
+  "App": {
+    "BaseDir": "{basePath}",
+    "Mode": 0,
+    "Host": "0.0.0.0",
+    "Port": 9000
+  },
+  "Output_Format": "As a [role], I want to [action] so that [benefit].\n\nAcceptance Criteria:\n1. [Criteria 1]\n2. [Criteria 2]\n3. [Criteria 3]",
+  "Error_Message": "An error occurred while processing your input. Please try again.",
+  "Openai": {
+    "API_Type": "azure",
+    "API_Base": "https://genaimodels.openai.azure.com/",
+    "API_Key": "a344c309850f477a9df8da8a542dd2cb",
+    "API_Version": "2023-07-01-preview",
+    "Engine": "gpt-4-32k"
+  },
+  "Azure": {
+    "AzureApiKey": "236f6c743d7f4191b4e9e7aa4e77e4eb",
+    "AzureEndpoint": "https://marriottpoc.openai.azure.com/",
+    "EmbeddingModel": "text-embedding-ada-002"
+  },
+  "AzureCognitiveSearch": {
+    "SearchServiceName": "marriottpocsearchservice",
+    "SearchAdminKey": "zpC00leHvxs5er9ZwEbnBG7smISHcrvymi4qbOW6kmAzSeBVq4VW",
+    "IndexName": "tcop291"
+  },
+  "AWS": {
+    "AccessKey": "AKIA4HOUUMQ5LZBENC6R",
+    "SecretKey": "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",
+    "Region": "ap-south-1",
+    "BedrockModel": "amazon.titan-embed-text-v2:0",
+    "OpenSearchEndpoint": "https://search-assurealpha-vector-zuiztsgxehizsulaz6ak2cnmqi.ap-south-1.es.amazonaws.com",
+    "OpenSearchIndex": "assurealpha-index",
+    "VectorDimensions": 1024,
+    "SimilarityMetric": "cosine",
+    "SimilarityThreshold": 0.8,
+    "UseLocalStorage": false
+  },
+  "AWSBedrock": {
+    "Region": "ap-south-1",
+    "ModelId": "amazon.titan-embed-text-v2:0",
+    "MaxTokens": 8000,
+    "Timeout": 30
+  },
+  "AWSOpenSearch": {
+    "Endpoint": "https://search-assurealpha-vector-zuiztsgxehizsulaz6ak2cnmqi.ap-south-1.es.amazonaws.com",
+    "IndexName": "assurealpha-index",
+    "VectorDimensions": 1024,
+    "SimilarityMetric": "cosine",
+    "BatchSize": 100,
+    "Timeout": 30,
+    "MasterUser": "admin",
+    "MasterPassword": "Admin@123",
+    "UseFGAC": true
+  },
+  "Jira": {
+    "JiraUrl": "https://apexonqesl.atlassian.net/",
+    "Username": "nirmal.kumar@apexon.com",
+    "Jira_API_Token": "ATATT3xFfGF05WepIFP36D0j4iJ3GhefA2qI8KtCbSyjfyGp0P2hEjd18W-PHi8V0elWf-ARjoJIcUrGp45DUQ45KfSm-Iwouzq-a_6Z-QmHZ_GwbnaEfgi0lSGzZ3xk9Mp-y01qOMkHc0bfEBR7UBdJIdUvt11toGBZkn6dEp9N_g4h4g72GKw=C833AF7C",
+    "DefaultProject": "TES",
+    "DefaultIssueTypes": [
+      "Story",
+      "Task",
+      "Bug",
+      "Epic"
+    ],
+    "DefaultStatuses": [
+      "To Do",
+      "In Progress",
+      "In Review",
+      "Done"
+    ],
+    "DefaultPriorities": [
+      "Highest",
+      "High",
+      "Medium",
+      "Low",
+      "Lowest"
+    ],
+    "MaxResults": 100,
+    "Timeout": 30,
+    "RetryAttempts": 3
+  },
+  "Key_Patterns": {
+    "Story": "^[A-Za-z]+-\\d+$",
+    "Project": "^[A-Za-z]+$",
+    "Bug": "^[A-Za-z]+-BUG-\\d+$",
+    "Epic": "^[A-Za-z]+-EPIC-\\d+$"
+  },
+  "JQL_Templates": {
+    "Story": "key = \"{key}\" and type= \"Story\"",
+    "Project": "project = \"{key}\" AND type= \"Story\" ORDER BY created DESC",
+    "Bug": "issuetype = \"Bug\" AND key = \"{key}\"",
+    "Epic": "issuetype = \"Epic\" AND key = \"{key}\""
+  },
+  "script_Authoring": {
+    "Url": "https://parivartakclient.azurewebsites.net/email"
+  },
+  "Domains": {
+    "BFSI": {
+      "description": "Banking, Financial Services, and Insurance domain covering all financial operations",
+      "sub_domains": {
+        "Retail Banking": "Account management, deposits, withdrawals, personal loans",
+        "Corporate Banking": "Business accounts, corporate loans, trade finance",
+        "Investment Banking": "Mergers & acquisitions, capital markets, advisory services",
+        "Wealth Management": "Portfolio management, investment advisory, estate planning",
+        "Insurance": "Life insurance, health insurance, property & casualty, claims processing",
+        "Payment Systems": "Digital payments, card processing, mobile banking",
+        "Risk Management": "Credit risk, market risk, operational risk, compliance",
+        "Regulatory Compliance": "KYC/AML, regulatory reporting, audit trails"
+      }
+    },
+    "Hospitality": {
+      "description": "Hospitality and tourism industry covering hotels, restaurants, and travel services",
+      "sub_domains": {
+        "Hotel Management": "Reservation systems, room management, guest services",
+        "Restaurant Operations": "Point of sale, menu management, table reservations",
+        "Cruise Industry": "Cruise bookings, cabin management, onboard services, shore excursions",
+        "Travel Services": "Flight bookings, tour packages, travel insurance",
+        "Event Management": "Conference bookings, catering services, venue management",
+        "Customer Experience": "Guest feedback, loyalty programs, personalized services",
+        "Revenue Management": "Dynamic pricing, yield management, occupancy optimization",
+        "Operations & Logistics": "Supply chain, inventory management, staff scheduling"
+      }
+    },
+    "Healthcare": {
+      "description": "Medical and healthcare management systems for patient care and clinical operations",
+      "sub_domains": {
+        "Patient Management": "Patient registration, medical history, demographics",
+        "Clinical Operations": "Appointment scheduling, medical procedures, treatment plans",
+        "Electronic Health Records": "Medical records, treatment history, prescriptions",
+        "Pharmacy & Medication": "Medication dispensing, inventory, prescription tracking",
+        "Laboratory Services": "Test ordering, results management, specimen tracking",
+        "Telemedicine": "Virtual consultations, video calls, remote monitoring",
+        "Billing & Insurance": "Medical billing, insurance claims, payment processing",
+        "Administrative Functions": "Staff management, facility management, reporting"
+      }
+    },
+    "Ecommerce": {
+      "description": "Ecommerce",
+      "sub_domains": {
+        "Ecommerce Apparel": "",
+        "Electronics shop": ""
+      }
+    }
+  },
+  "LocalVectorStorage": {
+    "Enabled": true,
+    "StoragePath": "backend/vector_storage",
+    "IndexFile": "vector_index.json"
+  },
+  "storage_provider": "aws",
+  "default_model": {
+    "type": "openai",
+    "model": {
+      "type": "openai",
+      "model": {
+        "type": "openai",
+        "model": "gpt-4"
+      }
+    }
+  },
+  "aws_config": {
+    "access_key": "AKIA4HOUUMQ5LZBENC6R",
+    "secret_key": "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",
+    "region": "ap-south-1",
+    "bedrock_model": "amazon.titan-embed-text-v2:0",
+    "opensearch_endpoint": "https://search-assurealpha-vector-zuiztsgxehizsulaz6ak2cnmqi.ap-south-1.es.amazonaws.com",
+    "opensearch_index": "assurealpha-index"
+  },
+  "azure_config": {}
+}

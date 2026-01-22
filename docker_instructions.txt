@@ -1,0 +1,11 @@
+
+# Build Docker image
+# docker build -t assurealpha .
+
+# Run locally
+# docker run -p 9000:9000 assurealpha
+
+# Push to Azure Container Registry
+# az acr login --name <registry-name>
+# docker tag assurealpha <registry-name>.azurecr.io/assurealpha:latest
+# docker push <registry-name>.azurecr.io/assurealpha:latest

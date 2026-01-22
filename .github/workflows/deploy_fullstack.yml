@@ -1,0 +1,254 @@
+name: Build and Deploy Fullstack App - AssureAlpha
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on GitHub runner
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          docker system prune -af
+          echo "Disk space after cleanup:"
+          df -h
+
+      # === FRONTEND (React) ===
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install frontend dependencies
+        working-directory: ./react_frontend
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install
+          npm ls rollup || true
+
+      - name: Build React app
+        working-directory: ./react_frontend
+        run: npm run build
+
+      # === BACKEND (FastAPI) ===
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: |
+          python -m venv antenv
+          source antenv/bin/activate
+          pip install --upgrade pip
+          pip install -r ../requirements.txt
+
+      # === MERGE FRONTEND INTO BACKEND STATIC FOLDER ===
+      - name: Copy React build to backend/static
+        run: |
+          mkdir -p backend/static
+          rm -rf backend/static/*
+          if [ -d "react_frontend/dist" ]; then
+            echo "Copying from react_frontend/dist (Vite build)"
+            cp -r react_frontend/dist/* backend/static/
+          elif [ -d "react_frontend/build" ]; then
+            echo "Copying from react_frontend/build (CRA build)"
+            cp -r react_frontend/build/* backend/static/
+          else
+            echo "ERROR: No React build folder found (neither dist nor build)"
+            exit 1
+          fi
+          echo "React build copied successfully. Contents of backend/static:"
+          ls -la backend/static/ | head -20
+
+      # === PACKAGE & UPLOAD ===
+      - name: Verify react_startup.sh exists
+        run: |
+          if [ ! -f "react_startup.sh" ]; then
+            echo "ERROR: react_startup.sh not found in repository!"
+            exit 1
+          fi
+          echo "✓ react_startup.sh found"
+          ls -la react_startup.sh
+
+      - name: Make startup script executable
+        run: |
+          chmod +x react_startup.sh
+          echo "Made react_startup.sh executable"
+
+      - name: Create .deployment file for Azure
+        run: |
+          echo '[config]' > .deployment
+          echo 'SCM_DO_BUILD_DURING_DEPLOYMENT=true' >> .deployment
+          echo 'ENABLE_ORYX_BUILD=false' >> .deployment
+          cat .deployment
+
+      - name: Package fullstack app
+        run: |
+          echo "Packaging all files from TestCaseOptPro folder..."
+          zip -r deploy.zip . \
+            -x "**/__pycache__/*" \
+            -x "**/node_modules/*" \
+            -x "**/antenv/*" \
+            -x "**/.git/*" \
+            -x "**/.github/*" \
+            -x "**/venv/*" \
+            -x "**/.venv/*" \
+            -x "**/dist/*" \
+            -x "**/build/*" \
+            -x "**/.vscode/*" \
+            -x "**/.idea/*" \
+            -x "**/*.pyc" \
+            -x "**/.DS_Store" \
+            -x "react_frontend/*" \
+            -x "*.log" \
+            -x "logs/*"
+          echo "Verifying key files are in zip:"
+          unzip -l deploy.zip | grep -E "(react_startup.sh|requirements.txt|\.deployment|config|backend)" | head -20 || echo "WARNING: some required files not found in zip!"
+          echo "Checking for config files:"
+          unzip -l deploy.zip | grep "app.setting.json" || echo "WARNING: app.setting.json not found in zip!"
+          echo "Checking for credential files:"
+          unzip -l deploy.zip | grep "encrypted_credentials.json" || echo "INFO: No encrypted_credentials.json (will be created on first run)"
+          unzip -l deploy.zip | grep "encryption_key.key" || echo "INFO: No encryption_key.key (will be created on first run)"
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: assurealpha-fullstack
+          path: deploy.zip
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: assurealpha-fullstack
+
+      - name: Unzip package
+        run: unzip deploy.zip -d .
+
+      - name: Verify deployment structure
+        run: |
+          echo "Deployment structure:"
+          ls -la
+          echo "Checking react_startup.sh:"
+          if [ -f "react_startup.sh" ]; then
+            ls -la react_startup.sh
+            echo "✓ react_startup.sh found"
+          else
+            echo "ERROR: react_startup.sh not found in root!"
+            exit 1
+          fi
+          echo "Checking backend folder:"
+          ls -la backend/ | head -20
+
+      - name: Make startup script executable
+        run: |
+          chmod +x react_startup.sh
+          echo "Startup script permissions:"
+          ls -la react_startup.sh
+
+      - name: Create .deployment file for Azure
+        run: |
+          echo '[config]' > .deployment
+          echo 'SCM_DO_BUILD_DURING_DEPLOYMENT=true' >> .deployment
+          echo 'ENABLE_ORYX_BUILD=false' >> .deployment
+          cat .deployment
+
+      - name: Deploy to Azure Web App (Attempt 1)
+        id: deploy1
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: assurealpha
+          slot-name: Production
+          package: .
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4BF83053453C4E758524AB7311879D89 }}
+        continue-on-error: true
+
+      - name: Wait and retry on failure
+        if: steps.deploy1.outcome == 'failure'
+        run: |
+          echo "Deployment attempt 1 failed. Waiting 15 seconds before retry..."
+          sleep 15
+
+      - name: Deploy to Azure Web App (Attempt 2)
+        if: steps.deploy1.outcome == 'failure'
+        id: deploy2
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: assurealpha
+          slot-name: Production
+          package: .
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4BF83053453C4E758524AB7311879D89 }}
+        continue-on-error: true
+
+      - name: Wait and final retry
+        if: steps.deploy2.outcome == 'failure'
+        run: |
+          echo "Deployment attempt 2 failed. Waiting 20 seconds before final retry..."
+          sleep 20
+
+      - name: Deploy to Azure Web App (Attempt 3)
+        if: steps.deploy2.outcome == 'failure'
+        id: deploy3
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: assurealpha
+          slot-name: Production
+          package: .
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4BF83053453C4E758524AB7311879D89 }}
+        continue-on-error: true
+
+      - name: Check deployment result
+        if: always() && steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure' && steps.deploy3.outcome == 'failure'
+        run: |
+          echo "=========================================="
+          echo "All deployment attempts failed"
+          echo "=========================================="
+          echo ""
+          echo "Error: 409 Conflict - This usually means:"
+          echo "1. Another deployment is in progress"
+          echo "2. App Service is restarting"
+          echo "3. Resource lock on Azure"
+          echo ""
+          echo "Solutions:"
+          echo "1. Wait 2-3 minutes and manually trigger the workflow again"
+          echo "2. Check Azure Portal > Deployment Center for ongoing deployments"
+          echo "3. Restart the App Service in Azure Portal"
+          echo "4. Check if there are multiple workflows running simultaneously"
+          echo "=========================================="
+          exit 1
+
+      - name: Post-deployment verification
+        run: |
+          echo "=========================================="
+          echo "Deployment completed successfully!"
+          echo "=========================================="
+          echo ""
+          echo "CRITICAL: Configure startup command in Azure Portal:"
+          echo ""
+          echo "1. Go to: https://portal.azure.com"
+          echo "2. Navigate to: App Services > assurealpha-react"
+          echo "3. Go to: Configuration > General Settings"
+          echo "4. Find: 'Startup Command' field"
+          echo "5. Set to: react_startup.sh"
+          echo "6. Click: Save"
+          echo "7. Restart the app"
+          echo ""
+          echo "This is a ONE-TIME configuration. After this,"
+          echo "all future deployments will use react_startup.sh automatically."
+          echo "=========================================="
