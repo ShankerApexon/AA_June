@@ -106,7 +106,7 @@ definitions:
           - apt-get update && apt-get install -y zip unzip curl
           - |
             echo "=== DOWNLOAD AND EXTRACT ARTIFACT ==="
-            unzip deploy.zip -d .
+            unzip -o deploy.zip -d .
           - |
             echo "=== VERIFY DEPLOYMENT STRUCTURE ==="
             echo "Deployment structure:"
