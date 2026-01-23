@@ -1,4 +1,4 @@
-image: node:20
+image: python:3.10
 
 definitions:
   steps:
@@ -9,7 +9,13 @@ definitions:
           - node
           - pip
         script:
-          - apt-get update && apt-get install -y python3.10 python3-pip python3.10-venv zip
+          - |
+            echo "=== INSTALL NODE.JS 20 ==="
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+            apt-get install -y nodejs
+            node --version
+            npm --version
+          - apt-get update && apt-get install -y python3-venv zip
           - python3.10 --version
           - |
             echo "Freeing disk space..."
@@ -100,7 +106,7 @@ definitions:
           - apt-get update && apt-get install -y zip unzip curl
           - |
             echo "=== DOWNLOAD AND EXTRACT ARTIFACT ==="
-            unzip deploy.zip -d .
+            unzip -o deploy.zip -d .
           - |
             echo "=== VERIFY DEPLOYMENT STRUCTURE ==="
             echo "Deployment structure:"
@@ -127,43 +133,54 @@ definitions:
             echo 'ENABLE_ORYX_BUILD=false' >> .deployment
             cat .deployment
           - |
-            echo "=== INSTALL AZURE CLI ==="
-            curl -sL https://aka.ms/InstallAzureCLIDeb | bash
-            az --version
-          - |
             echo "=== DEPLOY TO AZURE WEB APP ==="
-            az login --service-principal \
-              --username $AZURE_SERVICE_PRINCIPAL_ID \
-              --password $AZURE_SERVICE_PRINCIPAL_SECRET \
-              --tenant $AZURE_TENANT_ID
-            az account set --subscription $AZURE_SUBSCRIPTION_ID
+            # Extract username and password from publish profile
+            DEPLOY_USER=$(echo "$AZURE_PUBLISH_PROFILE" | grep -oP 'userName="\K[^"]+' | head -1)
+            DEPLOY_PASS=$(echo "$AZURE_PUBLISH_PROFILE" | grep -oP 'userPWD="\K[^"]+' | head -1)
+
+            if [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_PASS" ]; then
+              echo "ERROR: Could not extract credentials from publish profile"
+              echo "Make sure AZURE_PUBLISH_PROFILE repository variable is set correctly"
+              exit 1
+            fi
+
+            echo "Credentials extracted successfully"
+            echo "Deploy user: $DEPLOY_USER"
+
             DEPLOYMENT_ATTEMPT=1
             MAX_ATTEMPTS=3
             while [ $DEPLOYMENT_ATTEMPT -le $MAX_ATTEMPTS ]; do
               echo "Deployment attempt $DEPLOYMENT_ATTEMPT of $MAX_ATTEMPTS..."
-              if az webapp deployment source config-zip \
-                --resource-group $AZURE_RESOURCE_GROUP \
-                --name $AZURE_WEB_APP_NAME \
-                --src deploy.zip \
-                --timeout 600; then
+              HTTP_STATUS=$(curl -s -o /tmp/deploy_response.txt -w "%{http_code}" \
+                -X POST \
+                -u "$DEPLOY_USER:$DEPLOY_PASS" \
+                --data-binary @deploy.zip \
+                -H "Content-Type: application/zip" \
+                "https://assurealpha.scm.azurewebsites.net/api/zipdeploy?isAsync=false")
+              
+              echo "HTTP Status: $HTTP_STATUS"
+              
+              if [ "$HTTP_STATUS" = "200" ] || [ "$HTTP_STATUS" = "202" ]; then
                 echo "Deployment successful on attempt $DEPLOYMENT_ATTEMPT"
                 break
               else
+                echo "Response:"
+                cat /tmp/deploy_response.txt || true
                 if [ $DEPLOYMENT_ATTEMPT -eq $MAX_ATTEMPTS ]; then
                   echo "=========================================="
                   echo "All deployment attempts failed"
                   echo "=========================================="
                   echo ""
-                  echo "Error: 409 Conflict - This usually means:"
-                  echo "1. Another deployment is in progress"
-                  echo "2. App Service is restarting"
-                  echo "3. Resource lock on Azure"
+                  echo "Error: HTTP $HTTP_STATUS - This usually means:"
+                  echo "1. Another deployment is in progress (409)"
+                  echo "2. Invalid credentials (401)"
+                  echo "3. App Service is restarting"
                   echo ""
                   echo "Solutions:"
                   echo "1. Wait 2-3 minutes and manually trigger the pipeline again"
                   echo "2. Check Azure Portal > Deployment Center for ongoing deployments"
-                  echo "3. Restart the App Service in Azure Portal"
-                  echo "4. Check if there are multiple pipelines running simultaneously"
+                  echo "3. Verify AZURE_PUBLISH_PROFILE is set correctly in Bitbucket"
+                  echo "4. Download a fresh publish profile from Azure Portal"
                   echo "=========================================="
                   exit 1
                 else
@@ -182,7 +199,7 @@ definitions:
             echo "CRITICAL: Configure startup command in Azure Portal:"
             echo ""
             echo "1. Go to: https://portal.azure.com"
-            echo "2. Navigate to: App Services > $AZURE_WEB_APP_NAME"
+            echo "2. Navigate to: App Services > assurealpha"
             echo "3. Go to: Configuration > General Settings"
             echo "4. Find: 'Startup Command' field"
             echo "5. Set to: react_startup.sh"
