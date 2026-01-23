@@ -277,16 +277,7 @@ definitions:
             echo "=========================================="
 
 pipelines:
-  default:
-    - step: *build-step
-    - step: *deploy-step
-
   branches:
     main:
-      - step: *build-step
-      - step: *deploy-step
-
-  custom:
-    manual-deploy:
       - step: *build-step
       - step: *deploy-step

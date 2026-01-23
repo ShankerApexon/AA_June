@@ -29,7 +29,13 @@ function App() {
   }, [email, dispatch]);
 
   return (
-    <BrowserRouter basename={basename}>
+    <BrowserRouter
+      basename={basename}
+      future={{
+        v7_startTransition: true,
+        v7_relativeSplatPath: true,
+      }}
+    >
       <div className="App flex">
         <Sidebar />
         <div className="main w-[85%]" style={{ background: "#9d9c9c26" }}>

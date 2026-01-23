@@ -150,18 +150,24 @@ export default function Dashboard({ setIsAllowed }) {
           }}
         >
           <Card.Body style={{ padding: "15px 20px 0px 20px" }}>
-            <Card.Text>
+            <div>
               <ListGroup>
                 <Table>
-                  <tr>
-                    <th>Total Scripts Generated</th>
-                    <th>
-                      {data ? data.manual + data.userStory + data.fly : 0}
-                    </th>
-                  </tr>
+                  <tbody>
+                    <tr>
+                      <th>Total Scripts Generated</th>
+                      <th>
+                        {data
+                          ? (data.manual || 0) +
+                          (data.userStory || 0) +
+                          (data.fly || 0)
+                          : 0}
+                      </th>
+                    </tr>
+                  </tbody>
                 </Table>
               </ListGroup>
-            </Card.Text>
+            </div>
           </Card.Body>
         </Card>
       </div>
@@ -184,7 +190,9 @@ export default function Dashboard({ setIsAllowed }) {
             Total Scripts Generated
           </Card.Title>
           <Card.Text>
-            {data ? data.manual + data.userStory + data.fly : 0}
+            {data
+              ? (data.manual || 0) + (data.userStory || 0) + (data.fly || 0)
+              : 0}
           </Card.Text>
         </Card.Body>
       </Card> */}
@@ -326,7 +334,7 @@ export default function Dashboard({ setIsAllowed }) {
         >
           <Card.Body>
             <Card.Title>Test Case Details</Card.Title>
-            <Card.Text>
+            <div>
               <ListGroup>
                 <Table striped bordered hover /*variant="dark"*/>
                   <thead>
@@ -415,7 +423,7 @@ export default function Dashboard({ setIsAllowed }) {
                   </tbody>
                 </Table>
               </ListGroup>
-            </Card.Text>
+            </div>
           </Card.Body>
         </Card>
       </div>
