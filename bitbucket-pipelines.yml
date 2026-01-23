@@ -1,4 +1,4 @@
-image: node:20
+image: python:3.10
 
 definitions:
   steps:
@@ -9,7 +9,13 @@ definitions:
           - node
           - pip
         script:
-          - apt-get update && apt-get install -y python3.10 python3-pip python3.10-venv zip
+          - |
+            echo "=== INSTALL NODE.JS 20 ==="
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+            apt-get install -y nodejs
+            node --version
+            npm --version
+          - apt-get update && apt-get install -y python3-venv zip
           - python3.10 --version
           - |
             echo "Freeing disk space..."
