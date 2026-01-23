@@ -134,7 +134,6 @@ definitions:
             cat .deployment
           - |
             echo "=== DEPLOY TO AZURE WEB APP ==="
-            # Extract username and password from publish profile
             DEPLOY_USER=$(echo "$AZURE_PUBLISH_PROFILE" | grep -oP 'userName="\K[^"]+' | head -1)
             DEPLOY_PASS=$(echo "$AZURE_PUBLISH_PROFILE" | grep -oP 'userPWD="\K[^"]+' | head -1)
 
@@ -151,17 +150,82 @@ definitions:
             MAX_ATTEMPTS=3
             while [ $DEPLOYMENT_ATTEMPT -le $MAX_ATTEMPTS ]; do
               echo "Deployment attempt $DEPLOYMENT_ATTEMPT of $MAX_ATTEMPTS..."
+              
               HTTP_STATUS=$(curl -s -o /tmp/deploy_response.txt -w "%{http_code}" \
+                --max-time 300 \
+                --connect-timeout 30 \
                 -X POST \
                 -u "$DEPLOY_USER:$DEPLOY_PASS" \
                 --data-binary @deploy.zip \
                 -H "Content-Type: application/zip" \
-                "https://assurealpha.scm.azurewebsites.net/api/zipdeploy?isAsync=false")
+                "https://assurealpha.scm.azurewebsites.net/api/zipdeploy?isAsync=true")
               
               echo "HTTP Status: $HTTP_STATUS"
               
               if [ "$HTTP_STATUS" = "200" ] || [ "$HTTP_STATUS" = "202" ]; then
-                echo "Deployment successful on attempt $DEPLOYMENT_ATTEMPT"
+                if [ "$HTTP_STATUS" = "202" ]; then
+                  echo "Deployment started asynchronously. Polling for completion..."
+                  MAX_WAIT=600
+                  WAIT_TIME=0
+                  POLL_INTERVAL=15
+                  LAST_STATUS=""
+                  
+                  while [ $WAIT_TIME -lt $MAX_WAIT ]; do
+                    sleep $POLL_INTERVAL
+                    WAIT_TIME=$((WAIT_TIME + POLL_INTERVAL))
+                    
+                    STATUS_RESPONSE=$(curl -s -w "\n%{http_code}" \
+                      --max-time 30 \
+                      -u "$DEPLOY_USER:$DEPLOY_PASS" \
+                      "https://assurealpha.scm.azurewebsites.net/api/deployments" 2>/dev/null || echo "")
+                    
+                    HTTP_CODE=$(echo "$STATUS_RESPONSE" | tail -1)
+                    STATUS_BODY=$(echo "$STATUS_RESPONSE" | sed '$d')
+                    
+                    if [ "$HTTP_CODE" = "200" ]; then
+                      LATEST_DEPLOY=$(echo "$STATUS_BODY" | grep -oP '"id":"\K[^"]+' | head -1 || echo "")
+                      if [ -n "$LATEST_DEPLOY" ]; then
+                        DEPLOY_DETAIL=$(curl -s --max-time 30 \
+                          -u "$DEPLOY_USER:$DEPLOY_PASS" \
+                          "https://assurealpha.scm.azurewebsites.net/api/deployments/$LATEST_DEPLOY" 2>/dev/null || echo "")
+                        
+                        STATUS=$(echo "$DEPLOY_DETAIL" | grep -oP '"status":\s*\K[0-9]+' | head -1 || echo "")
+                        PROGRESS=$(echo "$DEPLOY_DETAIL" | grep -oP '"progress":"\K[^"]+' | head -1 || echo "")
+                        
+                        if [ "$STATUS" != "$LAST_STATUS" ] || [ -n "$PROGRESS" ]; then
+                          echo "Deployment status: $STATUS, progress: ${PROGRESS:-N/A}, waited ${WAIT_TIME}s"
+                          LAST_STATUS="$STATUS"
+                        fi
+                        
+                        if [ "$STATUS" = "4" ]; then
+                          echo "Deployment completed successfully!"
+                          break
+                        elif [ "$STATUS" = "3" ]; then
+                          echo "Deployment failed!"
+                          echo "Deployment details: $DEPLOY_DETAIL"
+                          if [ $DEPLOYMENT_ATTEMPT -eq $MAX_ATTEMPTS ]; then
+                            exit 1
+                          fi
+                          break
+                        fi
+                      fi
+                    fi
+                    
+                    if [ $((WAIT_TIME % 60)) -eq 0 ]; then
+                      echo "Still waiting for deployment... (${WAIT_TIME}s / ${MAX_WAIT}s)"
+                    fi
+                  done
+                  
+                  if [ $WAIT_TIME -ge $MAX_WAIT ]; then
+                    echo "Deployment check timed out after ${MAX_WAIT} seconds"
+                    echo "Deployment may still be in progress. Check Azure Portal for status."
+                    if [ $DEPLOYMENT_ATTEMPT -eq $MAX_ATTEMPTS ]; then
+                      exit 1
+                    fi
+                  fi
+                else
+                  echo "Deployment successful on attempt $DEPLOYMENT_ATTEMPT"
+                fi
                 break
               else
                 echo "Response:"
@@ -175,16 +239,18 @@ definitions:
                   echo "1. Another deployment is in progress (409)"
                   echo "2. Invalid credentials (401)"
                   echo "3. App Service is restarting"
+                  echo "4. Gateway timeout (504) - deployment took too long"
                   echo ""
                   echo "Solutions:"
                   echo "1. Wait 2-3 minutes and manually trigger the pipeline again"
                   echo "2. Check Azure Portal > Deployment Center for ongoing deployments"
                   echo "3. Verify AZURE_PUBLISH_PROFILE is set correctly in Bitbucket"
                   echo "4. Download a fresh publish profile from Azure Portal"
+                  echo "5. Check if deploy.zip file size is reasonable (< 100MB recommended)"
                   echo "=========================================="
                   exit 1
                 else
-                  WAIT_TIME=$((DEPLOYMENT_ATTEMPT * 15))
+                  WAIT_TIME=$((DEPLOYMENT_ATTEMPT * 20))
                   echo "Deployment attempt $DEPLOYMENT_ATTEMPT failed. Waiting ${WAIT_TIME} seconds before retry..."
                   sleep $WAIT_TIME
                 fi
