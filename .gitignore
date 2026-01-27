@@ -24,7 +24,6 @@ share/python-wheels/
 MANIFEST
 *.manifest
 *.spec
-
 # Virtual Environments
 venv/
 env/
@@ -32,7 +31,6 @@ ENV/
 env.bak/
 venv.bak/
 .venv
-
 # IDEs
 .vscode/
 .idea/
@@ -42,7 +40,6 @@ venv.bak/
 .DS_Store
 *.sublime-project
 *.sublime-workspace
-
 # Testing
 .pytest_cache/
 .coverage
@@ -52,23 +49,19 @@ htmlcov/
 coverage.xml
 *.cover
 .hypothesis/
-
 # Logs
 *.log
 logs/
 *.log.*
-
 # Environment variables
 .env.local
 .env.*.local
-
 # Backend specific
 backend/final_testcase_output.json
 newww1
 backend/jsonfiles/**/*.json
 backend/logs/
 backend/vector_storage/*.json
-
 # Frontend (React)
 react_frontend/node_modules/
 react_frontend/dist/
@@ -77,28 +70,23 @@ react_frontend/.vite/
 react_frontend/.cache/
 react_frontend/dist-ssr/
 *.local
-
 # Frontend (Streamlit)
 frontend/__pycache__/
 frontend/.streamlit/
 frontend/logs/
-
 # AWS
 *.pem
 .aws/
-
 # Temporary files
 *.tmp
 *.temp
 *.bak
 *.backup
 .cache/
-
 # OS files
 Thumbs.db
 .DS_Store
 Desktop.ini
-
 # Project specific
 *.xlsx
 *.md
@@ -106,10 +94,8 @@ Desktop.ini
 !CODE_WALKTHROUGH.md
 frontend.zip
 agentic_solution/
-
 # Session logs
 logs/session_*.log
-
 # Build artifacts
 *.pyc
 *.pyo
@@ -123,18 +109,15 @@ backend/generated_artifacts/GenAI_JavaSelenium_Project/
 backend/generated_artifacts/Cypress/
 backend/generated_artifacts/API_TestCase/
 backend/generated_artifacts/autogen_workflows/
-
-
 # Test output and generated test files
 backend/test/
 backend/test-output-*.zip
 backend/test_workflow.py
-
 # Parivartak output folder
 Parivartak/parivartak-azure-open-ai-server/output/
-
 clean_docstrings.py
 .pre-commit-config.yaml
-
 analyze_usage.py
 usage_analysis_report.txt
+
+stop_servers.py

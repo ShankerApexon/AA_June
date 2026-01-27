@@ -144,20 +144,23 @@ def get_platform_commands() -> Dict[str, List[str]]:
 
 
 def kill_process_on_port(port: int) -> bool:
-    try:
-        if sys.platform.startswith("win"):
-            result = subprocess.run(
-                ["netstat", "-ano"], capture_output=True, text=True, timeout=5
-            )
-            pids = []
-            for line in result.stdout.splitlines():
-                if f":{port}" in line and "LISTENING" in line:
-                    parts = line.split()
-                    if parts:
-                        pid = parts[-1]
-                        if pid.isdigit() and pid not in pids:
-                            pids.append(pid)
-            if pids:
+    start_time = time.time()
+    while time.time() - start_time < 10:
+        try:
+            if sys.platform.startswith("win"):
+                result = subprocess.run(
+                    ["netstat", "-ano"], capture_output=True, text=True, timeout=5
+                )
+                pids = []
+                for line in result.stdout.splitlines():
+                    if f":{port}" in line and "LISTENING" in line:
+                        parts = line.split()
+                        if parts:
+                            pid = parts[-1]
+                            if pid.isdigit() and pid not in pids and pid != "0":
+                                pids.append(pid)
+                if not pids:
+                    return True
                 for pid in pids:
                     print_log(
                         "watcher", f"🔪 Killing process {pid} on port {port}", "33"
@@ -165,23 +168,22 @@ def kill_process_on_port(port: int) -> bool:
                     subprocess.run(
                         ["taskkill", "/F", "/PID", pid], capture_output=True, timeout=5
                     )
-                time.sleep(2)
-                return True
-        else:
-            result = subprocess.run(
-                ["lsof", "-ti", f":{port}"], capture_output=True, text=True, timeout=5
-            )
-            pids = result.stdout.strip().split()
-            if pids:
+            else:
+                result = subprocess.run(
+                    ["lsof", "-ti", f":{port}"], capture_output=True, text=True, timeout=5
+                )
+                pids = result.stdout.strip().split()
+                if not pids:
+                    return True
                 for pid in pids:
                     print_log(
                         "watcher", f"🔪 Killing process {pid} on port {port}", "33"
                     )
                     subprocess.run(["kill", "-9", pid], timeout=5)
-                time.sleep(2)
-                return True
-    except Exception as e:
-        print_log("watcher", f"Error killing process on port {port}: {e}", "33")
+            time.sleep(1)
+        except Exception as e:
+            print_log("watcher", f"Error killing process on port {port}: {e}", "33")
+            time.sleep(1)
     return False
 
 

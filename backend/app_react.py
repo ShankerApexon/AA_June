@@ -25,6 +25,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from logger import get_session_id, putlog, reset_session
+from utilities.parivartak_manager import start_parivartak_async
 import httpx
 
 if sys.platform == "win32":
@@ -78,6 +79,11 @@ async def lifespan(app: FastAPI):
         startup_log = putlog("AppStartup")
         startup_log.warning(f"Failed to clear sessions: {e}")
         print(f"WARNING: Failed to clear sessions: {e}")
+    try:
+        print("[Parivartak] Starting Parivartak services...")
+        start_parivartak_async(PARIVARTAK_SERVER_PORT, PARIVARTAK_CLIENT_PORT)
+    except Exception as e:
+        print(f"[Parivartak] Failed to start services: {e}")
     yield
 
 
@@ -278,67 +284,6 @@ if REACT_BUILD_DIR.exists():
 
 
 if __name__ == "__main__":
-
-    def start_parivartak_services():
-        import subprocess
-        import threading
-        import time
-
-        from config.config_file import PARIVARTAK_CLIENT_PORT
-
-        def run_service(cwd, command, name):
-            print(f"[{name}] Starting service in {cwd}...")
-            log_file = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "logs",
-                f"{name}_service.log",
-            )
-            os.makedirs(os.path.dirname(log_file), exist_ok=True)
-            with open(log_file, "w") as f:
-                try:
-                    env = os.environ.copy()
-                    if "Client" in name:
-                        env["PORT"] = str(PARIVARTAK_CLIENT_PORT)
-                        env["BROWSER"] = "none"
-                    process = subprocess.Popen(
-                        command,
-                        cwd=cwd,
-                        shell=True,
-                        stdout=f,
-                        stderr=subprocess.STDOUT,
-                        env=env,
-                    )
-                    print(
-                        f"[{name}] Service started with PID: {process.pid}. Logs: {log_file}"
-                    )
-                except Exception as e:
-                    print(f"[{name}] Failed to start service: {e}")
-
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        repo_root = os.path.dirname(base_dir)
-        parivartak_root = os.path.join(repo_root, "Parivartak")
-        server_dir = os.path.join(parivartak_root, "parivartak-azure-open-ai-server")
-        client_dir = os.path.join(parivartak_root, "parivartak-azure-open-ai-client")
-        if os.path.exists(server_dir) and os.path.exists(client_dir):
-            threading.Thread(
-                target=run_service,
-                args=(server_dir, "npm start", "Parivartak_Server"),
-                daemon=True,
-            ).start()
-            time.sleep(2)
-            threading.Thread(
-                target=run_service,
-                args=(client_dir, "npm start", "Parivartak_Client"),
-                daemon=True,
-            ).start()
-        else:
-            print("[Parivartak] Directories not found, skipping auto-start.")
-
-    try:
-        print("Attempting to auto-start Parivartak services...")
-        start_parivartak_services()
-    except Exception as e:
-        print(f"Failed to auto-start Parivartak services: {e}")
     parser = argparse.ArgumentParser(description="AssureAlpha Backend Server")
     parser.add_argument(
         "--reload",

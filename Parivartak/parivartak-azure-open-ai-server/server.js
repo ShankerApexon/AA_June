@@ -80,18 +80,49 @@ app.post('/qafProcess', upload.single('document'), async (req, res) => {
     }
 
     if (ctx.matches && Array.isArray(ctx.matches)) {
-      for (const match of ctx.matches) {
-        const filterResult = filteringContent(ctx.newName, match, ctx.text, prompt.modifiedTestCasePrompt);
-        ctx.userStoryCount = filterResult.userStoryCount;
-        ctx.artifactDoc = filterResult.artifactDoc;
-        ctx.promptMsg = filterResult.promptMsg;
+      const CONCURRENCY_LIMIT = 5;
+      console.log(`Processing ${ctx.matches.length} QAF test cases with concurrency limit: ${CONCURRENCY_LIMIT}`);
+      const activePromises = new Set();
+      let completedCount = 0;
+      const startTime = Date.now();
+      const results = new Array(ctx.matches.length);
 
-        const testCaseContentResponse = await gpt35Turbo(client, ctx.promptMsg)
-        const testCaseContent = prompt.qafFeatureFilePrompt + testCaseContentResponse
-        const responseContent = await gpt35Turbo(client, testCaseContent)
-        featureFiles.push(responseContent)
-        console.log('Feature file content is printed below...')
+      for (let i = 0; i < ctx.matches.length; i++) {
+        if (activePromises.size >= CONCURRENCY_LIMIT) {
+          await Promise.race(activePromises);
+        }
+
+        const task = (async (index) => {
+          const match = ctx.matches[index];
+          try {
+            const filterResult = filteringContent(ctx.newName, match, ctx.text, prompt.modifiedTestCasePrompt);
+            ctx.userStoryCount = filterResult.userStoryCount;
+            const promptMsg = filterResult.promptMsg;
+
+            const testCaseContentResponse = await gpt35Turbo(client, promptMsg)
+            const testCaseContent = prompt.qafFeatureFilePrompt + testCaseContentResponse
+            const responseContent = await gpt35Turbo(client, testCaseContent)
+            results[index] = responseContent;
+            console.log(`QAF feature file ${index + 1}/${ctx.matches.length} generated`);
+          } catch (err) {
+            console.error(`Error processing QAF case ${index}:`, err);
+            results[index] = '';
+          } finally {
+            completedCount++;
+            if (completedCount % 5 === 0 || completedCount === ctx.matches.length) {
+              const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+              console.log(`QAF Progress: ${completedCount}/${ctx.matches.length} (${elapsed}s)`);
+            }
+          }
+        })(i);
+
+        const promise = task.then(() => activePromises.delete(promise));
+        activePromises.add(promise);
       }
+
+      await Promise.all(activePromises);
+      results.filter(r => r).forEach(r => featureFiles.push(r));
+      console.log(`QAF completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
     } else if (ctx.searchKeyword && Array.isArray(ctx.searchKeyword)) {
       for (const userContent of ctx.searchKeyword) {
         console.log(`User Story ${userContent} not found.`)
@@ -153,9 +184,39 @@ app.post('/stepDef', async (req, res) => {
     const fieldName = 'qafFile'
     const frameworkName = 'qaf'
 
-    for (const featurePrompt of featureFiles) {
-      await stepDefContent(featurePrompt, prompt.qafPageObjectFilePrompt, prompt.qafStepDefinitionPrompt, stepDefFilePath, destFilePath, deContentfileLoc, ctx.newName)
+    const CONCURRENCY_LIMIT = 5;
+    console.log(`Processing ${featureFiles.length} step definitions with concurrency limit: ${CONCURRENCY_LIMIT}`);
+    const activePromises = new Set();
+    let completedCount = 0;
+    const startTime = Date.now();
+
+    for (let i = 0; i < featureFiles.length; i++) {
+      if (activePromises.size >= CONCURRENCY_LIMIT) {
+        await Promise.race(activePromises);
+      }
+
+      const task = (async (index) => {
+        const featurePrompt = featureFiles[index];
+        try {
+          await stepDefContent(featurePrompt, prompt.qafPageObjectFilePrompt, prompt.qafStepDefinitionPrompt, stepDefFilePath, destFilePath, deContentfileLoc, ctx.newName)
+          console.log(`Step definition ${index + 1}/${featureFiles.length} generated`);
+        } catch (err) {
+          console.error(`Error processing step definition ${index}:`, err);
+        } finally {
+          completedCount++;
+          if (completedCount % 5 === 0 || completedCount === featureFiles.length) {
+            const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+            console.log(`StepDef Progress: ${completedCount}/${featureFiles.length} (${elapsed}s)`);
+          }
+        }
+      })(i);
+
+      const promise = task.then(() => activePromises.delete(promise));
+      activePromises.add(promise);
     }
+
+    await Promise.all(activePromises);
+    console.log(`Step definitions completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
 
     await incrementCountInDb(ctx.userStoryCount || 1, ctx.newName, emailToCheck, fieldName, frameworkName)
     const zipFileName = 'project.zip';
@@ -219,26 +280,58 @@ app.post('/javaSeleniumProcess', upload.single('document'), async (req, res) => 
     let generatedClassName = `Test_${sanitizedName}`;
 
     if (matches && Array.isArray(matches)) {
-      // Collect all test case content for the combined test class
+      const CONCURRENCY_LIMIT = 5;
+      console.log(`Processing ${matches.length} Selenium test cases with concurrency limit: ${CONCURRENCY_LIMIT}`);
+      const activePromises = new Set();
+      let completedCount = 0;
+      const startTime = Date.now();
+      const results = new Array(matches.length);
+
+      for (let i = 0; i < matches.length; i++) {
+        if (activePromises.size >= CONCURRENCY_LIMIT) {
+          await Promise.race(activePromises);
+        }
+
+        const task = (async (index) => {
+          const match = matches[index];
+          try {
+            const filterResult = filteringContent(newName, match, text, prompt.seleniumJavaPrompt);
+            const artifactDoc = filterResult.artifactDoc;
+            const promptMsg = filterResult.promptMsg;
+
+            const stepContent = await javaSelenium(artifactDoc, promptMsg);
+            results[index] = { match, stepContent, userStories: filterResult.userStoryCount };
+          } catch (err) {
+            console.error(`Error processing Selenium case ${index}:`, err);
+            results[index] = { match, stepContent: '', userStories: [] };
+          } finally {
+            completedCount++;
+            if (completedCount % 5 === 0 || completedCount === matches.length) {
+              const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+              console.log(`Selenium Progress: ${completedCount}/${matches.length} (${elapsed}s)`);
+            }
+          }
+        })(i);
+
+        const promise = task.then(() => activePromises.delete(promise));
+        activePromises.add(promise);
+      }
+
+      await Promise.all(activePromises);
+      console.log(`Selenium completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+
       let allTestCaseContent = '';
       let allStepContent = '';
-
-      for (const match of matches) {
-        const filterResult = filteringContent(newName, match, text, prompt.seleniumJavaPrompt);
-        userStoryCount = filterResult.userStoryCount;
-        const artifactDoc = filterResult.artifactDoc;
-        const promptMsg = filterResult.promptMsg;
-
-        const stepContent = await javaSelenium(artifactDoc, promptMsg)
-        allTestCaseContent += match + '\n';
-        // Clean and collect the step content for inclusion in the test method
+      for (const result of results) {
+        if (!result) continue;
+        allTestCaseContent += result.match + '\n';
+        userStoryCount = result.userStories;
+        const stepContent = result.stepContent;
         if (stepContent) {
-          // Extract just the method body content (remove class declarations, imports, etc.)
           const methodBodyMatch = stepContent.match(/try\s*\{([\s\S]*?)(?=\}\s*catch|$)/);
           if (methodBodyMatch) {
             allStepContent += methodBodyMatch[1] + '\n';
           } else {
-            // If no try block found, use the content as-is but clean it up
             const cleanedContent = stepContent
               .replace(/package\s+[\w.]+;/g, '')
               .replace(/import\s+[\w.]+;/g, '')
@@ -1089,26 +1182,47 @@ app.post('/appiumStepDef', async (req, res) => {
     const fieldName = 'appiumFile'
     const frameworkName = 'appium'
 
-    for (const pageContent of pageFiles) {
-      const stepPrompt = prompt.appiumJavaStepPrompt + '\n\nPage Object File:\n' + pageContent
+    const CONCURRENCY_LIMIT = 5;
+    console.log(`Processing ${pageFiles.length} Appium step defs with concurrency limit: ${CONCURRENCY_LIMIT}`);
+    const activePromises = new Set();
+    let completedCount = 0;
+    const startTime = Date.now();
 
-      const stepResponseContent = await gpt35Turbo(client, stepPrompt)
-
-      const removeExtraContentRegex = /```.*|Please.*|Sure.*|This.*|Here is.*|^---.*$|^###.*$|^Key Features.*$|^Import Statements.*$/gm;
-      const cleanedStepContent = stepResponseContent.replace(removeExtraContentRegex, '');
-
-      const classNameRegex = /(?<=class )([^\s{]+)/g;
-      const classNameMatch = cleanedStepContent.match(classNameRegex);
-      const className = classNameMatch ? classNameMatch[0] : ctx.newName + 'Test';
-
-      const stepFilePath = ctx.destinationFolder + `/src/tests/${className}.java`
-      try {
-        fs.writeFileSync(stepFilePath, cleanedStepContent);
-        console.log(`Appium Test file ${className}.java generated successfully!`);
-      } catch (err) {
-        console.error(err);
+    for (let i = 0; i < pageFiles.length; i++) {
+      if (activePromises.size >= CONCURRENCY_LIMIT) {
+        await Promise.race(activePromises);
       }
+
+      const task = (async (index) => {
+        const pageContent = pageFiles[index];
+        try {
+          const stepPrompt = prompt.appiumJavaStepPrompt + '\n\nPage Object File:\n' + pageContent
+          const stepResponseContent = await gpt35Turbo(client, stepPrompt)
+          const removeExtraContentRegex = /```.*|Please.*|Sure.*|This.*|Here is.*|^---.*$|^###.*$|^Key Features.*$|^Import Statements.*$/gm;
+          const cleanedStepContent = stepResponseContent.replace(removeExtraContentRegex, '');
+          const classNameRegex = /(?<=class )([^\s{]+)/g;
+          const classNameMatch = cleanedStepContent.match(classNameRegex);
+          const className = classNameMatch ? classNameMatch[0] : ctx.newName + 'Test';
+          const stepFilePath = ctx.destinationFolder + `/src/tests/${className}.java`
+          fs.writeFileSync(stepFilePath, cleanedStepContent);
+          console.log(`Appium Test file ${className}.java generated`);
+        } catch (err) {
+          console.error(`Error processing Appium step ${index}:`, err);
+        } finally {
+          completedCount++;
+          if (completedCount % 5 === 0 || completedCount === pageFiles.length) {
+            const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+            console.log(`Appium Progress: ${completedCount}/${pageFiles.length} (${elapsed}s)`);
+          }
+        }
+      })(i);
+
+      const promise = task.then(() => activePromises.delete(promise));
+      activePromises.add(promise);
     }
+
+    await Promise.all(activePromises);
+    console.log(`Appium completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
 
     await incrementCountInDb(ctx.userStoryCount || 1, ctx.newName, emailToCheck, fieldName, frameworkName)
 
@@ -1142,23 +1256,48 @@ app.post('/cypress', upload.single('document'), async (req, res) => {
     }
 
     if (matches && Array.isArray(matches)) {
-      for (const match of matches) {
-        const filterResult = filteringContent(newName, match, text, prompt.cypressPrompt);
-        const artifactDoc = filterResult.artifactDoc;
-        const promptMsg = filterResult.promptMsg;
+      const CONCURRENCY_LIMIT = 5;
+      console.log(`Processing ${matches.length} Cypress test cases with concurrency limit: ${CONCURRENCY_LIMIT}`);
+      const activePromises = new Set();
+      let completedCount = 0;
+      const startTime = Date.now();
 
-        const cypressResponseContent = await gpt35Turbo(client, promptMsg)
-        const removeExtraContentRegex = /``.*|Please.*|Sure.*|This.*/g;
-        const removeExtraContent = cypressResponseContent.replace(removeExtraContentRegex, '');
-
-        const cypressFile = `${destinationFolder}/${artifactDoc}.js`;
-        try {
-          fs.writeFileSync(cypressFile, removeExtraContent);
-          console.log('Cypress file generated successfully!');
-        } catch (err) {
-          console.error('Error writing Cypress file:', err);
+      for (let i = 0; i < matches.length; i++) {
+        if (activePromises.size >= CONCURRENCY_LIMIT) {
+          await Promise.race(activePromises);
         }
+
+        const task = (async (index) => {
+          const match = matches[index];
+          try {
+            const filterResult = filteringContent(newName, match, text, prompt.cypressPrompt);
+            const artifactDoc = filterResult.artifactDoc;
+            const promptMsg = filterResult.promptMsg;
+
+            const cypressResponseContent = await gpt35Turbo(client, promptMsg)
+            const removeExtraContentRegex = /``.*|Please.*|Sure.*|This.*/g;
+            const removeExtraContent = cypressResponseContent.replace(removeExtraContentRegex, '');
+
+            const cypressFile = `${destinationFolder}/${artifactDoc}.js`;
+            fs.writeFileSync(cypressFile, removeExtraContent);
+            console.log(`Cypress file ${index + 1}/${matches.length} generated`);
+          } catch (err) {
+            console.error(`Error processing Cypress case ${index}:`, err);
+          } finally {
+            completedCount++;
+            if (completedCount % 5 === 0 || completedCount === matches.length) {
+              const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+              console.log(`Cypress Progress: ${completedCount}/${matches.length} (${elapsed}s)`);
+            }
+          }
+        })(i);
+
+        const promise = task.then(() => activePromises.delete(promise));
+        activePromises.add(promise);
       }
+
+      await Promise.all(activePromises);
+      console.log(`Cypress completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
     } else if (searchKeyword && Array.isArray(searchKeyword)) {
       for (const userContent of searchKeyword) {
         console.log(`User Story ${userContent} not found.`)
@@ -1345,31 +1484,49 @@ app.post('/testCase', upload.single('document'), async (req, res) => {
     let userStoryCount = 0;
 
     if (matches && Array.isArray(matches)) {
-      for (const match of matches) {
-        const filterResult = filteringContent(newName, match, text, prompt.testCasePrompt);
-        userStoryCount = filterResult.userStoryCount;
-        const artifactDoc = filterResult.artifactDoc;
-        const promptMsg = filterResult.promptMsg;
+      const CONCURRENCY_LIMIT = 5;
+      console.log(`Processing ${matches.length} Manual Test Cases with concurrency limit: ${CONCURRENCY_LIMIT}`);
+      const activePromises = new Set();
+      let completedCount = 0;
+      const startTime = Date.now();
+      let allUserStories = [];
 
-        const responseContent = await gpt35Turbo(client, promptMsg)
-
-        const testCaseFolderPath = destinationFolder + `/${artifactDoc}.doc`
-        try {
-          fs.writeFileSync(testCaseFolderPath, responseContent, {
-            encoding: 'utf8',
-            flag: 'w',
-            mode: 0o666
-          });
-          console.log(
-            `Additional content successfully added to the ${testCaseFolderPath} file.`
-          );
-        } catch (err) {
-          console.error(
-            `Error adding content to the ${testCaseFolderPath} file:`,
-            err
-          );
+      for (let i = 0; i < matches.length; i++) {
+        if (activePromises.size >= CONCURRENCY_LIMIT) {
+          await Promise.race(activePromises);
         }
+
+        const task = (async (index) => {
+          const match = matches[index];
+          try {
+            const filterResult = filteringContent(newName, match, text, prompt.testCasePrompt);
+            if (filterResult.userStoryCount) allUserStories.push(...(Array.isArray(filterResult.userStoryCount) ? filterResult.userStoryCount : [filterResult.userStoryCount]));
+            const artifactDoc = filterResult.artifactDoc;
+            const promptMsg = filterResult.promptMsg;
+
+            const responseContent = await gpt35Turbo(client, promptMsg)
+            const testCaseFolderPath = destinationFolder + `/${artifactDoc}.doc`
+            fs.writeFileSync(testCaseFolderPath, responseContent, { encoding: 'utf8', flag: 'w', mode: 0o666 });
+            console.log(`Manual TC ${index + 1}/${matches.length} generated`);
+          } catch (err) {
+            console.error(`Error processing Manual TC ${index}:`, err);
+          } finally {
+            completedCount++;
+            if (completedCount % 5 === 0 || completedCount === matches.length) {
+              const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+              console.log(`Manual TC Progress: ${completedCount}/${matches.length} (${elapsed}s)`);
+            }
+          }
+        })(i);
+
+        const promise = task.then(() => activePromises.delete(promise));
+        activePromises.add(promise);
       }
+
+      await Promise.all(activePromises);
+      userStoryCount = allUserStories;
+      console.log(`Manual TC completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+
       const fieldName = 'manualTestCaseFile'
       const frameworkName = 'manualTestCase'
       await incrementCountInDb(userStoryCount, newName, emailToCheck, fieldName, frameworkName)
@@ -1414,32 +1571,51 @@ app.post('/apiTestCase', upload.single('document'), async (req, res) => {
     let userStoryCount = 0;
 
     if (matches && Array.isArray(matches)) {
-      for (const match of matches) {
-        const filterResult = filteringContent(newName, match, text, prompt.apiTestCase);
-        userStoryCount = filterResult.userStoryCount;
-        const artifactDoc = filterResult.artifactDoc;
-        const promptMsg = filterResult.promptMsg;
+      const CONCURRENCY_LIMIT = 5;
+      console.log(`Processing ${matches.length} API Test Cases with concurrency limit: ${CONCURRENCY_LIMIT}`);
+      const activePromises = new Set();
+      let completedCount = 0;
+      const startTime = Date.now();
+      let allUserStories = [];
 
-        const responseContent = await gpt35Turbo(client, promptMsg)
-        const removeRegex = /```.*/g
-        const modResponseContent = responseContent.replace(removeRegex, '')
-        const testCaseFolderPath = destinationFolder + `/${artifactDoc}.json`
-        try {
-          fs.writeFileSync(testCaseFolderPath, modResponseContent, {
-            encoding: 'utf8',
-            flag: 'w',
-            mode: 0o666
-          });
-          console.log(
-            `Additional content successfully added to the ${testCaseFolderPath} file.`
-          );
-        } catch (err) {
-          console.error(
-            `Error adding content to the ${testCaseFolderPath} file:`,
-            err
-          );
+      for (let i = 0; i < matches.length; i++) {
+        if (activePromises.size >= CONCURRENCY_LIMIT) {
+          await Promise.race(activePromises);
         }
+
+        const task = (async (index) => {
+          const match = matches[index];
+          try {
+            const filterResult = filteringContent(newName, match, text, prompt.apiTestCase);
+            if (filterResult.userStoryCount) allUserStories.push(...(Array.isArray(filterResult.userStoryCount) ? filterResult.userStoryCount : [filterResult.userStoryCount]));
+            const artifactDoc = filterResult.artifactDoc;
+            const promptMsg = filterResult.promptMsg;
+
+            const responseContent = await gpt35Turbo(client, promptMsg)
+            const removeRegex = /```.*/g
+            const modResponseContent = responseContent.replace(removeRegex, '')
+            const testCaseFolderPath = destinationFolder + `/${artifactDoc}.json`
+            fs.writeFileSync(testCaseFolderPath, modResponseContent, { encoding: 'utf8', flag: 'w', mode: 0o666 });
+            console.log(`API TC ${index + 1}/${matches.length} generated`);
+          } catch (err) {
+            console.error(`Error processing API TC ${index}:`, err);
+          } finally {
+            completedCount++;
+            if (completedCount % 5 === 0 || completedCount === matches.length) {
+              const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+              console.log(`API TC Progress: ${completedCount}/${matches.length} (${elapsed}s)`);
+            }
+          }
+        })(i);
+
+        const promise = task.then(() => activePromises.delete(promise));
+        activePromises.add(promise);
       }
+
+      await Promise.all(activePromises);
+      userStoryCount = allUserStories;
+      console.log(`API TC completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+
       const fieldName = 'apiTestCaseFile'
       const frameworkName = 'apiTestCase'
       await incrementCountInDb(userStoryCount, newName, emailToCheck, fieldName, frameworkName)
@@ -1609,62 +1785,91 @@ export default defineConfig({
     }
 
     if (matches && Array.isArray(matches)) {
+      const CONCURRENCY_LIMIT = 5;
+      console.log(`Processing ${matches.length} Playwright test cases with concurrency limit: ${CONCURRENCY_LIMIT}`);
+      const activePromises = new Set();
+      let completedCount = 0;
+      const startTime = Date.now();
+
       const allTestData = [];
       const testBlocks = [];
       const importSet = new Set();
+      const results = new Array(matches.length);
 
-      for (const match of matches) {
-        const filterResult = filteringContent(newName, match, text, prompt.playwrightTestDataPrompt);
-        const artifactDoc = filterResult.artifactDoc;
-        const promptMsg = filterResult.promptMsg;
+      for (let i = 0; i < matches.length; i++) {
+        if (activePromises.size >= CONCURRENCY_LIMIT) {
+          await Promise.race(activePromises);
+        }
 
-        const testDataResponseContent = await gpt4(newClient, promptMsg)
+        const task = (async (index) => {
+          const match = matches[index];
+          try {
+            const filterResult = filteringContent(newName, match, text, prompt.playwrightTestDataPrompt);
+            const artifactDoc = filterResult.artifactDoc;
+            const promptMsg = filterResult.promptMsg;
 
-        const regexToRemoveTestDataContent = /```.*/g;
-        const cleanedTestDataContent = removeExtraContent(testDataResponseContent, regexToRemoveTestDataContent);
+            const testDataResponseContent = await gpt4(newClient, promptMsg)
+            const regexToRemoveTestDataContent = /```.*/g;
+            const cleanedTestDataContent = removeExtraContent(testDataResponseContent, regexToRemoveTestDataContent);
 
-        allTestData.push(cleanedTestDataContent);
+            const pagePrompt = `${prompt.playwrightPagePrompt}\nTest Case:\n${match}\n`
+            const pageResponseContent = await gpt4(newClient, pagePrompt)
+            const regexToRemovePageContent = /```.*|(?<!:)\/\/.*|###.*|-.*|^\d+\.\s.*$|This.*/gm;
+            const cleanedPageContent = removeExtraContent(pageResponseContent, regexToRemovePageContent);
 
-        const pagePrompt = `${prompt.playwrightPagePrompt}\nTest Case:\n${match}\n`
-        const pageResponseContent = await gpt4(newClient, pagePrompt)
+            const pageFiles = [];
+            const fullClassRegex = /((?:import[\s\S]*?)\n)?(export\s+(?:default\s+)?class\s+(\w+)[\s\S]*?)(?=(?:\nimport|\nexport|$))/g;
+            let classMatch;
+            while ((classMatch = fullClassRegex.exec(cleanedPageContent)) !== null) {
+              const importBlock = classMatch[1] ? classMatch[1].trim() : "import { Locator, Page } from '@playwright/test';";
+              const classBlock = classMatch[2].trim();
+              const className = classMatch[3];
+              pageFiles.push({ importBlock, classBlock, className });
+            }
 
-        const regexToRemovePageContent = /```.*|(?<!:)\/\/.*|###.*|-.*|^\d+\.\s.*$|This.*/gm;
-        const cleanedPageContent = removeExtraContent(pageResponseContent, regexToRemovePageContent);
+            const stepPrompt = `Test Data:-\n${cleanedTestDataContent}\nPage File:-\n${cleanedPageContent}\nTest Case:\n${match}\n${prompt.playwrightStepPrompt}`
+            const stepResponseContent = await gpt4(newClient, stepPrompt)
+            const regexToRemoveStepContent = /```.*|Here|Please|Ensure|This code.*|note.*|Sure.*|This.*|is the.*|(?<!:)\/\/.*/g;
+            const cleanedStepContent = removeExtraContent(stepResponseContent, regexToRemoveStepContent);
 
-        const fullClassRegex = /((?:import[\s\S]*?)\n)?(export\s+(?:default\s+)?class\s+(\w+)[\s\S]*?)(?=(?:\nimport|\nexport|$))/g;
+            results[index] = { cleanedTestDataContent, pageFiles, cleanedStepContent, artifactDoc };
+            console.log(`Playwright ${index + 1}/${matches.length} generated`);
+          } catch (err) {
+            console.error(`Error processing Playwright case ${index}:`, err);
+            results[index] = null;
+          } finally {
+            completedCount++;
+            if (completedCount % 5 === 0 || completedCount === matches.length) {
+              const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+              console.log(`Playwright Progress: ${completedCount}/${matches.length} (${elapsed}s)`);
+            }
+          }
+        })(i);
 
-        let classMatch;
-        while ((classMatch = fullClassRegex.exec(cleanedPageContent)) !== null) {
-          const importBlock = classMatch[1] ? classMatch[1].trim() : "import { Locator, Page } from '@playwright/test';";
-          const classBlock = classMatch[2].trim();
-          const className = classMatch[3];
+        const promise = task.then(() => activePromises.delete(promise));
+        activePromises.add(promise);
+      }
 
-          const fileContent = `${importBlock}\n\n${classBlock}`;
-          const fileName = `${className}.ts`;
+      await Promise.all(activePromises);
+      console.log(`Playwright completed in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+
+      for (const result of results) {
+        if (!result) continue;
+        allTestData.push(result.cleanedTestDataContent);
+        for (const pf of result.pageFiles) {
+          const fileContent = `${pf.importBlock}\n\n${pf.classBlock}`;
+          const fileName = `${pf.className}.ts`;
           const playwrightPageFilePath = `${pageFolder}/${fileName}`;
-
           fs.writeFileSync(playwrightPageFilePath, fileContent);
           console.log(`Saved ${fileName}`);
         }
-
-
-        const stepPrompt = `Test Data:-\n${cleanedTestDataContent}\nPage File:-\n${cleanedPageContent}\nTest Case:\n${match}\n${prompt.playwrightStepPrompt}`
-
-        const stepResponseContent = await gpt4(newClient, stepPrompt)
-
-        const regexToRemoveStepContent = /```.*|Here|Please|Ensure|This code.*|note.*|Sure.*|This.*|is the.*|(?<!:)\/\/.*/g;
-        const cleanedStepContent = removeExtraContent(stepResponseContent, regexToRemoveStepContent);
-
         const importRegex = /^import\s+.*$/gm;
-        const imports = cleanedStepContent.match(importRegex) || [];
+        const imports = result.cleanedStepContent.match(importRegex) || [];
         imports.forEach(imp => importSet.add(imp.trim()));
-
-        const contentWithoutImports = cleanedStepContent.replace(importRegex, '').trim();
+        const contentWithoutImports = result.cleanedStepContent.replace(importRegex, '').trim();
         if (contentWithoutImports) {
           testBlocks.push(contentWithoutImports);
         }
-
-        console.log(`Processed test case: ${artifactDoc}`);
       }
 
       const playwrightTestDataFilePath = `${srcRegression}/testData.json`;
