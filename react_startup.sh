@@ -133,35 +133,19 @@ WRAPPER
     
     sleep 5
     
-    # Build and Start Parivartak Client
+    # Serve Parivartak Client (pre-built)
     if [ -d "$PARIVARTAK_CLIENT_DIR" ]; then
         echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Setting up Parivartak Client..."
         cd "$PARIVARTAK_CLIENT_DIR"
         
-        if [ ! -d "node_modules" ] || [ ! -d "build" ]; then
-            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Parivartak client dependencies..."
-            npm install --legacy-peer-deps
-            
-            if [ ! -d "build" ]; then
-                echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Building Parivartak client..."
-                npm run build || {
-                    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - ERROR: Parivartak client build failed!"
-                    exit 1
-                }
-                echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak client build completed"
-            fi
+        if [ -d "build" ]; then
+            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Pre-built Parivartak client found, serving..."
+            npm install -g serve 2>/dev/null || true
+            nohup serve -s build -l 3005 > /tmp/parivartak_client.log 2>&1 &
+            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak Client started on port 3005"
         else
-            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak client already built, skipping..."
+            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: Parivartak client build folder not found, skipping client setup"
         fi
-        
-        if [ ! -d "build" ]; then
-            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - ERROR: Parivartak client build folder not found!"
-            exit 1
-        fi
-        
-        npm install -g serve
-        nohup serve -s build -l 3005 > /tmp/parivartak_client.log 2>&1 &
-        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak Client started on port 3005"
     fi
     
     echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak setup complete"

@@ -121,3 +121,6 @@ analyze_usage.py
 usage_analysis_report.txt
 
 stop_servers.py
+
+# Include Parivartak client build
+!Parivartak/parivartak-azure-open-ai-client/build/
