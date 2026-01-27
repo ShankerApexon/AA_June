@@ -611,7 +611,7 @@ def get_aws_options():
         except Exception as e:
             print(f"Could not fetch indexes from OpenSearch: {e}")
         
-        default_indexes = ["assurealpha-index", "test-cases-vector", "user-stories-vector"]
+        default_indexes = ["assurealpha-index", "test-cases-vector", "user-stories-vector", "knowledge_graph_poc"]
         for idx in default_indexes:
             if idx not in available_indexes:
                 available_indexes.append(idx)

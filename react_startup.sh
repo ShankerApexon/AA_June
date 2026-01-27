@@ -133,12 +133,32 @@ WRAPPER
     
     sleep 5
     
-    # Start Parivartak Client
+    # Build and Start Parivartak Client
     if [ -d "$PARIVARTAK_CLIENT_DIR" ]; then
         echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Setting up Parivartak Client..."
         cd "$PARIVARTAK_CLIENT_DIR"
-        [ ! -d "node_modules" ] && npm install --legacy-peer-deps
-        # Install and use serve for production
+        
+        if [ ! -d "node_modules" ] || [ ! -d "build" ]; then
+            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Parivartak client dependencies..."
+            npm install --legacy-peer-deps
+            
+            if [ ! -d "build" ]; then
+                echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Building Parivartak client..."
+                npm run build || {
+                    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - ERROR: Parivartak client build failed!"
+                    exit 1
+                }
+                echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak client build completed"
+            fi
+        else
+            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak client already built, skipping..."
+        fi
+        
+        if [ ! -d "build" ]; then
+            echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - ERROR: Parivartak client build folder not found!"
+            exit 1
+        fi
+        
         npm install -g serve
         nohup serve -s build -l 3005 > /tmp/parivartak_client.log 2>&1 &
         echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Parivartak Client started on port 3005"

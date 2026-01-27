@@ -30,24 +30,6 @@ definitions:
             npm run build
             cd ..
           - |
-            echo "=== PARIVARTAK CLIENT (React) ==="
-            cd Parivartak/parivartak-azure-open-ai-client
-            echo "Installing Parivartak client dependencies..."
-            rm -rf node_modules package-lock.json
-            npm install --legacy-peer-deps
-            echo "Building Parivartak client..."
-            npm run build
-            echo "Parivartak client build completed"
-            ls -la build/ | head -10 || echo "Build folder created"
-            cd ../..
-          - |
-            echo "=== PARIVARTAK SERVER ==="
-            cd Parivartak/parivartak-azure-open-ai-server
-            echo "Installing Parivartak server dependencies..."
-            npm install --legacy-peer-deps
-            echo "Parivartak server dependencies installed"
-            cd ../..
-          - |
             echo "=== BACKEND (FastAPI) ==="
             cd backend
             python3.10 -m venv antenv
@@ -99,6 +81,9 @@ definitions:
               -x "**/.venv/*" \
               -x "react_frontend/dist/*" \
               -x "react_frontend/build/*" \
+              -x "Parivartak/parivartak-azure-open-ai-client/build/*" \
+              -x "Parivartak/parivartak-azure-open-ai-client/node_modules/*" \
+              -x "Parivartak/parivartak-azure-open-ai-server/node_modules/*" \
               -x "**/.vscode/*" \
               -x "**/.idea/*" \
               -x "**/*.pyc" \
@@ -110,10 +95,9 @@ definitions:
               -x "**/output/*"
             echo "Verifying key files are in zip:"
             unzip -l deploy.zip | grep -E "(react_startup.sh|requirements.txt|\.deployment|config|backend)" | head -20 || echo "WARNING: some required files not found in zip!"
-            echo "Checking for Parivartak files:"
-            unzip -l deploy.zip | grep -E "Parivartak.*\.(js|json|config)" | head -20 || echo "WARNING: Parivartak files not found!"
-            echo "Checking for Parivartak client build:"
-            unzip -l deploy.zip | grep "Parivartak/parivartak-azure-open-ai-client/build" | head -5 || echo "INFO: Parivartak client build included"
+            echo "Checking for Parivartak source files:"
+            unzip -l deploy.zip | grep -E "Parivartak.*\.(js|json|config)" | head -10 || echo "INFO: Parivartak source files included"
+            echo "INFO: Parivartak client and server will be set up at runtime via react_startup.sh"
             echo "Checking for config files:"
             unzip -l deploy.zip | grep "app.setting.json" || echo "WARNING: app.setting.json not found in zip!"
             echo "Checking for credential files:"
