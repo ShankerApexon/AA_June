@@ -462,12 +462,321 @@ definitions:
             echo "all future deployments will use react_startup.sh automatically."
             echo "=========================================="
 
+    # =========================================================================
+    # AWS EC2 DEPLOYMENT STEPS - START
+    # =========================================================================
+
+    - step: &deploy-aws-step
+        name: Deploy to AWS EC2
+        size: 2x
+        deployment: aws-production
+        script:
+          - apt-get update && apt-get install -y zip unzip curl openssh-client rsync
+          - |
+            echo "=== DOWNLOAD AND EXTRACT ARTIFACT ==="
+            unzip -o deploy.zip -d .
+          - |
+            echo "=== VERIFY DEPLOYMENT STRUCTURE ==="
+            echo "Deployment structure:"
+            ls -la
+            echo "Checking deploy_aws_ec2.sh:"
+            if [ -f "deploy_aws_ec2.sh" ]; then
+              ls -la deploy_aws_ec2.sh
+              echo "deploy_aws_ec2.sh found"
+            else
+              echo "ERROR: deploy_aws_ec2.sh not found!"
+              exit 1
+            fi
+            echo "Checking backend folder:"
+            ls -la backend/ | head -20
+          - |
+            echo "=== CONFIGURE SSH KEY ==="
+            if [ -z "$AWS_EC2_SSH_KEY" ]; then
+              echo "ERROR: AWS_EC2_SSH_KEY not set"
+              echo "Please set this repository variable in Bitbucket"
+              exit 1
+            fi
+            
+            mkdir -p ~/.ssh
+            
+            # Decode base64 encoded SSH key (required format for Bitbucket)
+            echo "$AWS_EC2_SSH_KEY" | base64 -d > ~/.ssh/ec2_key.pem
+            
+            chmod 600 ~/.ssh/ec2_key.pem
+            
+            # Verify key format
+            echo "Verifying SSH key..."
+            echo "First line: $(head -1 ~/.ssh/ec2_key.pem)"
+            echo "Last line: $(tail -1 ~/.ssh/ec2_key.pem)"
+            if head -1 ~/.ssh/ec2_key.pem | grep -q "BEGIN"; then
+              echo "SSH key format: OK"
+            else
+              echo "ERROR: Invalid SSH key format - must be base64 encoded"
+              echo "To encode your key, run: base64 -w 0 your-key.pem"
+              exit 1
+            fi
+            
+            EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
+            EC2_USER="${AWS_EC2_USER:-ubuntu}"
+            APP_DIR="${AWS_EC2_APP_DIR:-/home/ubuntu/AssureAlpha-Agentic}"
+            
+            echo "EC2 Host: $EC2_HOST"
+            echo "EC2 User: $EC2_USER"
+            echo "App Directory: $APP_DIR"
+            
+            ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          - |
+            echo "=== TEST SSH CONNECTION ==="
+            EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
+            EC2_USER="${AWS_EC2_USER:-ubuntu}"
+            
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no -o ConnectTimeout=30 \
+              "${EC2_USER}@${EC2_HOST}" "echo 'SSH connection successful'" || {
+              echo "ERROR: SSH connection failed"
+              exit 1
+            }
+          - |
+            echo "=== SYNC FILES TO EC2 ==="
+            EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
+            EC2_USER="${AWS_EC2_USER:-ubuntu}"
+            APP_DIR="${AWS_EC2_APP_DIR:-/home/ubuntu/AssureAlpha-Agentic}"
+            
+            echo "Creating app directory on EC2..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "mkdir -p ${APP_DIR}"
+            
+            echo "Syncing files to EC2 (this may take a few minutes)..."
+            rsync -avz --progress \
+              --exclude 'node_modules' \
+              --exclude '__pycache__' \
+              --exclude '.git' \
+              --exclude 'venv' \
+              --exclude 'antenv' \
+              --exclude '.venv' \
+              --exclude '*.pyc' \
+              --exclude 'deploy.zip' \
+              --exclude '.idea' \
+              --exclude '.vscode' \
+              -e "ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no" \
+              ./ "${EC2_USER}@${EC2_HOST}:${APP_DIR}/"
+            
+            echo "Files synced successfully"
+          - |
+            echo "=== RUN DEPLOYMENT SCRIPT ON EC2 ==="
+            EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
+            EC2_USER="${AWS_EC2_USER:-ubuntu}"
+            APP_DIR="${AWS_EC2_APP_DIR:-/home/ubuntu/AssureAlpha-Agentic}"
+            
+            echo "Making deployment script executable..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "chmod +x ${APP_DIR}/deploy_aws_ec2.sh"
+            
+            echo "Running deployment script on EC2..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "cd ${APP_DIR} && bash deploy_aws_ec2.sh" || {
+              echo "WARNING: Deployment script exited with non-zero status"
+              echo "Checking service status..."
+            }
+          - |
+            echo "=== VERIFY DEPLOYMENT ==="
+            EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
+            EC2_USER="${AWS_EC2_USER:-ubuntu}"
+            
+            echo "Checking service status on EC2..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "
+                echo '--- Backend Status ---'
+                sudo systemctl status assurealpha-backend --no-pager -l 2>/dev/null | head -5 || echo 'Not running'
+                echo ''
+                echo '--- Frontend Status ---'
+                sudo systemctl status assurealpha-frontend --no-pager -l 2>/dev/null | head -5 || echo 'Not running'
+                echo ''
+                echo '--- Parivartak Server Status ---'
+                sudo systemctl status parivartak-server --no-pager -l 2>/dev/null | head -5 || echo 'Not installed'
+                echo ''
+                echo '--- Parivartak Client Status ---'
+                sudo systemctl status parivartak-client --no-pager -l 2>/dev/null | head -5 || echo 'Not installed'
+                echo ''
+                echo '--- Listening Ports ---'
+                sudo ss -tlpn | grep -E '(3000|3005|5005|9000|80)' || true
+              "
+          - |
+            echo "=========================================="
+            echo "AWS EC2 Deployment completed!"
+            echo "=========================================="
+            echo ""
+            EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
+            echo "Access URLs:"
+            echo "  Main App:     http://${EC2_HOST}"
+            echo "  Backend API:  http://${EC2_HOST}:9000/api"
+            echo "  API Docs:     http://${EC2_HOST}:9000/docs"
+            echo "  Frontend:     http://${EC2_HOST}:3000"
+            echo "  Parivartak:   http://${EC2_HOST}:3005"
+            echo "=========================================="
+
+    - step: &deploy-aws-uat-step
+        name: Deploy to AWS EC2 UAT
+        size: 2x
+        deployment: aws-staging
+        script:
+          - apt-get update && apt-get install -y zip unzip curl openssh-client rsync
+          - |
+            echo "=== DOWNLOAD AND EXTRACT ARTIFACT ==="
+            unzip -o deploy.zip -d .
+          - |
+            echo "=== VERIFY DEPLOYMENT STRUCTURE ==="
+            echo "Deployment structure:"
+            ls -la
+            echo "Checking deploy_aws_ec2.sh:"
+            if [ -f "deploy_aws_ec2.sh" ]; then
+              ls -la deploy_aws_ec2.sh
+              echo "deploy_aws_ec2.sh found"
+            else
+              echo "ERROR: deploy_aws_ec2.sh not found!"
+              exit 1
+            fi
+            echo "Checking backend folder:"
+            ls -la backend/ | head -20
+          - |
+            echo "=== CONFIGURE SSH KEY ==="
+            if [ -z "$AWS_EC2_SSH_KEY_UAT" ]; then
+              echo "ERROR: AWS_EC2_SSH_KEY_UAT not set"
+              echo "Please set this repository variable in Bitbucket"
+              exit 1
+            fi
+            
+            mkdir -p ~/.ssh
+            
+            # Decode base64 encoded SSH key (required format for Bitbucket)
+            echo "$AWS_EC2_SSH_KEY_UAT" | base64 -d > ~/.ssh/ec2_key.pem
+            
+            chmod 600 ~/.ssh/ec2_key.pem
+            
+            # Verify key format
+            echo "Verifying SSH key..."
+            echo "First line: $(head -1 ~/.ssh/ec2_key.pem)"
+            echo "Last line: $(tail -1 ~/.ssh/ec2_key.pem)"
+            if head -1 ~/.ssh/ec2_key.pem | grep -q "BEGIN"; then
+              echo "SSH key format: OK"
+            else
+              echo "ERROR: Invalid SSH key format - must be base64 encoded"
+              echo "To encode your key, run: base64 -w 0 your-key.pem"
+              exit 1
+            fi
+            chmod 600 ~/.ssh/ec2_key.pem
+            
+            EC2_HOST="${AWS_EC2_HOST_UAT}"
+            EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
+            APP_DIR="${AWS_EC2_APP_DIR_UAT:-/home/ubuntu/AssureAlpha-Agentic}"
+            
+            echo "EC2 Host: $EC2_HOST"
+            echo "EC2 User: $EC2_USER"
+            echo "App Directory: $APP_DIR"
+            
+            ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          - |
+            echo "=== TEST SSH CONNECTION ==="
+            EC2_HOST="${AWS_EC2_HOST_UAT}"
+            EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
+            
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no -o ConnectTimeout=30 \
+              "${EC2_USER}@${EC2_HOST}" "echo 'SSH connection successful'" || {
+              echo "ERROR: SSH connection failed"
+              exit 1
+            }
+          - |
+            echo "=== SYNC FILES TO EC2 ==="
+            EC2_HOST="${AWS_EC2_HOST_UAT}"
+            EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
+            APP_DIR="${AWS_EC2_APP_DIR_UAT:-/home/ubuntu/AssureAlpha-Agentic}"
+            
+            echo "Creating app directory on EC2..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "mkdir -p ${APP_DIR}"
+            
+            echo "Syncing files to EC2 (this may take a few minutes)..."
+            rsync -avz --progress \
+              --exclude 'node_modules' \
+              --exclude '__pycache__' \
+              --exclude '.git' \
+              --exclude 'venv' \
+              --exclude 'antenv' \
+              --exclude '.venv' \
+              --exclude '*.pyc' \
+              --exclude 'deploy.zip' \
+              --exclude '.idea' \
+              --exclude '.vscode' \
+              -e "ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no" \
+              ./ "${EC2_USER}@${EC2_HOST}:${APP_DIR}/"
+            
+            echo "Files synced successfully"
+          - |
+            echo "=== RUN DEPLOYMENT SCRIPT ON EC2 ==="
+            EC2_HOST="${AWS_EC2_HOST_UAT}"
+            EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
+            APP_DIR="${AWS_EC2_APP_DIR_UAT:-/home/ubuntu/AssureAlpha-Agentic}"
+            
+            echo "Making deployment script executable..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "chmod +x ${APP_DIR}/deploy_aws_ec2.sh"
+            
+            echo "Running deployment script on EC2..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "cd ${APP_DIR} && bash deploy_aws_ec2.sh" || {
+              echo "WARNING: Deployment script exited with non-zero status"
+              echo "Checking service status..."
+            }
+          - |
+            echo "=== VERIFY DEPLOYMENT ==="
+            EC2_HOST="${AWS_EC2_HOST_UAT}"
+            EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
+            
+            echo "Checking service status on EC2..."
+            ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
+              "${EC2_USER}@${EC2_HOST}" "
+                echo '--- Backend Status ---'
+                sudo systemctl status assurealpha-backend --no-pager -l 2>/dev/null | head -5 || echo 'Not running'
+                echo ''
+                echo '--- Frontend Status ---'
+                sudo systemctl status assurealpha-frontend --no-pager -l 2>/dev/null | head -5 || echo 'Not running'
+                echo ''
+                echo '--- Parivartak Server Status ---'
+                sudo systemctl status parivartak-server --no-pager -l 2>/dev/null | head -5 || echo 'Not installed'
+                echo ''
+                echo '--- Parivartak Client Status ---'
+                sudo systemctl status parivartak-client --no-pager -l 2>/dev/null | head -5 || echo 'Not installed'
+                echo ''
+                echo '--- Listening Ports ---'
+                sudo ss -tlpn | grep -E '(3000|3005|5005|9000|80)' || true
+              "
+          - |
+            echo "=========================================="
+            echo "AWS EC2 UAT Deployment completed!"
+            echo "=========================================="
+            echo ""
+            EC2_HOST="${AWS_EC2_HOST_UAT}"
+            echo "Access URLs:"
+            echo "  Main App:     http://${EC2_HOST}"
+            echo "  Backend API:  http://${EC2_HOST}:9000/api"
+            echo "  API Docs:     http://${EC2_HOST}:9000/docs"
+            echo "  Frontend:     http://${EC2_HOST}:3000"
+            echo "  Parivartak:   http://${EC2_HOST}:3005"
+            echo "=========================================="
+
+    # =========================================================================
+    # AWS EC2 DEPLOYMENT STEPS - END
+    # =========================================================================
+
 pipelines:
   branches:
     main:
       - step: *build-step
-      - step: *deploy-step
+      - parallel:
+          - step: *deploy-step
+          - step: *deploy-aws-step  # AWS: Remove this line for Azure-only deployment
 
     assurealpha_uat:
       - step: *build-step
-      - step: *deploy-uat-step
+      - parallel:
+          - step: *deploy-uat-step
+          - step: *deploy-aws-uat-step  # AWS: Remove this line for Azure-only deployment
