@@ -499,19 +499,20 @@ definitions:
             
             mkdir -p ~/.ssh
             
-            # Write SSH key - handle newlines properly
-            printf '%b\n' "$AWS_EC2_SSH_KEY" > ~/.ssh/ec2_key.pem
+            # Decode base64 encoded SSH key (required format for Bitbucket)
+            echo "$AWS_EC2_SSH_KEY" | base64 -d > ~/.ssh/ec2_key.pem
             
             chmod 600 ~/.ssh/ec2_key.pem
             
             # Verify key format
             echo "Verifying SSH key..."
-            head -1 ~/.ssh/ec2_key.pem
+            echo "First line: $(head -1 ~/.ssh/ec2_key.pem)"
+            echo "Last line: $(tail -1 ~/.ssh/ec2_key.pem)"
             if head -1 ~/.ssh/ec2_key.pem | grep -q "BEGIN"; then
               echo "SSH key format: OK"
             else
-              echo "ERROR: Invalid SSH key format"
-              cat ~/.ssh/ec2_key.pem | head -5
+              echo "ERROR: Invalid SSH key format - must be base64 encoded"
+              echo "To encode your key, run: base64 -w 0 your-key.pem"
               exit 1
             fi
             
@@ -646,19 +647,20 @@ definitions:
             
             mkdir -p ~/.ssh
             
-            # Write SSH key - handle newlines properly
-            printf '%b\n' "$AWS_EC2_SSH_KEY_UAT" > ~/.ssh/ec2_key.pem
+            # Decode base64 encoded SSH key (required format for Bitbucket)
+            echo "$AWS_EC2_SSH_KEY_UAT" | base64 -d > ~/.ssh/ec2_key.pem
             
             chmod 600 ~/.ssh/ec2_key.pem
             
             # Verify key format
             echo "Verifying SSH key..."
-            head -1 ~/.ssh/ec2_key.pem
+            echo "First line: $(head -1 ~/.ssh/ec2_key.pem)"
+            echo "Last line: $(tail -1 ~/.ssh/ec2_key.pem)"
             if head -1 ~/.ssh/ec2_key.pem | grep -q "BEGIN"; then
               echo "SSH key format: OK"
             else
-              echo "ERROR: Invalid SSH key format"
-              cat ~/.ssh/ec2_key.pem | head -5
+              echo "ERROR: Invalid SSH key format - must be base64 encoded"
+              echo "To encode your key, run: base64 -w 0 your-key.pem"
               exit 1
             fi
             chmod 600 ~/.ssh/ec2_key.pem
