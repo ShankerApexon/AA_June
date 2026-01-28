@@ -498,8 +498,22 @@ definitions:
             fi
             
             mkdir -p ~/.ssh
-            echo "$AWS_EC2_SSH_KEY" > ~/.ssh/ec2_key.pem
+            
+            # Write SSH key - handle newlines properly
+            printf '%b\n' "$AWS_EC2_SSH_KEY" > ~/.ssh/ec2_key.pem
+            
             chmod 600 ~/.ssh/ec2_key.pem
+            
+            # Verify key format
+            echo "Verifying SSH key..."
+            head -1 ~/.ssh/ec2_key.pem
+            if head -1 ~/.ssh/ec2_key.pem | grep -q "BEGIN"; then
+              echo "SSH key format: OK"
+            else
+              echo "ERROR: Invalid SSH key format"
+              cat ~/.ssh/ec2_key.pem | head -5
+              exit 1
+            fi
             
             EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
             EC2_USER="${AWS_EC2_USER:-ubuntu}"
@@ -631,7 +645,22 @@ definitions:
             fi
             
             mkdir -p ~/.ssh
-            echo "$AWS_EC2_SSH_KEY_UAT" > ~/.ssh/ec2_key.pem
+            
+            # Write SSH key - handle newlines properly
+            printf '%b\n' "$AWS_EC2_SSH_KEY_UAT" > ~/.ssh/ec2_key.pem
+            
+            chmod 600 ~/.ssh/ec2_key.pem
+            
+            # Verify key format
+            echo "Verifying SSH key..."
+            head -1 ~/.ssh/ec2_key.pem
+            if head -1 ~/.ssh/ec2_key.pem | grep -q "BEGIN"; then
+              echo "SSH key format: OK"
+            else
+              echo "ERROR: Invalid SSH key format"
+              cat ~/.ssh/ec2_key.pem | head -5
+              exit 1
+            fi
             chmod 600 ~/.ssh/ec2_key.pem
             
             EC2_HOST="${AWS_EC2_HOST_UAT}"
@@ -735,7 +764,6 @@ definitions:
     # =========================================================================
     # AWS EC2 DEPLOYMENT STEPS - END
     # =========================================================================
-
 
 pipelines:
   branches:
