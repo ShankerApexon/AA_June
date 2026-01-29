@@ -12,6 +12,7 @@ from api.app_utils import (
     SEARCH_ADMIN_KEY,
     SEARCH_SERVICE_NAME,
     extract_content_components,
+    generate_test_case_from_user_story,
     process_context_urls,
     putlog,
     writeJson,
@@ -940,8 +941,6 @@ def generate_jira_test_cases_enhanced(request: Dict[str, Any]):
                 enhanced_context += "\n\nIssue Comments:\n"
                 for comment in comments[-5:]:
                     enhanced_context += f"- {comment['author']}: {comment['body']}\n"
-        from api.app_utils import generate_test_cases_with_config
-
         jira_story_key = formatted_user_story.get("Story id", "")
         processed_story_format = formatted_user_story.get("Processed story format", "")
         acceptance_criteria = formatted_user_story.get("acceptance_criteria", "")
@@ -997,7 +996,7 @@ def generate_jira_test_cases_enhanced(request: Dict[str, Any]):
         )
         log.info(f"  - acceptance_criteria (processed): {acceptance_criteria}")
         log.info(f"  - enhanced_context: {enhanced_context[:100]}...")
-        test_cases_json = generate_test_cases_with_config(
+        test_cases_json = generate_test_case_from_user_story(
             user_story_input, enhanced_context, domain, sub_domain, test_config
         )
         jsonfiles_dir = os.path.join(
