@@ -1890,6 +1890,14 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                   setResults(null)
                   setError('')
                   setSuccess('')
+                  setEditedTestCases({})
+                  if (selectedStory) {
+                    setGeneratedStoryIds(prev => {
+                      const newSet = new Set(prev)
+                      newSet.delete(selectedStory)
+                      return newSet
+                    })
+                  }
                   updateSessionState({
                     generated_results: null,
                     has_unsaved_changes: false,
