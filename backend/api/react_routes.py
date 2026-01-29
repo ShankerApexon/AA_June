@@ -6791,6 +6791,153 @@ def save_system_settings(request: dict):
         )
 
 
+@router.post("/preview-import-file")
+async def preview_import_file(file: UploadFile = File(...)):
+    try:
+        log = putlog("ImportTestCases")
+        filename = file.filename.lower()
+        content = await file.read()
+        
+        headers = []
+        preview_rows = []
+        total_rows = 0
+        
+        if filename.endswith('.json'):
+            data = json.loads(content.decode('utf-8'))
+            if isinstance(data, list):
+                if len(data) > 0:
+                    headers = list(data[0].keys())
+                    preview_rows = data[:10]
+                    total_rows = len(data)
+            elif isinstance(data, dict):
+                if 'test_cases' in data:
+                    test_cases = data['test_cases']
+                    if len(test_cases) > 0:
+                        headers = list(test_cases[0].keys())
+                        preview_rows = test_cases[:10]
+                        total_rows = len(test_cases)
+                elif 'user_stories' in data:
+                    all_test_cases = []
+                    for story in data['user_stories']:
+                        all_test_cases.extend(story.get('test_cases', []))
+                    if len(all_test_cases) > 0:
+                        headers = list(all_test_cases[0].keys())
+                        preview_rows = all_test_cases[:10]
+                        total_rows = len(all_test_cases)
+                else:
+                    headers = list(data.keys())
+                    preview_rows = [data]
+                    total_rows = 1
+        
+        elif filename.endswith('.csv'):
+            df = pd.read_csv(io.BytesIO(content))
+            headers = df.columns.tolist()
+            preview_rows = df.head(10).to_dict('records')
+            total_rows = len(df)
+        
+        elif filename.endswith(('.xlsx', '.xls')):
+            df = pd.read_excel(io.BytesIO(content))
+            headers = df.columns.tolist()
+            preview_rows = df.head(10).to_dict('records')
+            total_rows = len(df)
+        
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported file format. Please upload JSON, CSV, or Excel file."
+            )
+        
+        log.info(f"Preview generated for {filename}: {total_rows} rows, {len(headers)} columns")
+        
+        return {
+            "success": True,
+            "filename": file.filename,
+            "headers": headers,
+            "preview_rows": preview_rows,
+            "total_rows": total_rows
+        }
+    
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON format: {str(e)}")
+    except Exception as e:
+        log = putlog("ImportTestCases")
+        log.error(f"Error previewing import file: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to preview file: {str(e)}")
+
+
+@router.post("/import-test-cases")
+async def import_test_cases(
+    file: UploadFile = File(...),
+    field_mapping: str = Form("{}")
+):
+    try:
+        log = putlog("ImportTestCases")
+        filename = file.filename.lower()
+        content = await file.read()
+        mapping = json.loads(field_mapping)
+        
+        rows = []
+        
+        if filename.endswith('.json'):
+            data = json.loads(content.decode('utf-8'))
+            if isinstance(data, list):
+                rows = data
+            elif isinstance(data, dict):
+                if 'test_cases' in data:
+                    rows = data['test_cases']
+                elif 'user_stories' in data:
+                    for story in data['user_stories']:
+                        rows.extend(story.get('test_cases', []))
+                else:
+                    rows = [data]
+        
+        elif filename.endswith('.csv'):
+            df = pd.read_csv(io.BytesIO(content))
+            rows = df.to_dict('records')
+        
+        elif filename.endswith(('.xlsx', '.xls')):
+            df = pd.read_excel(io.BytesIO(content))
+            rows = df.to_dict('records')
+        
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported file format."
+            )
+        
+        imported_test_cases = []
+        for row in rows:
+            test_case = {}
+            for source_field, target_field in mapping.items():
+                if target_field != 'ignore' and source_field in row:
+                    value = row[source_field]
+                    if pd.isna(value):
+                        value = ""
+                    test_case[target_field] = str(value) if value else ""
+            
+            if 'title' not in test_case:
+                test_case['title'] = test_case.get('test_case_title', 'Untitled')
+            if 'description' not in test_case:
+                test_case['description'] = test_case.get('test_case_description', '')
+            
+            imported_test_cases.append(test_case)
+        
+        log.info(f"Imported {len(imported_test_cases)} test cases from {file.filename}")
+        
+        return {
+            "success": True,
+            "imported_count": len(imported_test_cases),
+            "test_cases": imported_test_cases
+        }
+    
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON in field mapping: {str(e)}")
+    except Exception as e:
+        log = putlog("ImportTestCases")
+        log.error(f"Error importing test cases: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to import test cases: {str(e)}")
+
+
 @router.post("/download-docx")
 async def download_docx(request: dict):
     try:

@@ -455,6 +455,24 @@ export const apiService = {
     })
     return response.data
   },
+
+  previewImportFile: async (formData) => {
+    const response = await api.post('/api/preview-import-file', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
+
+  importTestCases: async (formData) => {
+    const response = await api.post('/api/import-test-cases', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
 }
 
 export default api
