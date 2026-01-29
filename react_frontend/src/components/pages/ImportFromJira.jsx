@@ -97,6 +97,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const [showTypesDropdown, setShowTypesDropdown] = useState(false)
   const [showSubTypesDropdown, setShowSubTypesDropdown] = useState(false)
   const [editedTestCases, setEditedTestCases] = useState({})
+  const [generatedStoryIds, setGeneratedStoryIds] = useState(new Set())
 
   const handleTestCaseEdit = (storyId, index, field, value, testCase) => {
     const editKey = `table_${storyId}_${index}`
@@ -492,6 +493,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           const successMessage = 'Test cases generated successfully!'
           setSuccess(successMessage)
           setToast({ message: successMessage, type: 'success', show: true })
+          setGeneratedStoryIds(prev => new Set([...prev, selectedStory]))
         } else {
           const errorMessage = 'No response received from server'
           setError(errorMessage)
@@ -1766,13 +1768,18 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           <div className="mb-6">
             <button
               onClick={handleGenerate}
-              disabled={loading || !selectedStory || !jiraConfig}
+              disabled={loading || !selectedStory || !jiraConfig || generatedStoryIds.has(selectedStory)}
               className="w-full bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
                   <Loader className="animate-spin h-5 w-5" />
                   Generating Test Cases...
+                </>
+              ) : generatedStoryIds.has(selectedStory) ? (
+                <>
+                  <CheckCircle className="h-5 w-5" />
+                  Test Cases Already Generated
                 </>
               ) : (
                 <>
