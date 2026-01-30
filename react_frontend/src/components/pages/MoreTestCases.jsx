@@ -79,6 +79,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
   const [selectedSubTypes, setSelectedSubTypes] = useState(['Positive', 'Negative'])
   const [showTypesDropdown, setShowTypesDropdown] = useState(false)
   const [showSubTypesDropdown, setShowSubTypesDropdown] = useState(false)
+  const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
 
   const availableTypes = ['Functional', 'UI/UX', 'API', 'Integration', 'Performance', 'Security', 'Accessibility']
   const availableSubTypes = ['Positive', 'Negative', 'Edge Case', 'Boundary', 'Error Handling', 'Regression', 'Smoke', 'Sanity']
@@ -635,6 +636,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       const successMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
       setSuccess(successMessage)
       setToast({ message: successMessage, type: 'success', show: true })
+      setSavedToIndexKeys(prev => new Set([...prev, `${userStoryId}_${defaultIndexName}`]))
 
       if (tableResults && tableResults.user_stories) {
         const updatedUserStories = tableResults.user_stories.map(story => ({
@@ -1400,13 +1402,18 @@ function MoreTestCases({ sessionState, updateSessionState }) {
           <div className="mt-6 flex flex-wrap gap-4">
             <button
               onClick={handleSaveToIndex}
-              disabled={savingToIndex}
+              disabled={savingToIndex || savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`)}
               className="flex-1 min-w-[200px] bg-green-200 hover:bg-green-300 text-green-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {savingToIndex ? (
                 <>
                   <Loader className="animate-spin h-5 w-5 mr-2" />
                   Saving...
+                </>
+              ) : savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`) ? (
+                <>
+                  <CheckCircle className="h-5 w-5 mr-2" />
+                  Already Added to Index
                 </>
               ) : (
                 'Save to Index'
@@ -1681,13 +1688,18 @@ function MoreTestCases({ sessionState, updateSessionState }) {
             <div className="flex flex-wrap gap-4">
               <button
                 onClick={handleSaveToIndex}
-                disabled={savingToIndex}
+                disabled={savingToIndex || savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`)}
                 className="flex-1 min-w-[200px] bg-green-200 hover:bg-green-300 text-green-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingToIndex ? (
                   <>
                     <Loader className="animate-spin h-5 w-5 mr-2" />
                     Saving...
+                  </>
+                ) : savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`) ? (
+                  <>
+                    <CheckCircle className="h-5 w-5 mr-2" />
+                    Already Added to Index
                   </>
                 ) : (
                   'Save to Index'
