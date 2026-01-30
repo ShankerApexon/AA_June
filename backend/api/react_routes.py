@@ -34,6 +34,7 @@ from logger import log_frontend_message, putlog
 from models.base import *
 from pydantic import BaseModel
 from services.metrics_service import track_test_case_generation, track_script_generation
+from utils.cache import clear_pattern, get as cache_get, set as cache_set
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 router = APIRouter(prefix="/api", tags=["React API"])
@@ -1621,6 +1622,10 @@ async def react_coverage_analysis(
     user_story_id: str,
     index_name: str = Query("test_jira", description="Azure index name"),
 ):
+    key = f"api_coverage:{user_story_id}:{index_name}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("ReactCoverage")
         log.info(f"React: Coverage analysis - {user_story_id} in index {index_name}")
@@ -2104,7 +2109,7 @@ async def react_coverage_analysis(
             f"Found {len(acceptance_criteria)} acceptance criteria and {len(all_test_cases)} test cases from {data_source}"
         )
         if not acceptance_criteria and (not all_test_cases):
-            return {
+            result = {
                 "success": False,
                 "user_story_id": user_story_id,
                 "total_requirements": 0,
@@ -2113,6 +2118,8 @@ async def react_coverage_analysis(
                 "total_test_cases": 0,
                 "message": "No data found for this user story ID or test case ID in JSON files or vector database.",
             }
+            cache_set(key, result)
+            return result
         if not acceptance_criteria and all_test_cases:
             log.info(
                 "No acceptance criteria found, using default for coverage analysis"
@@ -2139,7 +2146,7 @@ async def react_coverage_analysis(
         log.info(
             f"Coverage analysis complete: {len(covered_requirements)} covered, {len(not_covered_requirements)} not covered"
         )
-        return {
+        result = {
             "success": True,
             "user_story_id": user_story_id,
             "user_story_title": user_story_title,
@@ -2150,6 +2157,8 @@ async def react_coverage_analysis(
             "total_test_cases": len(all_test_cases),
             "all_test_cases": all_test_cases,
         }
+        cache_set(key, result)
+        return result
     except HTTPException:
         raise
     except Exception as e:
@@ -2678,17 +2687,23 @@ async def react_compare_user_stories(request: dict):
 async def react_get_user_stories_list(
     index_name: str = Query("test_jira", description="Azure index name")
 ):
+    key = f"api_user_stories_list:{index_name}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("ReactUserStoriesList")
         log.info(f"React: Get unique user stories from index: {index_name}")
         documents = get_documents_from_index(index_name)
         if not documents:
-            return {
+            result = {
                 "success": True,
                 "user_stories": [],
                 "total": 0,
                 "message": f"No documents found in index {index_name}",
             }
+            cache_set(key, result)
+            return result
 
         user_stories_map = {}
         for doc in documents:
@@ -2716,7 +2731,9 @@ async def react_get_user_stories_list(
         user_stories.sort(key=lambda x: x["test_case_count"], reverse=True)
 
         log.info(f"React: Found {len(user_stories)} unique user stories in index {index_name}")
-        return {"success": True, "user_stories": user_stories, "total": len(user_stories)}
+        result = {"success": True, "user_stories": user_stories, "total": len(user_stories)}
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("ReactUserStoriesList")
         log.error(f"React: Error getting user stories list: {e}")
@@ -2727,17 +2744,23 @@ async def react_get_user_stories_list(
 async def react_get_stories_from_index(
     index_name: str = Query("test_jira", description="Azure index name")
 ):
+    key = f"api_stories_from_index:{index_name}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("ReactStoriesIndex")
         log.info(f"React: Get stories from index: {index_name}")
         documents = get_documents_from_index(index_name)
         if not documents:
-            return {
+            result = {
                 "success": True,
                 "stories": [],
                 "total": 0,
                 "message": f"No documents found in index {index_name}",
             }
+            cache_set(key, result)
+            return result
         stories = []
         for doc in documents:
             story = {
@@ -2754,7 +2777,9 @@ async def react_get_stories_from_index(
             }
             stories.append(story)
         log.info(f"React: Retrieved {len(stories)} stories from index {index_name}")
-        return {"success": True, "stories": stories, "total": len(stories)}
+        result = {"success": True, "stories": stories, "total": len(stories)}
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("ReactStoriesIndex")
         log.error(f"React: Error getting stories from index: {e}")
@@ -3063,12 +3088,17 @@ async def react_export_test_cases(request: ReactExportTestCasesRequest):
 
 @router.get("/domains")
 async def react_get_domains():
+    key = "api_domains"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         result = get_domains()
         if isinstance(result, JSONResponse):
             import json
 
-            return json.loads(result.body.decode("utf-8"))
+            result = json.loads(result.body.decode("utf-8"))
+        cache_set(key, result)
         return result
     except Exception as e:
         log = putlog("DomainManagement")
@@ -3080,6 +3110,7 @@ async def react_get_domains():
 async def react_save_domain(request: dict):
     try:
         result = create_domain(request)
+        clear_pattern("api_domains")
         if isinstance(result, JSONResponse):
             import json
 
@@ -3095,6 +3126,7 @@ async def react_save_domain(request: dict):
 async def react_update_domain(domain_name: str, request: dict):
     try:
         result = update_domain(domain_name, request)
+        clear_pattern("api_domains")
         if isinstance(result, JSONResponse):
             import json
 
@@ -3110,6 +3142,7 @@ async def react_update_domain(domain_name: str, request: dict):
 async def react_delete_domain(domain_name: str):
     try:
         result = delete_domain(domain_name)
+        clear_pattern("api_domains")
         if isinstance(result, JSONResponse):
             import json
 
@@ -3123,6 +3156,10 @@ async def react_delete_domain(domain_name: str):
 
 @router.get("/admins")
 async def react_get_admin_users():
+    key = "api_admins"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("AdminManagement")
         auth = get_auth_system()
@@ -3137,7 +3174,9 @@ async def react_get_admin_users():
                 }
             )
         log.info(f"Retrieved {len(admins)} admin users")
-        return {"admins": admins}
+        result = {"admins": admins}
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("AdminManagement")
         log.error(f"Error getting admin users: {e}", exc_info=True)
@@ -3161,6 +3200,7 @@ async def react_add_admin_user(request: dict):
         )
         if not success:
             raise HTTPException(status_code=400, detail=message)
+        clear_pattern("api_admins")
         log.info(f"Added new admin user: {username}")
         return {"success": True, "message": message}
     except HTTPException:
@@ -3194,6 +3234,7 @@ async def react_delete_admin_user(username: str, request: Request):
             raise HTTPException(status_code=404, detail="User not found")
         del credentials[username]
         auth.save_credentials(credentials)
+        clear_pattern("api_admins")
         log.info(f"Deleted admin user: {username}")
         return {"success": True, "message": f"Admin user {username} deleted"}
     except HTTPException:
@@ -3363,18 +3404,26 @@ async def react_generate_test_data(request: dict):
 
 @router.get("/test-data-files")
 async def get_test_data_files():
+    key = "api_test_data_files"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("TestDataGenerator")
         BASE_DIR = os.path.dirname(os.path.dirname(__file__))
         json_files_path = os.path.join(BASE_DIR, "jsonfiles", "final_test_cases_jsons")
         if not os.path.exists(json_files_path):
-            return {"success": True, "files": []}
+            result = {"success": True, "files": []}
+            cache_set(key, result)
+            return result
         files = []
         for filename in os.listdir(json_files_path):
             if filename.endswith("_final_testcases_output.json"):
                 files.append(filename)
         log.info(f"Found {len(files)} test case files")
-        return {"success": True, "files": sorted(files)}
+        result = {"success": True, "files": sorted(files)}
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("TestDataGenerator")
         log.error(f"Error listing test data files: {e}", exc_info=True)
@@ -3385,12 +3434,18 @@ async def get_test_data_files():
 
 @router.get("/user-stories-from-files")
 async def get_user_stories_from_files():
+    key = "api_user_stories_from_files"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("TestDataGenerator")
         BASE_DIR = os.path.dirname(os.path.dirname(__file__))
         json_files_path = os.path.join(BASE_DIR, "jsonfiles", "final_test_cases_jsons")
         if not os.path.exists(json_files_path):
-            return {"success": True, "user_stories": []}
+            result = {"success": True, "user_stories": []}
+            cache_set(key, result)
+            return result
         user_stories = []
         seen_story_ids = set()
         for filename in os.listdir(json_files_path):
@@ -3455,10 +3510,12 @@ async def get_user_stories_from_files():
                     log.warning(f"Error reading file {filename}: {file_error}")
                     continue
         log.info(f"Found {len(user_stories)} user stories from JSON files")
-        return {
+        result = {
             "success": True,
             "user_stories": sorted(user_stories, key=lambda x: x["Key"]),
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("TestDataGenerator")
         log.error(f"Error listing user stories from files: {e}", exc_info=True)

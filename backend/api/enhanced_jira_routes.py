@@ -20,6 +20,7 @@ from api.app_utils import (
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, Body, HTTPException, Query
 from jira import JIRA
+from utils.cache import get as cache_get, set as cache_set
 from utils.jira_config_manager import JiraConfigManager
 
 enhanced_jira_router = APIRouter(
@@ -27,6 +28,7 @@ enhanced_jira_router = APIRouter(
 )
 config_manager = JiraConfigManager()
 log = putlog("EnhancedJiraIntegration")
+_CACHE_PREFIX = "enhanced_jira"
 TEST_CASES_FORMAT = {
     "test case",
     "test cases",
@@ -336,15 +338,21 @@ def debug_test_case_generation(
 
 @enhanced_jira_router.get("/config_status")
 def check_jira_configuration():
+    key = f"{_CACHE_PREFIX}:config_status"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         active_instance = config_manager.get_active_instance()
         if not active_instance:
-            return {
+            result = {
                 "valid": False,
                 "error": "No active Jira instance configured",
                 "message": "Please configure a Jira instance first",
                 "instances_available": len(config_manager.get_all_instances()),
             }
+            cache_set(key, result)
+            return result
         jira_config = active_instance.get("config", {})
         config_details = {
             "instance_id": active_instance.get("id"),
@@ -363,13 +371,15 @@ def check_jira_configuration():
                 for key in ["JiraUrl", "Username", "Jira_API_Token"]
                 if key not in jira_config
             ]
-            return {
+            result = {
                 "valid": False,
                 "error": "Missing required configuration fields",
                 "missing_fields": missing_fields,
                 "config_details": config_details,
                 "message": "Configuration is incomplete",
             }
+            cache_set(key, result)
+            return result
         jira = JIRA(
             server=jira_config["JiraUrl"],
             basic_auth=(jira_config["Username"], jira_config["Jira_API_Token"]),
@@ -390,7 +400,7 @@ def check_jira_configuration():
             config_details["user_display_name"] = "Could not fetch"
             config_details["user_email"] = "Could not fetch"
             config_details["user_active"] = False
-        return {
+        result = {
             "valid": True,
             "instance_id": active_instance.get("id"),
             "instance_name": active_instance.get("name"),
@@ -401,6 +411,8 @@ def check_jira_configuration():
             "config_details": config_details,
             "message": "Configuration is valid and connection successful",
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         log.error(f"Jira configuration check failed: {str(e)}")
         return {"valid": False, "error": str(e), "message": "Configuration test failed"}
@@ -1674,6 +1686,10 @@ def update_jira_with_test_cases_enhanced(request: Dict[str, Any]):
 
 @enhanced_jira_router.get("/projects")
 def get_jira_projects():
+    key = f"{_CACHE_PREFIX}:projects"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         active_instance = config_manager.get_active_instance()
         if not active_instance:
@@ -1690,7 +1706,7 @@ def get_jira_projects():
             },
         )
         projects = jira.projects()
-        return {
+        result = {
             "projects": [
                 {
                     "key": project.key,
@@ -1701,6 +1717,8 @@ def get_jira_projects():
                 for project in projects
             ]
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         log.error(f"Failed to fetch Jira projects: {str(e)}")
         raise HTTPException(
@@ -1710,6 +1728,10 @@ def get_jira_projects():
 
 @enhanced_jira_router.get("/issue_types")
 def get_jira_issue_types(project_key: str = Query(..., description="Jira project key")):
+    key = f"{_CACHE_PREFIX}:issue_types:{project_key}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         active_instance = config_manager.get_active_instance()
         if not active_instance:
@@ -1727,7 +1749,7 @@ def get_jira_issue_types(project_key: str = Query(..., description="Jira project
         )
         project = jira.project(project_key)
         issue_types = project.issueTypes
-        return {
+        result = {
             "project_key": project_key,
             "issue_types": [
                 {
@@ -1739,6 +1761,8 @@ def get_jira_issue_types(project_key: str = Query(..., description="Jira project
                 for it in issue_types
             ],
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         log.error(f"Failed to fetch issue types: {str(e)}")
         raise HTTPException(
@@ -1750,6 +1774,10 @@ def get_jira_issue_types(project_key: str = Query(..., description="Jira project
 def get_project_issue_types(
     project_key: str = Query(..., description="Jira project key")
 ):
+    key = f"{_CACHE_PREFIX}:project_issue_types:{project_key}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         active_instance = config_manager.get_active_instance()
         if not active_instance:
@@ -1767,11 +1795,13 @@ def get_project_issue_types(
         )
         project = jira.project(project_key)
         issue_types = [it.name for it in project.issueTypes]
-        return {
+        result = {
             "project_key": project_key,
             "issue_types": issue_types,
             "total_count": len(issue_types),
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         log.error(f"Error fetching project issue types: {e}")
         raise HTTPException(

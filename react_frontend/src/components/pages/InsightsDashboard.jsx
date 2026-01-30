@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
     BarChart3,
     TrendingUp,
@@ -19,41 +20,20 @@ import {
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:9000'
 
 function InsightsDashboard() {
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState(null)
-    const [dashboardData, setDashboardData] = useState(null)
     const [periodDays, setPeriodDays] = useState(30)
-    const [refreshing, setRefreshing] = useState(false)
 
-    const fetchDashboardData = useCallback(async () => {
-        try {
-            setRefreshing(true)
+    const { data: dashboardData, isLoading: loading, error, refetch, isFetching: refreshing } = useQuery({
+        queryKey: ['insights-dashboard', periodDays],
+        queryFn: async () => {
             const response = await fetch(`${API_BASE}/api/insights/dashboard?days=${periodDays}`, {
                 credentials: 'include'
             })
-
-            if (!response.ok) {
-                throw new Error('Failed to fetch insights data')
-            }
-
+            if (!response.ok) throw new Error('Failed to fetch insights data')
             const data = await response.json()
-            if (data.success) {
-                setDashboardData(data.data)
-                setError(null)
-            } else {
-                throw new Error(data.message || 'Failed to load insights')
-            }
-        } catch (err) {
-            setError(err.message)
-        } finally {
-            setLoading(false)
-            setRefreshing(false)
-        }
-    }, [periodDays])
-
-    useEffect(() => {
-        fetchDashboardData()
-    }, [fetchDashboardData])
+            if (!data.success) throw new Error(data.message || 'Failed to load insights')
+            return data.data
+        },
+    })
 
     const formatNumber = (num) => {
         if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M'
@@ -86,9 +66,9 @@ function InsightsDashboard() {
                         <BarChart3 className="w-7 h-7 text-red-500" />
                     </div>
                     <h2 className="text-lg font-semibold text-gray-800 mb-2">Unable to Load Dashboard</h2>
-                    <p className="text-gray-500 text-sm mb-4">{error}</p>
+                    <p className="text-gray-500 text-sm mb-4">{error?.message ?? error}</p>
                     <button
-                        onClick={fetchDashboardData}
+                        onClick={() => refetch()}
                         className="px-5 py-2 bg-red-400 hover:bg-red-500 text-white rounded-lg transition-colors text-sm font-medium"
                     >
                         Try Again
@@ -144,7 +124,7 @@ function InsightsDashboard() {
                         </div>
 
                         <button
-                            onClick={fetchDashboardData}
+                            onClick={() => refetch()}
                             disabled={refreshing}
                             className="flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-lg shadow-sm border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50"
                         >
