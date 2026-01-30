@@ -6345,7 +6345,17 @@ def search_vectors(request: dict):
         index_name = request.get("index_name", "test_jira")
         if not query:
             raise HTTPException(status_code=400, detail="query is required")
-        user_story_id = query
+        user_story_id = query.strip()
+        if filter_by_story and len(user_story_id) < 4:
+            return {
+                "results": [],
+                "provider": "json+vector",
+                "query": query,
+                "user_story_title": "",
+                "user_story_description": "",
+                "user_story_acceptance_criteria": [],
+                "json_file_exists": False,
+            }
         all_test_cases = []
         user_story_title = ""
         user_story_description = ""
@@ -6397,7 +6407,11 @@ def search_vectors(request: dict):
                                         )
                                 test_cases = story.get("test_cases", [])
                                 if isinstance(test_cases, list):
-                                    all_test_cases.extend(test_cases)
+                                    for tc in test_cases:
+                                        if isinstance(tc, dict):
+                                            tc_copy = dict(tc)
+                                            tc_copy["user_story_id"] = user_story_id
+                                            all_test_cases.append(tc_copy)
                     if "test_case" in data:
                         test_case_data = data.get("test_case", {})
                         if isinstance(test_case_data, dict):
@@ -6406,7 +6420,11 @@ def search_vectors(request: dict):
                                     if story.get("user_story_id") == user_story_id:
                                         test_cases = story.get("test_cases", [])
                                         if isinstance(test_cases, list):
-                                            all_test_cases.extend(test_cases)
+                                            for tc in test_cases:
+                                                if isinstance(tc, dict):
+                                                    tc_copy = dict(tc)
+                                                    tc_copy["user_story_id"] = user_story_id
+                                                    all_test_cases.append(tc_copy)
                 json_data_found = True
                 log.info(f"Found data in JSON file: {json_file_path}")
             except Exception as e:
@@ -6514,11 +6532,12 @@ def search_vectors(request: dict):
                                     "test_steps",
                                     doc_dict.get("test_steps_plain_english", {}),
                                 ),
+                                "user_story_id": user_story_id,
                             }
                             all_test_cases.append(test_case)
             except Exception as e:
                 log.warning(f"Vector database search failed: {e}")
-            if not all_test_cases:
+            if not all_test_cases and not filter_by_story:
                 log.info(
                     f"Step 3: Checking vector database for test_case_id: {user_story_id}"
                 )
@@ -6561,6 +6580,11 @@ def search_vectors(request: dict):
                             all_test_cases.append(test_case)
                 except Exception as e:
                     log.warning(f"Test case ID search failed: {e}")
+        if filter_by_story:
+            all_test_cases = [
+                tc for tc in all_test_cases
+                if (tc.get("user_story_id") or "").strip() == user_story_id.strip()
+            ]
         return {
             "results": all_test_cases[:limit],
             "provider": "json+vector",
