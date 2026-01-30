@@ -7,6 +7,7 @@ import ExportTestCases from './pages/ExportTestCases'
 import GeneralSettings from './pages/GeneralSettings'
 import ImportFromJira from './pages/ImportFromJira'
 import ImportTestCases from './pages/ImportTestCases'
+import InsightsDashboard from './pages/InsightsDashboard'
 import JiraConfiguration from './pages/JiraConfiguration'
 import MigrationToPlaywright from './pages/MigrationToPlaywright'
 import ModelConfiguration from './pages/ModelConfiguration'
@@ -97,13 +98,11 @@ function MainContent({ activeSection, selectedOption, sessionState, updateSessio
       }
     }
 
-    return (
-      <div className="text-center py-20">
-        <h2 className="text-3xl font-bold text-gray-800 mb-4">Welcome to AssureAlpha</h2>
-        <p className="text-gray-600">Select an option from the left sidebar to get started.</p>
-        <p className="text-gray-500 mt-2">Use the navigation on the left to access different features.</p>
-      </div>
-    )
+    if (activeSection === 'Dashboard' || activeSection === 'Insights' || !activeSection) {
+      return <InsightsDashboard />
+    }
+
+    return <InsightsDashboard />
   }
 
   return (

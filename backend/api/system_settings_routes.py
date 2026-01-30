@@ -3,21 +3,28 @@ import os
 import sys
 from typing import Any, Dict
 
-
 _project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 from config.system_settings import settings_manager
 from fastapi import APIRouter, HTTPException
+from utils.cache import clear_pattern, get as cache_get, set as cache_set
 
 system_settings_router = APIRouter(prefix="/system-settings", tags=["System Settings"])
+
+_CACHE_PREFIX = "system_settings"
 
 
 @system_settings_router.get("/")
 def get_settings():
+    key = f"{_CACHE_PREFIX}:root"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         settings = settings_manager.export_settings()
+        cache_set(key, settings)
         return settings
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error getting settings: {str(e)}")
@@ -25,8 +32,13 @@ def get_settings():
 
 @system_settings_router.get("/default")
 def get_default_settings():
+    key = f"{_CACHE_PREFIX}:default"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         default_model = settings_manager.get_default_model()
+        cache_set(key, default_model)
         return default_model
     except Exception as e:
         raise HTTPException(
@@ -41,6 +53,7 @@ def set_default_settings(request: Dict[str, Any]):
         model_params = request.get("model_params", {})
         success = settings_manager.set_default_model(model_type, model_params)
         if success:
+            clear_pattern(_CACHE_PREFIX)
             return {"status": "success", "message": "Default settings updated"}
         else:
             raise HTTPException(
@@ -54,8 +67,13 @@ def set_default_settings(request: Dict[str, Any]):
 
 @system_settings_router.get("/module/{module}")
 def get_module_settings(module: str):
+    key = f"{_CACHE_PREFIX}:module:{module}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         module_config = settings_manager.get_module_model(module)
+        cache_set(key, module_config)
         return module_config
     except Exception as e:
         raise HTTPException(
@@ -73,6 +91,7 @@ def set_module_settings(request: Dict[str, Any]):
             raise HTTPException(status_code=400, detail="Module name is required")
         success = settings_manager.set_module_model(module, model_type, model_params)
         if success:
+            clear_pattern(_CACHE_PREFIX)
             return {"status": "success", "message": f"Module {module} settings updated"}
         else:
             raise HTTPException(
@@ -89,6 +108,7 @@ def reset_module_settings(module: str):
     try:
         success = settings_manager.reset_module_to_default(module)
         if success:
+            clear_pattern(_CACHE_PREFIX)
             return {
                 "status": "success",
                 "message": f"Module {module} settings reset to default",
@@ -105,6 +125,10 @@ def reset_module_settings(module: str):
 
 @system_settings_router.get("/model-config")
 def get_model_config():
+    key = f"{_CACHE_PREFIX}:model_config"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         default_model = settings_manager.get_default_model()
         model_type = default_model.get("type", "openai")
@@ -121,6 +145,7 @@ def get_model_config():
             "temperature": params.get("temperature", 0.5),
             "max_tokens": params.get("max_tokens", 3000),
         }
+        cache_set(key, config)
         return config
     except Exception as e:
         raise HTTPException(
@@ -149,6 +174,7 @@ def update_model_config(request: Dict[str, Any]):
             }
         success = settings_manager.set_default_model(model_type, model_params)
         if success:
+            clear_pattern(_CACHE_PREFIX)
             return {
                 "status": "success",
                 "message": "Model configuration updated successfully",
@@ -165,17 +191,28 @@ def update_model_config(request: Dict[str, Any]):
 
 @system_settings_router.get("/modules")
 def get_available_modules():
+    key = f"{_CACHE_PREFIX}:modules"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         modules = settings_manager.get_all_modules()
-        return {"modules": modules}
+        result = {"modules": modules}
+        cache_set(key, result)
+        return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error getting modules: {str(e)}")
 
 
 @system_settings_router.get("/models")
 def get_available_models():
+    key = f"{_CACHE_PREFIX}:models"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         models = settings_manager.get_available_models()
+        cache_set(key, models)
         return models
     except Exception as e:
         raise HTTPException(
@@ -185,8 +222,13 @@ def get_available_models():
 
 @system_settings_router.get("/claude-config")
 def get_claude_config():
+    key = f"{_CACHE_PREFIX}:claude_config"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         claude_config = settings_manager.get_claude_config()
+        cache_set(key, claude_config)
         return claude_config
     except Exception as e:
         raise HTTPException(
@@ -199,6 +241,7 @@ def reset_settings():
     try:
         success = settings_manager.reset_to_defaults()
         if success:
+            clear_pattern(_CACHE_PREFIX)
             return {"status": "success", "message": "Settings reset to defaults"}
         else:
             raise HTTPException(status_code=500, detail="Failed to reset settings")
@@ -213,6 +256,7 @@ def reset_all_settings():
     try:
         success = settings_manager.reset_to_defaults()
         if success:
+            clear_pattern(_CACHE_PREFIX)
             return {"status": "success", "message": "All settings reset to defaults"}
         else:
             raise HTTPException(status_code=500, detail="Failed to reset all settings")
@@ -227,6 +271,7 @@ def import_settings(request: Dict[str, Any]):
     try:
         success = settings_manager.import_settings(request)
         if success:
+            clear_pattern(_CACHE_PREFIX)
             return {"status": "success", "message": "Settings imported successfully"}
         else:
             raise HTTPException(status_code=500, detail="Failed to import settings")
@@ -238,8 +283,13 @@ def import_settings(request: Dict[str, Any]):
 
 @system_settings_router.get("/export")
 def export_settings():
+    key = f"{_CACHE_PREFIX}:export"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         settings = settings_manager.export_settings()
+        cache_set(key, settings)
         return settings
     except Exception as e:
         raise HTTPException(
@@ -249,6 +299,10 @@ def export_settings():
 
 @system_settings_router.get("/status")
 def get_system_status():
+    key = f"{_CACHE_PREFIX}:status"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         settings = settings_manager.export_settings()
         default_model = settings.get("default_model", {})
@@ -269,6 +323,7 @@ def get_system_status():
                 "available_regions", []
             ),
         }
+        cache_set(key, status)
         return status
     except Exception as e:
         raise HTTPException(
@@ -350,6 +405,10 @@ def test_model_connection(request: Dict[str, Any]):
 
 @system_settings_router.get("/storage-provider")
 def get_storage_provider():
+    key = f"{_CACHE_PREFIX}:storage_provider"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         config_paths = [
             "config/app.setting.json",
@@ -363,12 +422,15 @@ def get_storage_provider():
                     config = json.load(f)
                 break
         if not config:
-            return {"storage_provider": "azure", "aws_config": {}, "azure_config": {}}
-        return {
-            "storage_provider": config.get("storage_provider", "azure"),
-            "aws_config": config.get("aws_config", {}),
-            "azure_config": config.get("azure_config", {}),
-        }
+            result = {"storage_provider": "azure", "aws_config": {}, "azure_config": {}}
+        else:
+            result = {
+                "storage_provider": config.get("storage_provider", "azure"),
+                "aws_config": config.get("aws_config", {}),
+                "azure_config": config.get("azure_config", {}),
+            }
+        cache_set(key, result)
+        return result
     except Exception as e:
         raise HTTPException(
             status_code=500, detail=f"Error getting storage provider: {str(e)}"
@@ -410,6 +472,7 @@ def update_storage_provider(request: Dict[str, Any]):
             config["azure_config"].update(request["azure_config"])
         with open(config_path, "w") as f:
             json.dump(config, f, indent=2)
+        clear_pattern(_CACHE_PREFIX)
         return {
             "status": "success",
             "message": "Storage provider configuration updated",
@@ -567,6 +630,10 @@ def test_storage_connection(request: Dict[str, Any]):
 
 @system_settings_router.get("/aws-options")
 def get_aws_options():
+    key = f"{_CACHE_PREFIX}:aws_options"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         config_paths = [
             "config/app.setting.json",
@@ -616,7 +683,7 @@ def get_aws_options():
             if idx not in available_indexes:
                 available_indexes.append(idx)
         
-        return {
+        result = {
             "regions": ["ap-south-1", "us-east-1", "us-west-2", "eu-west-1"],
             "bedrock_models": [
                 "amazon.titan-embed-text-v2:0",
@@ -625,6 +692,8 @@ def get_aws_options():
             "opensearch_indexes": available_indexes,
             "default_opensearch_index": current_index,
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         raise HTTPException(
             status_code=500, detail=f"Error getting AWS options: {str(e)}"
@@ -633,7 +702,10 @@ def get_aws_options():
 
 @system_settings_router.get("/opensearch-index")
 def get_opensearch_index():
-    """Get the current default OpenSearch index name"""
+    key = f"{_CACHE_PREFIX}:opensearch_index"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         config_paths = [
             "config/app.setting.json",
@@ -646,15 +718,15 @@ def get_opensearch_index():
                 with open(path, "r") as f:
                     config = json.load(f)
                 break
-        
         if not config:
-            return {"default_index": "assurealpha-index", "success": True}
-        
-        opensearch_config = config.get("AWSOpenSearch", {})
-        aws_config = config.get("AWS", {})
-        default_index = opensearch_config.get("IndexName") or aws_config.get("OpenSearchIndex") or "assurealpha-index"
-        
-        return {"default_index": default_index, "success": True}
+            result = {"default_index": "assurealpha-index", "success": True}
+        else:
+            opensearch_config = config.get("AWSOpenSearch", {})
+            aws_config = config.get("AWS", {})
+            default_index = opensearch_config.get("IndexName") or aws_config.get("OpenSearchIndex") or "assurealpha-index"
+            result = {"default_index": default_index, "success": True}
+        cache_set(key, result)
+        return result
     except Exception as e:
         raise HTTPException(
             status_code=500, detail=f"Error getting OpenSearch index: {str(e)}"
@@ -702,7 +774,7 @@ def update_opensearch_index(request: Dict[str, Any]):
         
         with open(config_path, "w") as f:
             json.dump(config, f, indent=2)
-        
+        clear_pattern(_CACHE_PREFIX)
         return {
             "success": True,
             "message": f"OpenSearch index updated to '{new_index}'",
@@ -718,6 +790,10 @@ def update_opensearch_index(request: Dict[str, Any]):
 
 @system_settings_router.get("/general")
 def get_general_settings():
+    key = f"{_CACHE_PREFIX}:general"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         config_paths = [
             "config/app.setting.json",
@@ -731,7 +807,7 @@ def get_general_settings():
                     config = json.load(f)
                 break
         if not config:
-            return {
+            result = {
                 "settings": {
                     "default_priority": "High",
                     "auto_save": True,
@@ -741,16 +817,19 @@ def get_general_settings():
                     "api_timeout": 30,
                 }
             }
-        general_settings = config.get("GeneralSettings", {})
-        default_settings = {
-            "default_priority": general_settings.get("default_priority", "High"),
-            "auto_save": general_settings.get("auto_save", True),
-            "email_notifications": general_settings.get("email_notifications", True),
-            "jira_integration": general_settings.get("jira_integration", False),
-            "slack_integration": general_settings.get("slack_integration", False),
-            "api_timeout": general_settings.get("api_timeout", 30),
-        }
-        return {"settings": default_settings}
+        else:
+            general_settings = config.get("GeneralSettings", {})
+            default_settings = {
+                "default_priority": general_settings.get("default_priority", "High"),
+                "auto_save": general_settings.get("auto_save", True),
+                "email_notifications": general_settings.get("email_notifications", True),
+                "jira_integration": general_settings.get("jira_integration", False),
+                "slack_integration": general_settings.get("slack_integration", False),
+                "api_timeout": general_settings.get("api_timeout", 30),
+            }
+            result = {"settings": default_settings}
+        cache_set(key, result)
+        return result
     except Exception as e:
         raise HTTPException(
             status_code=500, detail=f"Error getting general settings: {str(e)}"
@@ -785,6 +864,7 @@ def update_general_settings(request: Dict[str, Any]):
         config["GeneralSettings"].update(request)
         with open(config_path, "w") as f:
             json.dump(config, f, indent=2)
+        clear_pattern(_CACHE_PREFIX)
         return {"status": "success", "message": "General settings updated successfully"}
     except Exception as e:
         raise HTTPException(

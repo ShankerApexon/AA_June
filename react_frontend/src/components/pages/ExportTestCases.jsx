@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle, Download, Loader } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
 
@@ -10,41 +11,34 @@ function ExportTestCases() {
   const [toast, setToast] = useState({ message: '', type: '', show: false })
   const [includeMetadata, setIncludeMetadata] = useState(true)
   const [indexName, setIndexName] = useState('')
-  const [availableIndexes, setAvailableIndexes] = useState([])
-  const [loadingIndexes, setLoadingIndexes] = useState(true)
   const [filterOptions, setFilterOptions] = useState({
     testType: 'all',
     scenario: 'all',
     priority: 'all'
   })
 
-  useEffect(() => {
-    loadIndexSettings()
-  }, [])
-
-  const loadIndexSettings = async () => {
-    setLoadingIndexes(true)
-    try {
+  const { data: indexSettings, isLoading: loadingIndexes } = useQuery({
+    queryKey: ['export-index-settings'],
+    queryFn: async () => {
       const [indexesResponse, defaultIndexResponse] = await Promise.all([
         apiService.getAvailableIndexes(),
         apiService.getDefaultIndex()
       ])
+      const indexes = indexesResponse.success ? (indexesResponse.indexes || []) : []
+      const defaultIndex = defaultIndexResponse.success && defaultIndexResponse.default_index
+        ? defaultIndexResponse.default_index
+        : (indexes.length > 0 ? indexes[0].name : '')
+      return { indexes, defaultIndex }
+    },
+  })
 
-      if (indexesResponse.success) {
-        setAvailableIndexes(indexesResponse.indexes || [])
-      }
+  const availableIndexes = indexSettings?.indexes ?? []
 
-      if (defaultIndexResponse.success && defaultIndexResponse.default_index) {
-        setIndexName(defaultIndexResponse.default_index)
-      } else if (indexesResponse.indexes && indexesResponse.indexes.length > 0) {
-        setIndexName(indexesResponse.indexes[0].name)
-      }
-    } catch (err) {
-      console.error('Error loading index settings:', err)
-    } finally {
-      setLoadingIndexes(false)
-    }
-  }
+  useEffect(() => {
+    if (indexSettings?.defaultIndex != null) setIndexName(indexSettings.defaultIndex)
+    else if (indexSettings?.indexes?.length && !indexName) setIndexName(indexSettings.indexes[0].name ?? '')
+  }, [indexSettings])
+
 
   const handleExport = async () => {
     setLoading(true)

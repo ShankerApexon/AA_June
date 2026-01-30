@@ -97,6 +97,9 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const [showTypesDropdown, setShowTypesDropdown] = useState(false)
   const [showSubTypesDropdown, setShowSubTypesDropdown] = useState(false)
   const [editedTestCases, setEditedTestCases] = useState({})
+  const [generatedStoryIds, setGeneratedStoryIds] = useState(new Set())
+  const [createdInJiraStoryIds, setCreatedInJiraStoryIds] = useState(new Set())
+  const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
 
   const handleTestCaseEdit = (storyId, index, field, value, testCase) => {
     const editKey = `table_${storyId}_${index}`
@@ -492,6 +495,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           const successMessage = 'Test cases generated successfully!'
           setSuccess(successMessage)
           setToast({ message: successMessage, type: 'success', show: true })
+          setGeneratedStoryIds(prev => new Set([...prev, selectedStory]))
         } else {
           const errorMessage = 'No response received from server'
           setError(errorMessage)
@@ -634,6 +638,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         setSuccess(successMessage)
         setToast({ message: successMessage, type: 'success', show: true })
         updateSessionState({ has_unsaved_changes: false })
+        setCreatedInJiraStoryIds(prev => new Set([...prev, selectedStory]))
       } else if (failureCount === 0) {
         const errorMessage = 'No test cases were created. Please check the test case data.'
         setError(errorMessage)
@@ -745,6 +750,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       setSuccess(successMessage)
       setToast({ message: successMessage, type: 'success', show: true })
       updateSessionState({ has_unsaved_changes: false })
+      setSavedToIndexKeys(prev => new Set([...prev, `${selectedStory}_${defaultIndexName}`]))
     } catch (err) {
       console.error('Save to index error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
@@ -1766,13 +1772,18 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           <div className="mb-6">
             <button
               onClick={handleGenerate}
-              disabled={loading || !selectedStory || !jiraConfig}
+              disabled={loading || !selectedStory || !jiraConfig || generatedStoryIds.has(selectedStory)}
               className="w-full bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
                   <Loader className="animate-spin h-5 w-5" />
                   Generating Test Cases...
+                </>
+              ) : generatedStoryIds.has(selectedStory) ? (
+                <>
+                  <CheckCircle className="h-5 w-5" />
+                  Test Cases Already Generated
                 </>
               ) : (
                 <>
@@ -1828,7 +1839,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
             <div className="mt-6 flex flex-wrap gap-4">
               <button
                 onClick={handleCreateInJira}
-                disabled={creatingInJira || savingToIndex}
+                disabled={creatingInJira || savingToIndex || createdInJiraStoryIds.has(selectedStory)}
                 className="flex-1 min-w-[200px] bg-blue-200 hover:bg-blue-300 text-blue-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {creatingInJira ? (
@@ -1836,19 +1847,29 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                     <Loader className="animate-spin h-5 w-5 mr-2" />
                     Creating...
                   </>
+                ) : createdInJiraStoryIds.has(selectedStory) ? (
+                  <>
+                    <CheckCircle className="h-5 w-5 mr-2" />
+                    Already Created in Jira
+                  </>
                 ) : (
                   'Create in Jira'
                 )}
               </button>
               <button
                 onClick={handleSaveToIndex}
-                disabled={creatingInJira || savingToIndex}
+                disabled={creatingInJira || savingToIndex || savedToIndexKeys.has(`${selectedStory}_${defaultIndexName}`)}
                 className="flex-1 min-w-[200px] bg-green-200 hover:bg-green-300 text-green-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingToIndex ? (
                   <>
                     <Loader className="animate-spin h-5 w-5 mr-2" />
                     Saving...
+                  </>
+                ) : savedToIndexKeys.has(`${selectedStory}_${defaultIndexName}`) ? (
+                  <>
+                    <CheckCircle className="h-5 w-5 mr-2" />
+                    Already Added to Index
                   </>
                 ) : (
                   'Save to Index'
@@ -1883,6 +1904,14 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                   setResults(null)
                   setError('')
                   setSuccess('')
+                  setEditedTestCases({})
+                  if (selectedStory) {
+                    setGeneratedStoryIds(prev => {
+                      const newSet = new Set(prev)
+                      newSet.delete(selectedStory)
+                      return newSet
+                    })
+                  }
                   updateSessionState({
                     generated_results: null,
                     has_unsaved_changes: false,

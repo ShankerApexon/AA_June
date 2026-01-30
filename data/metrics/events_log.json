@@ -1,0 +1,51 @@
+[
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202601301544251",
+    "domain": null,
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": null,
+    "timestamp": "2026-01-30T15:44:40.480528"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 10,
+    "user_story_id": "US_202601301601111",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-01-30T16:02:10.302812"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-154",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-01-30T17:48:20.142394"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-154",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-01-30T17:48:40.492407"
+  }
+]

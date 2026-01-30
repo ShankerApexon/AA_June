@@ -79,6 +79,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
   const [selectedSubTypes, setSelectedSubTypes] = useState(['Positive', 'Negative'])
   const [showTypesDropdown, setShowTypesDropdown] = useState(false)
   const [showSubTypesDropdown, setShowSubTypesDropdown] = useState(false)
+  const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
 
   const availableTypes = ['Functional', 'UI/UX', 'API', 'Integration', 'Performance', 'Security', 'Accessibility']
   const availableSubTypes = ['Positive', 'Negative', 'Edge Case', 'Boundary', 'Error Handling', 'Regression', 'Smoke', 'Sanity']
@@ -207,10 +208,18 @@ function MoreTestCases({ sessionState, updateSessionState }) {
   }
 
   const handleFetchStories = async () => {
-    if (!userStoryId.trim()) {
+    const trimmed = userStoryId.trim()
+    if (!trimmed) {
       const errorMessage = 'Please enter a User Story ID'
       setError(errorMessage)
       setToast({ message: errorMessage, type: 'error', show: true })
+      return
+    }
+    if (trimmed.length < 4 && !trimmed.includes('-')) {
+      const errorMessage = 'Please enter a valid User Story ID (e.g. Jira key like PROJ-123 or at least 4 characters).'
+      setError(errorMessage)
+      setToast({ message: errorMessage, type: 'error', show: true })
+      setUserStoryDetails(null)
       return
     }
 
@@ -247,15 +256,19 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       let jsonFileExists = false
       if (vectorResponse.status === 'fulfilled' && vectorResponse.value) {
         const response = vectorResponse.value
+        const requestedId = userStoryId.trim()
         if (response.results && response.results.length > 0) {
-          existingTestCasesData = response.results
+          const exactMatchOnly = (response.results || []).filter(
+            (r) => (r.user_story_id || r.metadata?.user_story_id || r.metadata?.story_key || '').toString().trim() === requestedId
+          )
+          existingTestCasesData = exactMatchOnly
           setExistingTestCases(existingTestCasesData)
-          const successMessage = `Found ${response.results.length} existing test cases`
-          setToast({ message: successMessage, type: 'success', show: true })
+          if (exactMatchOnly.length > 0) {
+            const successMessage = `Found ${exactMatchOnly.length} existing test cases`
+            setToast({ message: successMessage, type: 'success', show: true })
+          }
         } else {
           setExistingTestCases([])
-          const successMessage = 'No existing test cases found. You can generate new ones.'
-          setToast({ message: successMessage, type: 'success', show: true })
         }
         jsonTitle = response.user_story_title || ''
         jsonDescription = response.user_story_description || ''
@@ -265,8 +278,26 @@ function MoreTestCases({ sessionState, updateSessionState }) {
 
       if (storyDetailsResponse.status === 'fulfilled' && storyDetailsResponse.value) {
         const details = storyDetailsResponse.value
-        console.log('Story details received:', details)
-
+        const jiraKey = (details.Key || '').toString().trim()
+        if (jiraKey !== userStoryId.trim()) {
+          if (existingTestCasesData.length === 0) {
+            setUserStoryDetails(null)
+            setToast({ message: 'No user story found for this ID. Please enter an exact User Story ID.', type: 'error', show: true })
+          } else {
+            const firstTestCase = existingTestCasesData[0]
+            const extractedAcceptanceCriteria = existingTestCasesData
+              .map(tc => tc.expected_result || tc.acceptance_criteria || tc.metadata?.expected_result || tc.metadata?.acceptance_criteria)
+              .filter(Boolean)
+              .flatMap(item => Array.isArray(item) ? item : [item])
+              .filter((value, index, self) => self.indexOf(value) === index)
+            setUserStoryDetails({
+              Key: userStoryId,
+              Summary: jsonTitle || firstTestCase.user_story_title || firstTestCase.metadata?.user_story_title || '',
+              Description: jsonDescription || firstTestCase.user_story_description || firstTestCase.metadata?.user_story_description || firstTestCase.metadata?.description || '',
+              AcceptanceCriteria: jsonAcceptanceCriteria.length > 0 ? jsonAcceptanceCriteria : (extractedAcceptanceCriteria.length > 0 ? extractedAcceptanceCriteria : (firstTestCase.metadata?.acceptance_criteria || []))
+            })
+          }
+        } else {
         let acceptanceCriteria = []
         if (details.AcceptanceCriteria) {
           if (Array.isArray(details.AcceptanceCriteria)) {
@@ -311,30 +342,30 @@ function MoreTestCases({ sessionState, updateSessionState }) {
 
         console.log('Processed user story data:', userStoryData)
         setUserStoryDetails(userStoryData)
+        }
       } else if (storyDetailsResponse.status === 'rejected') {
         const errorReason = storyDetailsResponse.reason
         console.warn('Failed to fetch user story details from Jira:', errorReason)
 
-        if (!jsonFileExists) {
+        if (existingTestCasesData.length === 0) {
+          setUserStoryDetails(null)
+          setExistingTestCases([])
+          setToast({ message: 'No user story found for this ID. Please enter an exact User Story ID.', type: 'error', show: true })
+        } else if (!jsonFileExists) {
           const indexDetails = {
             Key: userStoryId,
             Summary: jsonTitle || userStoryId,
             Description: jsonDescription || '',
             AcceptanceCriteria: jsonAcceptanceCriteria || []
           }
-          console.log('Using index details (JSON file not found):', indexDetails)
           setUserStoryDetails(indexDetails)
-        } else if (existingTestCasesData && existingTestCasesData.length > 0) {
+        } else {
           const firstTestCase = existingTestCasesData[0]
-
-          // Extract expected results from all test cases to use as acceptance criteria
           const extractedAcceptanceCriteria = existingTestCasesData
             .map(tc => tc.expected_result || tc.acceptance_criteria || tc.metadata?.expected_result || tc.metadata?.acceptance_criteria)
             .filter(Boolean)
-            // Flatten arrays if any found
             .flatMap(item => Array.isArray(item) ? item : [item])
-            // Remove duplicates
-            .filter((value, index, self) => self.indexOf(value) === index);
+            .filter((value, index, self) => self.indexOf(value) === index)
 
           const extractedDetails = {
             Key: userStoryId,
@@ -348,7 +379,6 @@ function MoreTestCases({ sessionState, updateSessionState }) {
           }
 
           if (extractedDetails.Summary || extractedDetails.Description || extractedDetails.AcceptanceCriteria.length > 0) {
-            console.log('Extracted user story data from test cases:', extractedDetails)
             setUserStoryDetails(extractedDetails)
           } else {
             setUserStoryDetails({
@@ -358,13 +388,6 @@ function MoreTestCases({ sessionState, updateSessionState }) {
               AcceptanceCriteria: jsonAcceptanceCriteria || []
             })
           }
-        } else {
-          setUserStoryDetails({
-            Key: userStoryId,
-            Summary: jsonTitle || userStoryId,
-            Description: jsonDescription || '',
-            AcceptanceCriteria: jsonAcceptanceCriteria || []
-          })
         }
       }
     } catch (err) {
@@ -373,6 +396,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       setError(errorMessage)
       setToast({ message: errorMessage, type: 'error', show: true })
       setExistingTestCases([])
+      setUserStoryDetails(null)
     } finally {
       setFetching(false)
     }
@@ -417,7 +441,13 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         sub_types: selectedSubTypes.join(', '),
       })
 
-      // Process the response
+      if (response.success === false || !response.success) {
+        const errorMsg = response.message || 'No data found for this user story ID.'
+        setError(errorMsg)
+        setToast({ message: errorMsg, type: 'error', show: true })
+        return
+      }
+
       const missing = response.missing_test_cases || []
       const additional = response.additional_test_cases || []
       const accessibility = response.accessibility_test_cases || []
@@ -426,12 +456,12 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       setAdditionalTestCases(additional)
       setAccessibilityTestCases(accessibility)
 
-      if (response.existing_test_cases && response.existing_test_cases.length > 0) {
-        setExistingTestCases(response.existing_test_cases)
+      const existingFromResponse = response.existing_test_cases || []
+      if (existingFromResponse.length > 0) {
+        setExistingTestCases(existingFromResponse)
       }
 
-      // Calculate coverage stats
-      const totalExisting = existingTestCases.length
+      const totalExisting = existingFromResponse.length
       const totalMissing = missing.length
       const totalAdditional = additional.length
       const totalAccessibility = accessibility.length
@@ -453,7 +483,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       setActiveTab('summary')
 
       const allTestCases = [
-        ...existingTestCases.map(tc => ({ ...tc, user_story_id: userStoryId })),
+        ...existingFromResponse.map(tc => ({ ...tc, user_story_id: userStoryId })),
         ...missing.map(tc => ({ ...tc, user_story_id: userStoryId })),
         ...additional.map(tc => ({ ...tc, user_story_id: userStoryId })),
         ...accessibility.map(tc => ({ ...tc, user_story_id: userStoryId }))
@@ -635,6 +665,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       const successMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
       setSuccess(successMessage)
       setToast({ message: successMessage, type: 'success', show: true })
+      setSavedToIndexKeys(prev => new Set([...prev, `${userStoryId}_${defaultIndexName}`]))
 
       if (tableResults && tableResults.user_stories) {
         const updatedUserStories = tableResults.user_stories.map(story => ({
@@ -1015,9 +1046,12 @@ function MoreTestCases({ sessionState, updateSessionState }) {
                 )}
               </button>
             </div>
-            <p className="text-xs text-gray-500 mt-1">Enter user story ID and click Fetch to load existing test cases</p>
+            <p className="text-xs text-gray-500 mt-1">
+              {userStoryDetails ? 'Enter user story ID and click Fetch to load existing test cases' : 'Enter a User Story ID and click Fetch to load a user story. Only exact User Story ID matches are accepted.'}
+            </p>
           </div>
 
+          {userStoryDetails && (
           <div>
             <h3 className="text-lg font-semibold text-gray-800 mb-2">Add Contextual Data (Optional)</h3>
             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -1078,8 +1112,12 @@ function MoreTestCases({ sessionState, updateSessionState }) {
               </div>
             </div>
           </div>
+          )}
+
         </div>
 
+        {userStoryDetails && (
+        <>
         <div className="grid grid-cols-1 gap-4 mb-6">
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -1366,7 +1404,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
 
         <button
           onClick={handleAmplify}
-          disabled={loading || !userStoryId}
+          disabled={loading || !userStoryId || !userStoryDetails}
           className="w-full bg-blue-200 hover:bg-blue-300 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
         >
           {loading ? (
@@ -1381,6 +1419,8 @@ function MoreTestCases({ sessionState, updateSessionState }) {
             </>
           )}
         </button>
+          </>
+          )}
       </div>
 
       {/* Test Cases Table */}
@@ -1400,13 +1440,18 @@ function MoreTestCases({ sessionState, updateSessionState }) {
           <div className="mt-6 flex flex-wrap gap-4">
             <button
               onClick={handleSaveToIndex}
-              disabled={savingToIndex}
+              disabled={savingToIndex || savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`)}
               className="flex-1 min-w-[200px] bg-green-200 hover:bg-green-300 text-green-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {savingToIndex ? (
                 <>
                   <Loader className="animate-spin h-5 w-5 mr-2" />
                   Saving...
+                </>
+              ) : savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`) ? (
+                <>
+                  <CheckCircle className="h-5 w-5 mr-2" />
+                  Already Added to Index
                 </>
               ) : (
                 'Save to Index'
@@ -1681,13 +1726,18 @@ function MoreTestCases({ sessionState, updateSessionState }) {
             <div className="flex flex-wrap gap-4">
               <button
                 onClick={handleSaveToIndex}
-                disabled={savingToIndex}
+                disabled={savingToIndex || savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`)}
                 className="flex-1 min-w-[200px] bg-green-200 hover:bg-green-300 text-green-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingToIndex ? (
                   <>
                     <Loader className="animate-spin h-5 w-5 mr-2" />
                     Saving...
+                  </>
+                ) : savedToIndexKeys.has(`${userStoryId}_${defaultIndexName}`) ? (
+                  <>
+                    <CheckCircle className="h-5 w-5 mr-2" />
+                    Already Added to Index
                   </>
                 ) : (
                   'Save to Index'

@@ -29,6 +29,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   const [showTypesDropdown, setShowTypesDropdown] = useState(false)
   const [showSubTypesDropdown, setShowSubTypesDropdown] = useState(false)
   const [editedTestCases, setEditedTestCases] = useState({})
+  const [savedCurrentResultsToIndex, setSavedCurrentResultsToIndex] = useState(false)
 
   const handleTestCaseEdit = (storyId, index, field, value, testCase) => {
     const editKey = `table_${storyId}_${index}`
@@ -237,6 +238,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       const response = await apiService.generateFromPaste(requestData)
 
       setResults(response)
+      setSavedCurrentResultsToIndex(false)
       updateSessionState({
         generated_results: response,
         has_unsaved_changes: true,
@@ -351,8 +353,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       const successMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
       setToast({ message: successMessage, type: 'success', show: true })
       updateSessionState({ has_unsaved_changes: false })
-
-      // Clear edited test cases after successful save
+      setSavedCurrentResultsToIndex(true)
       setEditedTestCases({})
     } catch (err) {
       console.error('Save to index error:', err)
@@ -730,12 +731,17 @@ function PasteRequirements({ sessionState, updateSessionState }) {
             <button
               className="flex-1 min-w-[200px] bg-blue-200 hover:bg-blue-300 text-blue-800 px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={handleSaveToIndex}
-              disabled={savingToIndex}
+              disabled={savingToIndex || savedCurrentResultsToIndex}
             >
               {savingToIndex ? (
                 <>
                   <Loader className="animate-spin h-5 w-5 mr-2" />
                   Saving...
+                </>
+              ) : savedCurrentResultsToIndex ? (
+                <>
+                  <CheckCircle className="h-5 w-5 mr-2" />
+                  Already Added to Index
                 </>
               ) : (
                 'Save to Index'

@@ -2010,7 +2010,9 @@ def normalize_and_match_test_type(tc_type, allowed_types):
     return None
 
 
-def validate_and_fix_test_case_structure(test_case, user_story_id, test_case_number):
+def validate_and_fix_test_case_structure(test_case, user_story_id, test_case_number, jira_settings=None):
+    if jira_settings is None:
+        jira_settings = {}
     timestamp = (
         user_story_id.replace("US_", "")
         if user_story_id.startswith("US_")
@@ -2025,23 +2027,25 @@ def validate_and_fix_test_case_structure(test_case, user_story_id, test_case_num
         "test_case_description": test_case.get(
             "test_case_description", test_case.get("description", "")
         ),
-        "test_priority": test_case.get("test_priority", "Medium"),
-        "test_tag": test_case.get("test_tag", "functional"),
-        "test_type": test_case.get("test_type", "Functional"),
-        "sub_type": test_case.get("sub_type", "positive"),
+        "test_priority": test_case.get("test_priority", jira_settings.get("test_priority")),
+        "test_tag": test_case.get("test_tag", jira_settings.get("test_tag")),
+        "test_type": test_case.get("test_type", jira_settings.get("test_type")),
+        "sub_type": test_case.get("sub_type", jira_settings.get("sub_type")),
         "preconditions": test_case.get("preconditions", []),
         "test_data": test_case.get("test_data", {}),
         "expected_result": test_case.get("expected_result") or test_case.get("Expected Result") or test_case.get("expectedResult") or "",
         "actual_result": test_case.get("actual_result", ""),
-        "status": test_case.get("status", "Pending"),
+        "status": test_case.get("status", jira_settings.get("status")),
     }
     if len(fixed_test_case["test_case_description"]) < 50:
-        fixed_test_case["test_case_description"] = (
-            f"Comprehensive test case to verify {fixed_test_case['test_case_title'].lower()}. This test ensures proper functionality and validates expected behavior."
-        )
+        default_description_template = jira_settings.get("default_description_template")
+        if default_description_template:
+            fixed_test_case["test_case_description"] = default_description_template.format(test_case_title=fixed_test_case['test_case_title'].lower())
+        else:
+            fixed_test_case["test_case_description"] = ""
     current_title = fixed_test_case["test_case_title"]
     current_description = fixed_test_case["test_case_description"]
-    generic_titles = ["test case", "test", "verify", "check", "validate"]
+    generic_titles = jira_settings.get("generic_titles", ["test case", "test", "verify", "check", "validate"])
     if (
         any((generic in current_title.lower() for generic in generic_titles))
         and len(current_title) < 30
@@ -2105,92 +2109,95 @@ def validate_and_fix_test_case_structure(test_case, user_story_id, test_case_num
             fixed_test_case["test_case_title"] = "Verify confirmation functionality"
         else:
             words = current_description.split()
+            stop_words = jira_settings.get("stop_words", [
+                "this",
+                "test",
+                "case",
+                "verify",
+                "that",
+                "should",
+                "with",
+                "and",
+                "the",
+                "for",
+                "are",
+                "not",
+                "has",
+                "can",
+                "will",
+                "may",
+                "all",
+                "any",
+                "each",
+                "from",
+                "into",
+                "during",
+                "until",
+                "against",
+                "among",
+                "throughout",
+                "despite",
+                "towards",
+                "upon",
+                "using",
+                "their",
+                "when",
+                "then",
+                "given",
+                "user",
+                "system",
+                "page",
+                "link",
+                "button",
+                "form",
+                "field",
+                "data",
+                "input",
+                "output",
+                "result",
+                "message",
+                "display",
+                "show",
+                "hide",
+                "click",
+                "enter",
+                "submit",
+                "save",
+                "load",
+                "open",
+                "close",
+            ])
             meaningful_words = [
                 word
                 for word in words
                 if len(word) > 3
-                and word.lower()
-                not in [
-                    "this",
-                    "test",
-                    "case",
-                    "verify",
-                    "that",
-                    "should",
-                    "with",
-                    "and",
-                    "the",
-                    "for",
-                    "are",
-                    "not",
-                    "has",
-                    "can",
-                    "will",
-                    "may",
-                    "all",
-                    "any",
-                    "each",
-                    "from",
-                    "into",
-                    "during",
-                    "until",
-                    "against",
-                    "among",
-                    "throughout",
-                    "despite",
-                    "towards",
-                    "upon",
-                    "using",
-                    "their",
-                    "when",
-                    "then",
-                    "given",
-                    "user",
-                    "system",
-                    "page",
-                    "link",
-                    "button",
-                    "form",
-                    "field",
-                    "data",
-                    "input",
-                    "output",
-                    "result",
-                    "message",
-                    "display",
-                    "show",
-                    "hide",
-                    "click",
-                    "enter",
-                    "submit",
-                    "save",
-                    "load",
-                    "open",
-                    "close",
-                ]
+                and word.lower() not in stop_words
             ]
             if meaningful_words:
                 title_words = meaningful_words[:4]
                 fixed_test_case["test_case_title"] = (
                     f"Verify {' '.join(title_words).title()} functionality"
                 )
-    if not fixed_test_case["test_case_title"].lower().startswith("verify"):
+    title_prefix = jira_settings.get("title_prefix", "Verify")
+    if title_prefix and not fixed_test_case["test_case_title"].lower().startswith(title_prefix.lower()):
         fixed_test_case["test_case_title"] = (
-            f"Verify {fixed_test_case['test_case_title']}"
+            f"{title_prefix} {fixed_test_case['test_case_title']}"
         )
     if (
         not fixed_test_case["preconditions"]
         or len(fixed_test_case["preconditions"]) < 1
     ):
-        fixed_test_case["preconditions"] = [
-            "Application is running and accessible",
-            "User has necessary permissions to perform the action",
-        ]
+        default_preconditions = jira_settings.get("default_preconditions")
+        if default_preconditions:
+            fixed_test_case["preconditions"] = default_preconditions if isinstance(default_preconditions, list) else [default_preconditions]
+        else:
+            fixed_test_case["preconditions"] = []
     if not fixed_test_case["test_data"]:
-        fixed_test_case["test_data"] = {
-            "test_user": "testuser@example.com",
-            "test_password": "TestPassword123!",
-        }
+        default_test_data = jira_settings.get("default_test_data")
+        if default_test_data:
+            fixed_test_case["test_data"] = default_test_data if isinstance(default_test_data, dict) else {}
+        else:
+            fixed_test_case["test_data"] = {}
     test_steps = test_case.get("test_steps", {})
     if isinstance(test_steps, list):
         fixed_test_case["test_steps"] = {
@@ -2211,20 +2218,20 @@ def validate_and_fix_test_case_structure(test_case, user_story_id, test_case_num
         not fixed_test_case["test_steps"]["plain_english"]
         or len(fixed_test_case["test_steps"]["plain_english"]) < 2
     ):
-        fixed_test_case["test_steps"]["plain_english"] = [
-            "1. Navigate to the application and access the relevant functionality",
-            "2. Perform the required action as specified in the test case",
-            "3. Verify the expected outcome and validate the results",
-        ]
+        default_plain_english_steps = jira_settings.get("default_plain_english_steps")
+        if default_plain_english_steps:
+            fixed_test_case["test_steps"]["plain_english"] = default_plain_english_steps if isinstance(default_plain_english_steps, list) else []
+        else:
+            fixed_test_case["test_steps"]["plain_english"] = []
     if (
         not fixed_test_case["test_steps"]["bdd"]
         or len(fixed_test_case["test_steps"]["bdd"]) < 3
     ):
-        fixed_test_case["test_steps"]["bdd"] = [
-            "Given the user is on the application with proper access",
-            "When the user performs the specified action",
-            "Then the expected outcome should be achieved successfully",
-        ]
+        default_bdd_steps = jira_settings.get("default_bdd_steps")
+        if default_bdd_steps:
+            fixed_test_case["test_steps"]["bdd"] = default_bdd_steps if isinstance(default_bdd_steps, list) else []
+        else:
+            fixed_test_case["test_steps"]["bdd"] = []
     if not isinstance(fixed_test_case["preconditions"], list):
         fixed_test_case["preconditions"] = (
             [fixed_test_case["preconditions"]]
@@ -2234,7 +2241,11 @@ def validate_and_fix_test_case_structure(test_case, user_story_id, test_case_num
     if not isinstance(fixed_test_case["test_data"], dict):
         fixed_test_case["test_data"] = {}
     if not fixed_test_case["expected_result"] or len(str(fixed_test_case["expected_result"]).strip()) < 3:
-        fixed_test_case["expected_result"] = "The expected result should match the test case description and verify the functionality."
+        default_expected_result = jira_settings.get("default_expected_result")
+        if default_expected_result:
+            fixed_test_case["expected_result"] = default_expected_result
+        else:
+            fixed_test_case["expected_result"] = ""
     return fixed_test_case
 
 

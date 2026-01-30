@@ -1,0 +1,33 @@
+{
+  "total_test_cases": 15,
+  "by_source": {
+    "paste": 5,
+    "upload": 10,
+    "jira": 0,
+    "amplify": 0
+  },
+  "scripts": {
+    "selenium": 0,
+    "playwright": 0,
+    "cypress": 0,
+    "appium": 0,
+    "qaf": 0,
+    "manual": 0
+  },
+  "by_domain": {},
+  "by_test_type": {
+    "Functional": 5
+  },
+  "daily_counts": {
+    "2026-01-30": {
+      "test_cases": 15,
+      "paste": 5,
+      "upload": 10,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 0
+    }
+  },
+  "first_activity_date": "2026-01-30",
+  "last_updated": "2026-01-30T17:48:40.492407"
+}

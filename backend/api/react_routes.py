@@ -33,6 +33,8 @@ from fastapi.responses import JSONResponse
 from logger import log_frontend_message, putlog
 from models.base import *
 from pydantic import BaseModel
+from services.metrics_service import track_test_case_generation, track_script_generation
+from utils.cache import clear_pattern, get as cache_get, set as cache_set
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 router = APIRouter(prefix="/api", tags=["React API"])
@@ -107,6 +109,18 @@ def create_test_config_from_preset(
         "types": types,
         "sub_types": sub_types_value,
     }
+
+
+def get_current_username(request: Request) -> str:
+    try:
+        session_id = request.cookies.get("session_id") or request.headers.get("X-Session-ID")
+        if session_id and session_id in sessions:
+            session = sessions[session_id]
+            if session.get("authenticated"):
+                return session.get("username", "Anonymous")
+    except Exception:
+        pass
+    return "Anonymous"
 
 
 async def process_images_from_pdf(
@@ -701,7 +715,7 @@ async def react_check_auth(request: Request):
 
 
 @router.post("/generate-from-paste")
-async def react_generate_from_paste(request: ReactGenerateFromPasteRequest):
+async def react_generate_from_paste(request: ReactGenerateFromPasteRequest, raw_request: Request):
     try:
         log = putlog("ReactGenerate")
         log.info(f"React: Generate from paste - {len(request.requirements)} chars")
@@ -775,6 +789,26 @@ async def react_generate_from_paste(request: ReactGenerateFromPasteRequest):
             "sheets": sheets,
         }
         log.info("React: Successfully generated test cases")
+        
+        try:
+            test_case_count = 0
+            if isinstance(test_case, dict) and "user_stories" in test_case:
+                for story in test_case.get("user_stories", []):
+                    test_case_count += len(story.get("test_cases", []))
+            test_types_list = [t.strip() for t in test_config.get("types", "").split(",")] if test_config.get("types") else None
+            sub_types_list = [s.strip() for s in test_config.get("sub_types", "").split(",")] if test_config.get("sub_types") else None
+            track_test_case_generation(
+                source="paste",
+                test_case_count=test_case_count,
+                user_story_id=unique_id,
+                domain=request.domain,
+                test_types=test_types_list,
+                sub_types=sub_types_list,
+                username=get_current_username(raw_request)
+            )
+        except Exception as track_error:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+        
         return response
     except HTTPException as he:
         log = putlog("ReactGenerate")
@@ -789,6 +823,7 @@ async def react_generate_from_paste(request: ReactGenerateFromPasteRequest):
 
 @router.post("/generate-from-upload")
 async def react_generate_from_upload(
+    raw_request: Request,
     file: UploadFile = File(...),
     context: str = Form(""),
     preset: str = Form("basic"),
@@ -1078,6 +1113,19 @@ async def react_generate_from_upload(
             all_unique_ids.extend(image_results["unique_ids"])
             combined_sheets = {unique_id: sheets}
             combined_sheets.update(image_results["sheets_dict"])
+            
+            try:
+                total_test_cases = sum(len(story.get("test_cases", [])) for story in combined_user_stories)
+                track_test_case_generation(
+                    source="upload",
+                    test_case_count=total_test_cases,
+                    user_story_id=unique_id,
+                    domain=domain if domain else None,
+                    username=get_current_username(raw_request)
+                )
+            except Exception as track_error:
+                log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+            
             return {
                 "unique_ids": all_unique_ids,
                 "test_case_json": {"user_stories": combined_user_stories},
@@ -1089,6 +1137,22 @@ async def react_generate_from_upload(
                 "text_count": len(test_case_json.get("user_stories", [])),
                 "image_count": image_results["processed_count"],
             }
+        
+        try:
+            test_case_count = 0
+            if isinstance(test_case_json, dict) and "user_stories" in test_case_json:
+                for story in test_case_json.get("user_stories", []):
+                    test_case_count += len(story.get("test_cases", []))
+            track_test_case_generation(
+                source="upload",
+                test_case_count=test_case_count,
+                user_story_id=unique_id,
+                domain=domain if domain else None,
+                username=get_current_username(raw_request)
+            )
+        except Exception as track_error:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+        
         return {
             "unique_id": unique_id,
             "formatted_user_stories": formatted_user_stories,
@@ -1106,7 +1170,7 @@ async def react_generate_from_upload(
 
 
 @router.post("/generate-from-jira")
-async def react_generate_from_jira(request: ReactGenerateFromJiraRequest):
+async def react_generate_from_jira(request: ReactGenerateFromJiraRequest, raw_request: Request):
     try:
         log = putlog("ReactJira")
         log.info(f"React: Generate from Jira - {request.story_key}")
@@ -1227,6 +1291,24 @@ async def react_generate_from_jira(request: ReactGenerateFromJiraRequest):
             )
             result = generate_jira_test_cases_enhanced(request_data)
             log.info("React: Successfully generated test cases from Jira")
+            
+            try:
+                test_case_count = 0
+                if isinstance(result, dict) and "test_case_json" in result:
+                    tc_json = result.get("test_case_json", {})
+                    if isinstance(tc_json, dict) and "user_stories" in tc_json:
+                        for story in tc_json.get("user_stories", []):
+                            test_case_count += len(story.get("test_cases", []))
+                track_test_case_generation(
+                    source="jira",
+                    test_case_count=test_case_count,
+                    user_story_id=request.story_key,
+                    domain=request.domain,
+                    username=get_current_username(raw_request)
+                )
+            except Exception as track_error:
+                log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+            
             return result
         except UnicodeEncodeError as ue:
             log.error(f"React: Unicode encoding error: {ue}")
@@ -1329,6 +1411,7 @@ async def test_jira_generation():
 @router.post("/amplify-tests")
 async def react_amplify_tests(
     request: ReactAmplifyTestsRequest,
+    raw_request: Request,
     index_name: str = Query("test_jira", description="Azure index name"),
 ):
     try:
@@ -1503,6 +1586,19 @@ async def react_amplify_tests(
 
             except Exception as save_err:
                 log.warning(f"Failed to save optimized data: {save_err}")
+        
+        try:
+            amplified_count = len(missing_test_cases) + len(edge_test_cases) + len(accessibility_test_cases)
+            track_test_case_generation(
+                source="amplify",
+                test_case_count=amplified_count,
+                user_story_id=user_story_id,
+                domain=request.domain,
+                username=get_current_username(raw_request)
+            )
+        except Exception as track_error:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+        
         return {
             "success": True,
             "message": "Test case optimization complete",
@@ -1526,6 +1622,10 @@ async def react_coverage_analysis(
     user_story_id: str,
     index_name: str = Query("test_jira", description="Azure index name"),
 ):
+    key = f"api_coverage:{user_story_id}:{index_name}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("ReactCoverage")
         log.info(f"React: Coverage analysis - {user_story_id} in index {index_name}")
@@ -2009,7 +2109,7 @@ async def react_coverage_analysis(
             f"Found {len(acceptance_criteria)} acceptance criteria and {len(all_test_cases)} test cases from {data_source}"
         )
         if not acceptance_criteria and (not all_test_cases):
-            return {
+            result = {
                 "success": False,
                 "user_story_id": user_story_id,
                 "total_requirements": 0,
@@ -2018,6 +2118,8 @@ async def react_coverage_analysis(
                 "total_test_cases": 0,
                 "message": "No data found for this user story ID or test case ID in JSON files or vector database.",
             }
+            cache_set(key, result)
+            return result
         if not acceptance_criteria and all_test_cases:
             log.info(
                 "No acceptance criteria found, using default for coverage analysis"
@@ -2044,7 +2146,7 @@ async def react_coverage_analysis(
         log.info(
             f"Coverage analysis complete: {len(covered_requirements)} covered, {len(not_covered_requirements)} not covered"
         )
-        return {
+        result = {
             "success": True,
             "user_story_id": user_story_id,
             "user_story_title": user_story_title,
@@ -2055,6 +2157,8 @@ async def react_coverage_analysis(
             "total_test_cases": len(all_test_cases),
             "all_test_cases": all_test_cases,
         }
+        cache_set(key, result)
+        return result
     except HTTPException:
         raise
     except Exception as e:
@@ -2362,21 +2466,301 @@ async def _run_duplication_analysis(
         )
 
 
+@router.post("/compare-user-stories")
+async def react_compare_user_stories(request: dict):
+    try:
+        log = putlog("ReactCompareStories")
+        user_story_ids = request.get("user_story_ids", [])
+        index_name = request.get("index_name", "test_jira")
+        debug_mode = request.get("debug_mode", False)
+
+        if not user_story_ids or len(user_story_ids) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="At least two user story IDs are required for comparison"
+            )
+
+        log.info(f"React: Compare user stories - {user_story_ids} in index {index_name}")
+
+        documents = get_documents_from_index(index_name)
+        if not documents:
+            return {
+                "success": False,
+                "error": f"No documents found in index {index_name}",
+                "comparison_results": [],
+                "total_test_cases": 0,
+            }
+
+        filtered_docs = []
+        for doc in documents:
+            doc_user_story_id = doc.get("user_story_id", "")
+            if doc_user_story_id in user_story_ids:
+                has_test_case_data = (
+                    doc.get("test_case_title")
+                    or doc.get("test_case_id")
+                    or doc.get("test_case_description")
+                )
+                if has_test_case_data:
+                    filtered_docs.append(doc)
+
+        if not filtered_docs:
+            return {
+                "success": False,
+                "error": f"No test cases found for the specified user stories",
+                "comparison_results": [],
+                "total_test_cases": 0,
+            }
+
+        log.info(f"Found {len(filtered_docs)} test cases for comparison")
+
+        user_story_groups = {}
+        for doc in filtered_docs:
+            us_id = doc.get("user_story_id", "unknown")
+            if us_id not in user_story_groups:
+                user_story_groups[us_id] = []
+            user_story_groups[us_id].append(doc)
+
+        comparison_results = []
+        processed_pairs = set()
+        us_ids = list(user_story_groups.keys())
+
+        for i in range(len(us_ids)):
+            for j in range(i + 1, len(us_ids)):
+                us1 = us_ids[i]
+                us2 = us_ids[j]
+                docs1 = user_story_groups[us1]
+                docs2 = user_story_groups[us2]
+
+                cross_similarities = []
+                for doc1 in docs1:
+                    for doc2 in docs2:
+                        doc1_id = doc1.get("id", "")
+                        doc2_id = doc2.get("id", "")
+                        pair_key = tuple(sorted([doc1_id, doc2_id]))
+                        if pair_key in processed_pairs:
+                            continue
+                        processed_pairs.add(pair_key)
+
+                        embedding1 = doc1.get("embedding", []) or doc1.get("content_vector", [])
+                        embedding2 = doc2.get("embedding", []) or doc2.get("content_vector", [])
+                        if (
+                            embedding1
+                            and embedding2
+                            and (len(embedding1) == len(embedding2))
+                            and (len(embedding1) > 0)
+                        ):
+                            similarity = calculate_cosine_similarity(embedding1, embedding2)
+                        else:
+                            text1 = f"{doc1.get('test_case_title', '')} {doc1.get('test_case_description', '')} {doc1.get('expected_result', '')}"
+                            text2 = f"{doc2.get('test_case_title', '')} {doc2.get('test_case_description', '')} {doc2.get('expected_result', '')}"
+                            similarity = fast_cosine_similarity(text1, text2)
+
+                        def safe_get(doc, field, default=""):
+                            value = doc.get(field, default)
+                            return value if value is not None else default
+
+                        component_similarities = {}
+                        try:
+                            title1 = safe_get(doc1, "test_case_title")
+                            title2 = safe_get(doc2, "test_case_title")
+                            if title1 and title2:
+                                component_similarities["title"] = calculate_text_similarity(title1, title2)
+
+                            desc1 = safe_get(doc1, "test_case_description")
+                            desc2 = safe_get(doc2, "test_case_description")
+                            if desc1 and desc2:
+                                component_similarities["description"] = calculate_text_similarity(desc1, desc2)
+
+                            exp1 = safe_get(doc1, "expected_result")
+                            exp2 = safe_get(doc2, "expected_result")
+                            if exp1 and exp2:
+                                component_similarities["expected_result"] = calculate_text_similarity(exp1, exp2)
+
+                            steps1 = safe_get(doc1, "test_steps_plain_english")
+                            steps2 = safe_get(doc2, "test_steps_plain_english")
+                            if steps1 and steps2:
+                                steps1_str = " ".join([str(s) for s in steps1]) if isinstance(steps1, list) else str(steps1)
+                                steps2_str = " ".join([str(s) for s in steps2]) if isinstance(steps2, list) else str(steps2)
+                                component_similarities["test_steps"] = calculate_text_similarity(steps1_str, steps2_str)
+                        except Exception as e:
+                            log.warning(f"Error calculating component similarities: {e}")
+
+                        cross_similarities.append({
+                            "doc1": {
+                                "id": doc1_id,
+                                "test_case_id": safe_get(doc1, "test_case_id"),
+                                "user_story_id": us1,
+                                "test_case_title": safe_get(doc1, "test_case_title"),
+                                "test_case_description": safe_get(doc1, "test_case_description"),
+                                "expected_result": safe_get(doc1, "expected_result"),
+                                "test_steps": safe_get(doc1, "test_steps_plain_english"),
+                                "preconditions": doc1.get("preconditions", []),
+                                "preconditions_text": safe_get(doc1, "preconditions_text", ""),
+                            },
+                            "doc2": {
+                                "id": doc2_id,
+                                "test_case_id": safe_get(doc2, "test_case_id"),
+                                "user_story_id": us2,
+                                "test_case_title": safe_get(doc2, "test_case_title"),
+                                "test_case_description": safe_get(doc2, "test_case_description"),
+                                "expected_result": safe_get(doc2, "expected_result"),
+                                "test_steps": safe_get(doc2, "test_steps_plain_english"),
+                                "preconditions": doc2.get("preconditions", []),
+                                "preconditions_text": safe_get(doc2, "preconditions_text", ""),
+                            },
+                            "cosine_similarity": round(similarity, 4),
+                            "similarity_score": round(similarity * 100, 2),
+                            "component_similarities": component_similarities,
+                        })
+
+                cross_similarities.sort(key=lambda x: x["cosine_similarity"], reverse=True)
+
+                if cross_similarities:
+                    avg_similarity = sum(s["cosine_similarity"] for s in cross_similarities) / len(cross_similarities)
+                    max_similarity = max(s["cosine_similarity"] for s in cross_similarities)
+                    high_similarity_count = len([s for s in cross_similarities if s["similarity_score"] >= 70])
+
+                    comparison_results.append({
+                        "user_story_1": us1,
+                        "user_story_2": us2,
+                        "test_case_count_1": len(docs1),
+                        "test_case_count_2": len(docs2),
+                        "total_comparisons": len(cross_similarities),
+                        "average_similarity": round(avg_similarity * 100, 2),
+                        "max_similarity": round(max_similarity * 100, 2),
+                        "high_similarity_pairs": high_similarity_count,
+                        "duplicate_pairs": cross_similarities[:20],
+                    })
+
+        comparison_results.sort(key=lambda x: x["max_similarity"], reverse=True)
+
+        summary = {
+            "total_user_stories": len(user_story_ids),
+            "user_stories_with_data": len(user_story_groups),
+            "total_test_cases": len(filtered_docs),
+            "total_cross_comparisons": sum(r["total_comparisons"] for r in comparison_results),
+            "potential_duplicates": sum(r["high_similarity_pairs"] for r in comparison_results),
+        }
+
+        log.info(f"Completed user story comparison: {len(comparison_results)} pairs analyzed")
+
+        return {
+            "success": True,
+            "summary": summary,
+            "comparison_results": comparison_results,
+            "user_story_details": {
+                us_id: {
+                    "test_case_count": len(docs),
+                    "test_cases": [
+                        {
+                            "test_case_id": d.get("test_case_id", ""),
+                            "test_case_title": d.get("test_case_title", ""),
+                        }
+                        for d in docs
+                    ],
+                }
+                for us_id, docs in user_story_groups.items()
+            },
+            "debug_info": (
+                {
+                    "index_name": index_name,
+                    "user_story_ids": user_story_ids,
+                    "filtered_document_count": len(filtered_docs),
+                }
+                if debug_mode
+                else None
+            ),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactCompareStories")
+        log.error(f"React compare user stories error: {e}")
+        import traceback
+        log.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=500, detail=f"Error comparing user stories: {str(e)}"
+        )
+
+
+@router.get("/user-stories-list")
+async def react_get_user_stories_list(
+    index_name: str = Query("test_jira", description="Azure index name")
+):
+    key = f"api_user_stories_list:{index_name}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
+    try:
+        log = putlog("ReactUserStoriesList")
+        log.info(f"React: Get unique user stories from index: {index_name}")
+        documents = get_documents_from_index(index_name)
+        if not documents:
+            result = {
+                "success": True,
+                "user_stories": [],
+                "total": 0,
+                "message": f"No documents found in index {index_name}",
+            }
+            cache_set(key, result)
+            return result
+
+        user_stories_map = {}
+        for doc in documents:
+            us_id = doc.get("user_story_id", "")
+            if not us_id:
+                continue
+
+            if us_id not in user_stories_map:
+                user_stories_map[us_id] = {
+                    "user_story_id": us_id,
+                    "user_story_title": doc.get("user_story_title", ""),
+                    "test_case_count": 0,
+                    "sample_test_cases": [],
+                }
+
+            user_stories_map[us_id]["test_case_count"] += 1
+
+            if len(user_stories_map[us_id]["sample_test_cases"]) < 3:
+                user_stories_map[us_id]["sample_test_cases"].append({
+                    "test_case_id": doc.get("test_case_id", ""),
+                    "test_case_title": doc.get("test_case_title", ""),
+                })
+
+        user_stories = list(user_stories_map.values())
+        user_stories.sort(key=lambda x: x["test_case_count"], reverse=True)
+
+        log.info(f"React: Found {len(user_stories)} unique user stories in index {index_name}")
+        result = {"success": True, "user_stories": user_stories, "total": len(user_stories)}
+        cache_set(key, result)
+        return result
+    except Exception as e:
+        log = putlog("ReactUserStoriesList")
+        log.error(f"React: Error getting user stories list: {e}")
+        return {"success": False, "user_stories": [], "total": 0, "error": str(e)}
+
+
 @router.get("/stories-from-index")
 async def react_get_stories_from_index(
     index_name: str = Query("test_jira", description="Azure index name")
 ):
+    key = f"api_stories_from_index:{index_name}"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("ReactStoriesIndex")
         log.info(f"React: Get stories from index: {index_name}")
         documents = get_documents_from_index(index_name)
         if not documents:
-            return {
+            result = {
                 "success": True,
                 "stories": [],
                 "total": 0,
                 "message": f"No documents found in index {index_name}",
             }
+            cache_set(key, result)
+            return result
         stories = []
         for doc in documents:
             story = {
@@ -2393,7 +2777,9 @@ async def react_get_stories_from_index(
             }
             stories.append(story)
         log.info(f"React: Retrieved {len(stories)} stories from index {index_name}")
-        return {"success": True, "stories": stories, "total": len(stories)}
+        result = {"success": True, "stories": stories, "total": len(stories)}
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("ReactStoriesIndex")
         log.error(f"React: Error getting stories from index: {e}")
@@ -2702,12 +3088,17 @@ async def react_export_test_cases(request: ReactExportTestCasesRequest):
 
 @router.get("/domains")
 async def react_get_domains():
+    key = "api_domains"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         result = get_domains()
         if isinstance(result, JSONResponse):
             import json
 
-            return json.loads(result.body.decode("utf-8"))
+            result = json.loads(result.body.decode("utf-8"))
+        cache_set(key, result)
         return result
     except Exception as e:
         log = putlog("DomainManagement")
@@ -2719,6 +3110,7 @@ async def react_get_domains():
 async def react_save_domain(request: dict):
     try:
         result = create_domain(request)
+        clear_pattern("api_domains")
         if isinstance(result, JSONResponse):
             import json
 
@@ -2734,6 +3126,7 @@ async def react_save_domain(request: dict):
 async def react_update_domain(domain_name: str, request: dict):
     try:
         result = update_domain(domain_name, request)
+        clear_pattern("api_domains")
         if isinstance(result, JSONResponse):
             import json
 
@@ -2749,6 +3142,7 @@ async def react_update_domain(domain_name: str, request: dict):
 async def react_delete_domain(domain_name: str):
     try:
         result = delete_domain(domain_name)
+        clear_pattern("api_domains")
         if isinstance(result, JSONResponse):
             import json
 
@@ -2762,6 +3156,10 @@ async def react_delete_domain(domain_name: str):
 
 @router.get("/admins")
 async def react_get_admin_users():
+    key = "api_admins"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("AdminManagement")
         auth = get_auth_system()
@@ -2776,7 +3174,9 @@ async def react_get_admin_users():
                 }
             )
         log.info(f"Retrieved {len(admins)} admin users")
-        return {"admins": admins}
+        result = {"admins": admins}
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("AdminManagement")
         log.error(f"Error getting admin users: {e}", exc_info=True)
@@ -2800,6 +3200,7 @@ async def react_add_admin_user(request: dict):
         )
         if not success:
             raise HTTPException(status_code=400, detail=message)
+        clear_pattern("api_admins")
         log.info(f"Added new admin user: {username}")
         return {"success": True, "message": message}
     except HTTPException:
@@ -2833,6 +3234,7 @@ async def react_delete_admin_user(username: str, request: Request):
             raise HTTPException(status_code=404, detail="User not found")
         del credentials[username]
         auth.save_credentials(credentials)
+        clear_pattern("api_admins")
         log.info(f"Deleted admin user: {username}")
         return {"success": True, "message": f"Admin user {username} deleted"}
     except HTTPException:
@@ -3002,18 +3404,26 @@ async def react_generate_test_data(request: dict):
 
 @router.get("/test-data-files")
 async def get_test_data_files():
+    key = "api_test_data_files"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("TestDataGenerator")
         BASE_DIR = os.path.dirname(os.path.dirname(__file__))
         json_files_path = os.path.join(BASE_DIR, "jsonfiles", "final_test_cases_jsons")
         if not os.path.exists(json_files_path):
-            return {"success": True, "files": []}
+            result = {"success": True, "files": []}
+            cache_set(key, result)
+            return result
         files = []
         for filename in os.listdir(json_files_path):
             if filename.endswith("_final_testcases_output.json"):
                 files.append(filename)
         log.info(f"Found {len(files)} test case files")
-        return {"success": True, "files": sorted(files)}
+        result = {"success": True, "files": sorted(files)}
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("TestDataGenerator")
         log.error(f"Error listing test data files: {e}", exc_info=True)
@@ -3024,12 +3434,18 @@ async def get_test_data_files():
 
 @router.get("/user-stories-from-files")
 async def get_user_stories_from_files():
+    key = "api_user_stories_from_files"
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
     try:
         log = putlog("TestDataGenerator")
         BASE_DIR = os.path.dirname(os.path.dirname(__file__))
         json_files_path = os.path.join(BASE_DIR, "jsonfiles", "final_test_cases_jsons")
         if not os.path.exists(json_files_path):
-            return {"success": True, "user_stories": []}
+            result = {"success": True, "user_stories": []}
+            cache_set(key, result)
+            return result
         user_stories = []
         seen_story_ids = set()
         for filename in os.listdir(json_files_path):
@@ -3094,10 +3510,12 @@ async def get_user_stories_from_files():
                     log.warning(f"Error reading file {filename}: {file_error}")
                     continue
         log.info(f"Found {len(user_stories)} user stories from JSON files")
-        return {
+        result = {
             "success": True,
             "user_stories": sorted(user_stories, key=lambda x: x["Key"]),
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         log = putlog("TestDataGenerator")
         log.error(f"Error listing user stories from files: {e}", exc_info=True)
@@ -6345,7 +6763,17 @@ def search_vectors(request: dict):
         index_name = request.get("index_name", "test_jira")
         if not query:
             raise HTTPException(status_code=400, detail="query is required")
-        user_story_id = query
+        user_story_id = query.strip()
+        if filter_by_story and len(user_story_id) < 4:
+            return {
+                "results": [],
+                "provider": "json+vector",
+                "query": query,
+                "user_story_title": "",
+                "user_story_description": "",
+                "user_story_acceptance_criteria": [],
+                "json_file_exists": False,
+            }
         all_test_cases = []
         user_story_title = ""
         user_story_description = ""
@@ -6397,7 +6825,11 @@ def search_vectors(request: dict):
                                         )
                                 test_cases = story.get("test_cases", [])
                                 if isinstance(test_cases, list):
-                                    all_test_cases.extend(test_cases)
+                                    for tc in test_cases:
+                                        if isinstance(tc, dict):
+                                            tc_copy = dict(tc)
+                                            tc_copy["user_story_id"] = user_story_id
+                                            all_test_cases.append(tc_copy)
                     if "test_case" in data:
                         test_case_data = data.get("test_case", {})
                         if isinstance(test_case_data, dict):
@@ -6406,7 +6838,11 @@ def search_vectors(request: dict):
                                     if story.get("user_story_id") == user_story_id:
                                         test_cases = story.get("test_cases", [])
                                         if isinstance(test_cases, list):
-                                            all_test_cases.extend(test_cases)
+                                            for tc in test_cases:
+                                                if isinstance(tc, dict):
+                                                    tc_copy = dict(tc)
+                                                    tc_copy["user_story_id"] = user_story_id
+                                                    all_test_cases.append(tc_copy)
                 json_data_found = True
                 log.info(f"Found data in JSON file: {json_file_path}")
             except Exception as e:
@@ -6514,11 +6950,12 @@ def search_vectors(request: dict):
                                     "test_steps",
                                     doc_dict.get("test_steps_plain_english", {}),
                                 ),
+                                "user_story_id": user_story_id,
                             }
                             all_test_cases.append(test_case)
             except Exception as e:
                 log.warning(f"Vector database search failed: {e}")
-            if not all_test_cases:
+            if not all_test_cases and not filter_by_story:
                 log.info(
                     f"Step 3: Checking vector database for test_case_id: {user_story_id}"
                 )
@@ -6561,6 +6998,11 @@ def search_vectors(request: dict):
                             all_test_cases.append(test_case)
                 except Exception as e:
                     log.warning(f"Test case ID search failed: {e}")
+        if filter_by_story:
+            all_test_cases = [
+                tc for tc in all_test_cases
+                if (tc.get("user_story_id") or "").strip() == user_story_id.strip()
+            ]
         return {
             "results": all_test_cases[:limit],
             "provider": "json+vector",
@@ -6789,6 +7231,153 @@ def save_system_settings(request: dict):
         raise HTTPException(
             status_code=500, detail=f"Failed to save settings: {str(e)}"
         )
+
+
+@router.post("/preview-import-file")
+async def preview_import_file(file: UploadFile = File(...)):
+    try:
+        log = putlog("ImportTestCases")
+        filename = file.filename.lower()
+        content = await file.read()
+        
+        headers = []
+        preview_rows = []
+        total_rows = 0
+        
+        if filename.endswith('.json'):
+            data = json.loads(content.decode('utf-8'))
+            if isinstance(data, list):
+                if len(data) > 0:
+                    headers = list(data[0].keys())
+                    preview_rows = data[:10]
+                    total_rows = len(data)
+            elif isinstance(data, dict):
+                if 'test_cases' in data:
+                    test_cases = data['test_cases']
+                    if len(test_cases) > 0:
+                        headers = list(test_cases[0].keys())
+                        preview_rows = test_cases[:10]
+                        total_rows = len(test_cases)
+                elif 'user_stories' in data:
+                    all_test_cases = []
+                    for story in data['user_stories']:
+                        all_test_cases.extend(story.get('test_cases', []))
+                    if len(all_test_cases) > 0:
+                        headers = list(all_test_cases[0].keys())
+                        preview_rows = all_test_cases[:10]
+                        total_rows = len(all_test_cases)
+                else:
+                    headers = list(data.keys())
+                    preview_rows = [data]
+                    total_rows = 1
+        
+        elif filename.endswith('.csv'):
+            df = pd.read_csv(io.BytesIO(content))
+            headers = df.columns.tolist()
+            preview_rows = df.head(10).to_dict('records')
+            total_rows = len(df)
+        
+        elif filename.endswith(('.xlsx', '.xls')):
+            df = pd.read_excel(io.BytesIO(content))
+            headers = df.columns.tolist()
+            preview_rows = df.head(10).to_dict('records')
+            total_rows = len(df)
+        
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported file format. Please upload JSON, CSV, or Excel file."
+            )
+        
+        log.info(f"Preview generated for {filename}: {total_rows} rows, {len(headers)} columns")
+        
+        return {
+            "success": True,
+            "filename": file.filename,
+            "headers": headers,
+            "preview_rows": preview_rows,
+            "total_rows": total_rows
+        }
+    
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON format: {str(e)}")
+    except Exception as e:
+        log = putlog("ImportTestCases")
+        log.error(f"Error previewing import file: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to preview file: {str(e)}")
+
+
+@router.post("/import-test-cases")
+async def import_test_cases(
+    file: UploadFile = File(...),
+    field_mapping: str = Form("{}")
+):
+    try:
+        log = putlog("ImportTestCases")
+        filename = file.filename.lower()
+        content = await file.read()
+        mapping = json.loads(field_mapping)
+        
+        rows = []
+        
+        if filename.endswith('.json'):
+            data = json.loads(content.decode('utf-8'))
+            if isinstance(data, list):
+                rows = data
+            elif isinstance(data, dict):
+                if 'test_cases' in data:
+                    rows = data['test_cases']
+                elif 'user_stories' in data:
+                    for story in data['user_stories']:
+                        rows.extend(story.get('test_cases', []))
+                else:
+                    rows = [data]
+        
+        elif filename.endswith('.csv'):
+            df = pd.read_csv(io.BytesIO(content))
+            rows = df.to_dict('records')
+        
+        elif filename.endswith(('.xlsx', '.xls')):
+            df = pd.read_excel(io.BytesIO(content))
+            rows = df.to_dict('records')
+        
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported file format."
+            )
+        
+        imported_test_cases = []
+        for row in rows:
+            test_case = {}
+            for source_field, target_field in mapping.items():
+                if target_field != 'ignore' and source_field in row:
+                    value = row[source_field]
+                    if pd.isna(value):
+                        value = ""
+                    test_case[target_field] = str(value) if value else ""
+            
+            if 'title' not in test_case:
+                test_case['title'] = test_case.get('test_case_title', 'Untitled')
+            if 'description' not in test_case:
+                test_case['description'] = test_case.get('test_case_description', '')
+            
+            imported_test_cases.append(test_case)
+        
+        log.info(f"Imported {len(imported_test_cases)} test cases from {file.filename}")
+        
+        return {
+            "success": True,
+            "imported_count": len(imported_test_cases),
+            "test_cases": imported_test_cases
+        }
+    
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON in field mapping: {str(e)}")
+    except Exception as e:
+        log = putlog("ImportTestCases")
+        log.error(f"Error importing test cases: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to import test cases: {str(e)}")
 
 
 @router.post("/download-docx")
