@@ -1,0 +1,69 @@
+import os
+import json
+import zipfile
+import io
+from typing import Dict, Any
+from pathlib import Path
+from logger import putlog
+
+log = putlog("AgentReporter")
+
+async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
+    log.info("Agent Reporter: Starting")
+    try:
+        # 1. Get Inputs
+        executor_output = state.get("agent_executor_output", {})
+        execution_dir = executor_output.get("execution_dir")
+        results = executor_output.get("results", [])
+        stats = executor_output.get("stats", {})
+        
+        # 2. Create Summary Report
+        report = {
+            "summary": "Playwright Automation Execution Report",
+            "statistics": stats,
+            "details": results
+        }
+        
+        # 3. Create ZIP
+        zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+            # Add Report
+            zip_file.writestr("execution_report.json", json.dumps(report, indent=2))
+            
+            # Add Generated Code & Logs
+            # Add Generated Code & Logs
+            if execution_dir and os.path.exists(execution_dir):
+                exec_path = Path(execution_dir)
+                for root, dirs, files in os.walk(exec_path):
+                    # Skip node_modules and .git
+                    if "node_modules" in dirs:
+                        dirs.remove("node_modules")
+                    if ".git" in dirs:
+                        dirs.remove(".git")
+                    if "test-results" in dirs:
+                        dirs.remove("test-results")
+                    if "playwright-report" in dirs:
+                        dirs.remove("playwright-report")
+                        
+                    for file in files:
+                        file_path = Path(root) / file
+                        # Calculate relative path for zip structure
+                        rel_path = file_path.relative_to(exec_path)
+                        zip_file.write(file_path, arcname=f"scripts/{rel_path}")
+            
+            # Add detailed logs for each test
+            for res in results:
+                name = res.get("file", "unknown")
+                log_content = f"STDOUT:\n{res.get('stdout')}\n\nSTDERR:\n{res.get('stderr')}"
+                zip_file.writestr(f"logs/{name}.log", log_content)
+
+        zip_data = zip_buffer.getvalue()
+        
+        return {
+            "zip_data": zip_data,
+            "report": report
+        }
+
+    except Exception as e:
+        log.error(f"Error in Reporter Agent: {e}", exc_info=True)
+        raise e

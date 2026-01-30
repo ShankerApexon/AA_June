@@ -14,8 +14,8 @@ from fastapi import (
 )
 from fastapi.responses import Response
 from logger import putlog
-from services.langgraph_agents.langgraph_workflow import get_workflow_app
-from services.langgraph_agents.workflow_state import WorkflowState
+from services.langgraph_agents_updated.langgraph_workflow import get_workflow_app
+from services.langgraph_agents_updated.workflow_state import WorkflowState
 
 log = putlog("WorkflowRoutes")
 router = APIRouter(prefix="/api/workflow", tags=["Workflow"])
@@ -99,7 +99,8 @@ async def start_workflow(
             "status": "initialized",
             "error": None,
         }
-        app = get_workflow_app()
+        # ["ui_reader", "generator", "script_evaluator", "executor", "reporter"]
+        app = get_workflow_app(agents = ["ui_reader", "generator", "script_evaluator"])
         final_state = await app.ainvoke(initial_state)
         if final_state.get("status") == "failed":
             error_msg = final_state.get("error", "Workflow execution failed")
