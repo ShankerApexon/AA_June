@@ -33,6 +33,7 @@ from fastapi.responses import JSONResponse
 from logger import log_frontend_message, putlog
 from models.base import *
 from pydantic import BaseModel
+from services.metrics_service import track_test_case_generation, track_script_generation
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 router = APIRouter(prefix="/api", tags=["React API"])
@@ -107,6 +108,18 @@ def create_test_config_from_preset(
         "types": types,
         "sub_types": sub_types_value,
     }
+
+
+def get_current_username(request: Request) -> str:
+    try:
+        session_id = request.cookies.get("session_id") or request.headers.get("X-Session-ID")
+        if session_id and session_id in sessions:
+            session = sessions[session_id]
+            if session.get("authenticated"):
+                return session.get("username", "Anonymous")
+    except Exception:
+        pass
+    return "Anonymous"
 
 
 async def process_images_from_pdf(
@@ -701,7 +714,7 @@ async def react_check_auth(request: Request):
 
 
 @router.post("/generate-from-paste")
-async def react_generate_from_paste(request: ReactGenerateFromPasteRequest):
+async def react_generate_from_paste(request: ReactGenerateFromPasteRequest, raw_request: Request):
     try:
         log = putlog("ReactGenerate")
         log.info(f"React: Generate from paste - {len(request.requirements)} chars")
@@ -775,6 +788,26 @@ async def react_generate_from_paste(request: ReactGenerateFromPasteRequest):
             "sheets": sheets,
         }
         log.info("React: Successfully generated test cases")
+        
+        try:
+            test_case_count = 0
+            if isinstance(test_case, dict) and "user_stories" in test_case:
+                for story in test_case.get("user_stories", []):
+                    test_case_count += len(story.get("test_cases", []))
+            test_types_list = [t.strip() for t in test_config.get("types", "").split(",")] if test_config.get("types") else None
+            sub_types_list = [s.strip() for s in test_config.get("sub_types", "").split(",")] if test_config.get("sub_types") else None
+            track_test_case_generation(
+                source="paste",
+                test_case_count=test_case_count,
+                user_story_id=unique_id,
+                domain=request.domain,
+                test_types=test_types_list,
+                sub_types=sub_types_list,
+                username=get_current_username(raw_request)
+            )
+        except Exception as track_error:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+        
         return response
     except HTTPException as he:
         log = putlog("ReactGenerate")
@@ -789,6 +822,7 @@ async def react_generate_from_paste(request: ReactGenerateFromPasteRequest):
 
 @router.post("/generate-from-upload")
 async def react_generate_from_upload(
+    raw_request: Request,
     file: UploadFile = File(...),
     context: str = Form(""),
     preset: str = Form("basic"),
@@ -1078,6 +1112,19 @@ async def react_generate_from_upload(
             all_unique_ids.extend(image_results["unique_ids"])
             combined_sheets = {unique_id: sheets}
             combined_sheets.update(image_results["sheets_dict"])
+            
+            try:
+                total_test_cases = sum(len(story.get("test_cases", [])) for story in combined_user_stories)
+                track_test_case_generation(
+                    source="upload",
+                    test_case_count=total_test_cases,
+                    user_story_id=unique_id,
+                    domain=domain if domain else None,
+                    username=get_current_username(raw_request)
+                )
+            except Exception as track_error:
+                log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+            
             return {
                 "unique_ids": all_unique_ids,
                 "test_case_json": {"user_stories": combined_user_stories},
@@ -1089,6 +1136,22 @@ async def react_generate_from_upload(
                 "text_count": len(test_case_json.get("user_stories", [])),
                 "image_count": image_results["processed_count"],
             }
+        
+        try:
+            test_case_count = 0
+            if isinstance(test_case_json, dict) and "user_stories" in test_case_json:
+                for story in test_case_json.get("user_stories", []):
+                    test_case_count += len(story.get("test_cases", []))
+            track_test_case_generation(
+                source="upload",
+                test_case_count=test_case_count,
+                user_story_id=unique_id,
+                domain=domain if domain else None,
+                username=get_current_username(raw_request)
+            )
+        except Exception as track_error:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+        
         return {
             "unique_id": unique_id,
             "formatted_user_stories": formatted_user_stories,
@@ -1106,7 +1169,7 @@ async def react_generate_from_upload(
 
 
 @router.post("/generate-from-jira")
-async def react_generate_from_jira(request: ReactGenerateFromJiraRequest):
+async def react_generate_from_jira(request: ReactGenerateFromJiraRequest, raw_request: Request):
     try:
         log = putlog("ReactJira")
         log.info(f"React: Generate from Jira - {request.story_key}")
@@ -1227,6 +1290,24 @@ async def react_generate_from_jira(request: ReactGenerateFromJiraRequest):
             )
             result = generate_jira_test_cases_enhanced(request_data)
             log.info("React: Successfully generated test cases from Jira")
+            
+            try:
+                test_case_count = 0
+                if isinstance(result, dict) and "test_case_json" in result:
+                    tc_json = result.get("test_case_json", {})
+                    if isinstance(tc_json, dict) and "user_stories" in tc_json:
+                        for story in tc_json.get("user_stories", []):
+                            test_case_count += len(story.get("test_cases", []))
+                track_test_case_generation(
+                    source="jira",
+                    test_case_count=test_case_count,
+                    user_story_id=request.story_key,
+                    domain=request.domain,
+                    username=get_current_username(raw_request)
+                )
+            except Exception as track_error:
+                log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+            
             return result
         except UnicodeEncodeError as ue:
             log.error(f"React: Unicode encoding error: {ue}")
@@ -1329,6 +1410,7 @@ async def test_jira_generation():
 @router.post("/amplify-tests")
 async def react_amplify_tests(
     request: ReactAmplifyTestsRequest,
+    raw_request: Request,
     index_name: str = Query("test_jira", description="Azure index name"),
 ):
     try:
@@ -1503,6 +1585,19 @@ async def react_amplify_tests(
 
             except Exception as save_err:
                 log.warning(f"Failed to save optimized data: {save_err}")
+        
+        try:
+            amplified_count = len(missing_test_cases) + len(edge_test_cases) + len(accessibility_test_cases)
+            track_test_case_generation(
+                source="amplify",
+                test_case_count=amplified_count,
+                user_story_id=user_story_id,
+                domain=request.domain,
+                username=get_current_username(raw_request)
+            )
+        except Exception as track_error:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+        
         return {
             "success": True,
             "message": "Test case optimization complete",
