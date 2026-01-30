@@ -133,6 +133,28 @@ export const apiService = {
     return response.data
   },
 
+  compareUserStories: async (params = {}) => {
+    const requestData = {
+      user_story_ids: params.user_story_ids || [],
+      index_name: params.index_name || 'test_jira',
+      debug_mode: params.debug_mode || false
+    }
+    const response = await api.post('/api/compare-user-stories', requestData)
+    return response.data
+  },
+
+  getUserStoriesList: async (indexName = 'test_jira') => {
+    try {
+      const response = await api.get('/api/user-stories-list', {
+        params: { index_name: indexName }
+      })
+      return response.data
+    } catch (error) {
+      console.error('Error fetching user stories list:', error)
+      return { success: false, user_stories: [], total: 0 }
+    }
+  },
+
   // Get stories from vector index
   getStoriesFromIndex: async (indexName = 'test_jira') => {
     try {

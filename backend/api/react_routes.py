@@ -2362,6 +2362,272 @@ async def _run_duplication_analysis(
         )
 
 
+@router.post("/compare-user-stories")
+async def react_compare_user_stories(request: dict):
+    try:
+        log = putlog("ReactCompareStories")
+        user_story_ids = request.get("user_story_ids", [])
+        index_name = request.get("index_name", "test_jira")
+        debug_mode = request.get("debug_mode", False)
+
+        if not user_story_ids or len(user_story_ids) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="At least two user story IDs are required for comparison"
+            )
+
+        log.info(f"React: Compare user stories - {user_story_ids} in index {index_name}")
+
+        documents = get_documents_from_index(index_name)
+        if not documents:
+            return {
+                "success": False,
+                "error": f"No documents found in index {index_name}",
+                "comparison_results": [],
+                "total_test_cases": 0,
+            }
+
+        filtered_docs = []
+        for doc in documents:
+            doc_user_story_id = doc.get("user_story_id", "")
+            if doc_user_story_id in user_story_ids:
+                has_test_case_data = (
+                    doc.get("test_case_title")
+                    or doc.get("test_case_id")
+                    or doc.get("test_case_description")
+                )
+                if has_test_case_data:
+                    filtered_docs.append(doc)
+
+        if not filtered_docs:
+            return {
+                "success": False,
+                "error": f"No test cases found for the specified user stories",
+                "comparison_results": [],
+                "total_test_cases": 0,
+            }
+
+        log.info(f"Found {len(filtered_docs)} test cases for comparison")
+
+        user_story_groups = {}
+        for doc in filtered_docs:
+            us_id = doc.get("user_story_id", "unknown")
+            if us_id not in user_story_groups:
+                user_story_groups[us_id] = []
+            user_story_groups[us_id].append(doc)
+
+        comparison_results = []
+        processed_pairs = set()
+        us_ids = list(user_story_groups.keys())
+
+        for i in range(len(us_ids)):
+            for j in range(i + 1, len(us_ids)):
+                us1 = us_ids[i]
+                us2 = us_ids[j]
+                docs1 = user_story_groups[us1]
+                docs2 = user_story_groups[us2]
+
+                cross_similarities = []
+                for doc1 in docs1:
+                    for doc2 in docs2:
+                        doc1_id = doc1.get("id", "")
+                        doc2_id = doc2.get("id", "")
+                        pair_key = tuple(sorted([doc1_id, doc2_id]))
+                        if pair_key in processed_pairs:
+                            continue
+                        processed_pairs.add(pair_key)
+
+                        embedding1 = doc1.get("embedding", []) or doc1.get("content_vector", [])
+                        embedding2 = doc2.get("embedding", []) or doc2.get("content_vector", [])
+                        if (
+                            embedding1
+                            and embedding2
+                            and (len(embedding1) == len(embedding2))
+                            and (len(embedding1) > 0)
+                        ):
+                            similarity = calculate_cosine_similarity(embedding1, embedding2)
+                        else:
+                            text1 = f"{doc1.get('test_case_title', '')} {doc1.get('test_case_description', '')} {doc1.get('expected_result', '')}"
+                            text2 = f"{doc2.get('test_case_title', '')} {doc2.get('test_case_description', '')} {doc2.get('expected_result', '')}"
+                            similarity = fast_cosine_similarity(text1, text2)
+
+                        def safe_get(doc, field, default=""):
+                            value = doc.get(field, default)
+                            return value if value is not None else default
+
+                        component_similarities = {}
+                        try:
+                            title1 = safe_get(doc1, "test_case_title")
+                            title2 = safe_get(doc2, "test_case_title")
+                            if title1 and title2:
+                                component_similarities["title"] = calculate_text_similarity(title1, title2)
+
+                            desc1 = safe_get(doc1, "test_case_description")
+                            desc2 = safe_get(doc2, "test_case_description")
+                            if desc1 and desc2:
+                                component_similarities["description"] = calculate_text_similarity(desc1, desc2)
+
+                            exp1 = safe_get(doc1, "expected_result")
+                            exp2 = safe_get(doc2, "expected_result")
+                            if exp1 and exp2:
+                                component_similarities["expected_result"] = calculate_text_similarity(exp1, exp2)
+
+                            steps1 = safe_get(doc1, "test_steps_plain_english")
+                            steps2 = safe_get(doc2, "test_steps_plain_english")
+                            if steps1 and steps2:
+                                steps1_str = " ".join([str(s) for s in steps1]) if isinstance(steps1, list) else str(steps1)
+                                steps2_str = " ".join([str(s) for s in steps2]) if isinstance(steps2, list) else str(steps2)
+                                component_similarities["test_steps"] = calculate_text_similarity(steps1_str, steps2_str)
+                        except Exception as e:
+                            log.warning(f"Error calculating component similarities: {e}")
+
+                        cross_similarities.append({
+                            "doc1": {
+                                "id": doc1_id,
+                                "test_case_id": safe_get(doc1, "test_case_id"),
+                                "user_story_id": us1,
+                                "test_case_title": safe_get(doc1, "test_case_title"),
+                                "test_case_description": safe_get(doc1, "test_case_description"),
+                                "expected_result": safe_get(doc1, "expected_result"),
+                                "test_steps": safe_get(doc1, "test_steps_plain_english"),
+                                "preconditions": doc1.get("preconditions", []),
+                                "preconditions_text": safe_get(doc1, "preconditions_text", ""),
+                            },
+                            "doc2": {
+                                "id": doc2_id,
+                                "test_case_id": safe_get(doc2, "test_case_id"),
+                                "user_story_id": us2,
+                                "test_case_title": safe_get(doc2, "test_case_title"),
+                                "test_case_description": safe_get(doc2, "test_case_description"),
+                                "expected_result": safe_get(doc2, "expected_result"),
+                                "test_steps": safe_get(doc2, "test_steps_plain_english"),
+                                "preconditions": doc2.get("preconditions", []),
+                                "preconditions_text": safe_get(doc2, "preconditions_text", ""),
+                            },
+                            "cosine_similarity": round(similarity, 4),
+                            "similarity_score": round(similarity * 100, 2),
+                            "component_similarities": component_similarities,
+                        })
+
+                cross_similarities.sort(key=lambda x: x["cosine_similarity"], reverse=True)
+
+                if cross_similarities:
+                    avg_similarity = sum(s["cosine_similarity"] for s in cross_similarities) / len(cross_similarities)
+                    max_similarity = max(s["cosine_similarity"] for s in cross_similarities)
+                    high_similarity_count = len([s for s in cross_similarities if s["similarity_score"] >= 70])
+
+                    comparison_results.append({
+                        "user_story_1": us1,
+                        "user_story_2": us2,
+                        "test_case_count_1": len(docs1),
+                        "test_case_count_2": len(docs2),
+                        "total_comparisons": len(cross_similarities),
+                        "average_similarity": round(avg_similarity * 100, 2),
+                        "max_similarity": round(max_similarity * 100, 2),
+                        "high_similarity_pairs": high_similarity_count,
+                        "duplicate_pairs": cross_similarities[:20],
+                    })
+
+        comparison_results.sort(key=lambda x: x["max_similarity"], reverse=True)
+
+        summary = {
+            "total_user_stories": len(user_story_ids),
+            "user_stories_with_data": len(user_story_groups),
+            "total_test_cases": len(filtered_docs),
+            "total_cross_comparisons": sum(r["total_comparisons"] for r in comparison_results),
+            "potential_duplicates": sum(r["high_similarity_pairs"] for r in comparison_results),
+        }
+
+        log.info(f"Completed user story comparison: {len(comparison_results)} pairs analyzed")
+
+        return {
+            "success": True,
+            "summary": summary,
+            "comparison_results": comparison_results,
+            "user_story_details": {
+                us_id: {
+                    "test_case_count": len(docs),
+                    "test_cases": [
+                        {
+                            "test_case_id": d.get("test_case_id", ""),
+                            "test_case_title": d.get("test_case_title", ""),
+                        }
+                        for d in docs
+                    ],
+                }
+                for us_id, docs in user_story_groups.items()
+            },
+            "debug_info": (
+                {
+                    "index_name": index_name,
+                    "user_story_ids": user_story_ids,
+                    "filtered_document_count": len(filtered_docs),
+                }
+                if debug_mode
+                else None
+            ),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactCompareStories")
+        log.error(f"React compare user stories error: {e}")
+        import traceback
+        log.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=500, detail=f"Error comparing user stories: {str(e)}"
+        )
+
+
+@router.get("/user-stories-list")
+async def react_get_user_stories_list(
+    index_name: str = Query("test_jira", description="Azure index name")
+):
+    try:
+        log = putlog("ReactUserStoriesList")
+        log.info(f"React: Get unique user stories from index: {index_name}")
+        documents = get_documents_from_index(index_name)
+        if not documents:
+            return {
+                "success": True,
+                "user_stories": [],
+                "total": 0,
+                "message": f"No documents found in index {index_name}",
+            }
+
+        user_stories_map = {}
+        for doc in documents:
+            us_id = doc.get("user_story_id", "")
+            if not us_id:
+                continue
+
+            if us_id not in user_stories_map:
+                user_stories_map[us_id] = {
+                    "user_story_id": us_id,
+                    "user_story_title": doc.get("user_story_title", ""),
+                    "test_case_count": 0,
+                    "sample_test_cases": [],
+                }
+
+            user_stories_map[us_id]["test_case_count"] += 1
+
+            if len(user_stories_map[us_id]["sample_test_cases"]) < 3:
+                user_stories_map[us_id]["sample_test_cases"].append({
+                    "test_case_id": doc.get("test_case_id", ""),
+                    "test_case_title": doc.get("test_case_title", ""),
+                })
+
+        user_stories = list(user_stories_map.values())
+        user_stories.sort(key=lambda x: x["test_case_count"], reverse=True)
+
+        log.info(f"React: Found {len(user_stories)} unique user stories in index {index_name}")
+        return {"success": True, "user_stories": user_stories, "total": len(user_stories)}
+    except Exception as e:
+        log = putlog("ReactUserStoriesList")
+        log.error(f"React: Error getting user stories list: {e}")
+        return {"success": False, "user_stories": [], "total": 0, "error": str(e)}
+
+
 @router.get("/stories-from-index")
 async def react_get_stories_from_index(
     index_name: str = Query("test_jira", description="Azure index name")
