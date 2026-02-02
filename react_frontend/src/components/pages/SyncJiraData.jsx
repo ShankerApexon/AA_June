@@ -119,7 +119,7 @@ function SyncJiraData() {
       console.error('Pull error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to pull from Jira'
       setError(errorMsg)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Pull from Jira failed', type: 'error', show: true })
     } finally {
       setPulling(false)
     }
@@ -160,7 +160,7 @@ function SyncJiraData() {
       console.error('Clear error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to clear index'
       setError(errorMsg)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Clear index failed', type: 'error', show: true })
     } finally {
       setClearing(false)
     }

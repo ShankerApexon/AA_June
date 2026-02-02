@@ -360,16 +360,18 @@ function UploadRequirements({ sessionState, updateSessionState }) {
         index_name: defaultIndexName,
       })
 
-      const successMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
-      setSuccess(successMessage)
-      setToast({ message: successMessage, type: 'success', show: true })
+      const isPartial = response.partial === true
+      const toastType = isPartial ? 'warning' : 'success'
+      const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
+      setSuccess(toastMsg)
+      setToast({ message: toastMsg, type: toastType, show: true })
       updateSessionState({ has_unsaved_changes: false })
       setSavedCurrentResultsToIndex(true)
     } catch (err) {
       console.error('Save to index error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
       setError(errorMsg)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
     }
@@ -438,7 +440,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to generate test cases'
       setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Generation failed', type: 'error', show: true })
     } finally {
       setLoading(false)
     }
@@ -833,13 +835,18 @@ function UploadRequirements({ sessionState, updateSessionState }) {
         <div className="flex justify-start">
           <button
             onClick={handleGenerate}
-            disabled={loading || !selectedFile}
+            disabled={loading || !selectedFile || results}
             className="bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
           >
             {loading ? (
               <>
                 <Loader className="animate-spin h-5 w-5 mr-2" />
                 Generating Test Cases...
+              </>
+            ) : results ? (
+              <>
+                <CheckCircle className="h-5 w-5 mr-2" />
+                Test Cases Already Generated
               </>
             ) : (
               'Generate Test Cases'
@@ -1003,9 +1010,16 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                 setSelectedFile(null)
                 setSelectedContextFile(null)
                 setContextText('')
+                setError('')
+                setSuccess('')
+                setEditedTestCases({})
+                setSavedCurrentResultsToIndex(false)
+                if (fileInputRef.current) fileInputRef.current.value = ''
+                if (contextFileInputRef.current) contextFileInputRef.current.value = ''
                 updateSessionState({
                   generated_results: null,
                   has_unsaved_changes: false,
+                  generated_page: null,
                 })
               }}
             >

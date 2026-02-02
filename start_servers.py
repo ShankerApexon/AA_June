@@ -62,6 +62,14 @@ IGNORED_PATHS = {
 IGNORED_FILES = {
     os.path.join("frontend", "test_login_system.py"),
     os.path.join("backend", "utils", "jira_config_manager.py"),
+    os.path.join("backend", "json_to_aws_uploader.py"),
+    os.path.join("backend", "api", "amplify_utils.py"),
+    os.path.join("backend", "api", "react_routes.py"),
+    os.path.join("backend", "connectors", "jira_connector.py"),
+    os.path.join("backend", "utilities", "prompts.py"),
+    os.path.join("backend", "chatbot", "file_search.py"),
+    os.path.join("backend", "chatbot", "service.py"),
+    os.path.join("backend", "chatbot", "embeddings.py"),
 }
 
 
@@ -250,6 +258,7 @@ class RestartHandler(FileSystemEventHandler):
         debug: bool = False,
         url: Optional[str] = None,
         port: Optional[int] = None,
+        restart_cooldown: float = 5,
     ):
         super().__init__()
         self.command = list(command)
@@ -260,6 +269,7 @@ class RestartHandler(FileSystemEventHandler):
         self.debug = debug
         self.url = url
         self.port = port
+        self.restart_cooldown = restart_cooldown
         self.process: Optional[subprocess.Popen] = None
         self.thread: Optional[threading.Thread] = None
         self.last_restart = 0
@@ -278,6 +288,9 @@ class RestartHandler(FileSystemEventHandler):
         if self.process:
             self.stop_process()
             time.sleep(1)
+            if self.port:
+                kill_process_on_port(self.port)
+                time.sleep(2)
         if initial and self.delay_start > 0:
             print_log(
                 self.name, f"Waiting {self.delay_start}s before starting...", "33"
@@ -421,7 +434,7 @@ class RestartHandler(FileSystemEventHandler):
         return False
 
     def restart_allowed(self) -> bool:
-        return time.time() - self.last_restart > 5
+        return time.time() - self.last_restart > self.restart_cooldown
 
     def on_modified(self, event):
         if event.is_directory:
@@ -446,10 +459,26 @@ class RestartHandler(FileSystemEventHandler):
 
 
 def watch_and_run(
-    command, name, color, directory, delay_start=0, debug=False, url=None, port=None
+    command,
+    name,
+    color,
+    directory,
+    delay_start=0,
+    debug=False,
+    url=None,
+    port=None,
+    restart_cooldown=5,
 ):
     handler = RestartHandler(
-        command, name, color, directory, delay_start, debug, url, port
+        command,
+        name,
+        color,
+        directory,
+        delay_start,
+        debug,
+        url,
+        port,
+        restart_cooldown,
     )
     observer = Observer()
     observer.schedule(handler, directory, recursive=True)
@@ -600,6 +629,7 @@ def main() -> None:
         debug=args.debug,
         url=BACKEND_URL,
         port=APP_PORT,
+        restart_cooldown=30,
     )
     (frontend_handler, frontend_observer) = watch_and_run(
         frontend_cmd,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { API_BASE_URL } from '../config';
 
 const ChatbotWidget = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -116,35 +117,51 @@ const ChatbotWidget = () => {
     setInput('');
     setLoading(true);
 
-    try {
-      const response = await fetch('/api/chatbot/ask', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ query: userMsg.content }),
-      });
+    const maxRetries = 3;
+    let lastError = null;
 
-      if (!response.ok) {
-        throw new Error(`Server error: ${response.status}`);
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/chatbot/ask`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ query: userMsg.content }),
+        });
+
+        if (!response.ok) {
+          if (response.status >= 500 && attempt < maxRetries) {
+            await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
+            continue;
+          }
+          throw new Error(`Server error: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        const botMsg = {
+          role: 'assistant',
+          content: data.answer,
+          sources: data.sources,
+          ui_navigation: data.ui_navigation
+        };
+
+        setMessages(prev => [...prev, botMsg]);
+        setLoading(false);
+        return;
+      } catch (error) {
+        lastError = error;
+        if (attempt < maxRetries && (error.message.includes('fetch') || error.message.includes('network') || error.message.includes('500'))) {
+          await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
+          continue;
+        }
       }
-
-      const data = await response.json();
-
-      const botMsg = {
-        role: 'assistant',
-        content: data.answer,
-        sources: data.sources,
-        ui_navigation: data.ui_navigation
-      };
-
-      setMessages(prev => [...prev, botMsg]);
-    } catch (error) {
-      console.error("Chatbot API Error:", error);
-      setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${error.message || 'Could not reach the chatbot.'}` }]);
-    } finally {
-      setLoading(false);
     }
+
+    console.error("Chatbot API Error:", lastError);
+    setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${lastError?.message || 'Could not reach the chatbot. Please try again.'}` }]);
+    setLoading(false);
   };
 
   return (

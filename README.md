@@ -1,6 +1,6 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.8+-blue?logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/FastAPI-0.106+-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/Python-3.13-blue?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/FastAPI-0.128+-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/React-18.2+-61DAFB?logo=react&logoColor=white" alt="React">
   <img src="https://img.shields.io/badge/Node.js-16+-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Azure-Deployed-0078D4?logo=microsoft-azure&logoColor=white" alt="Azure">
@@ -119,7 +119,7 @@
 | Technology | Purpose |
 |------------|---------|
 | FastAPI | REST API Framework |
-| Python 3.8+ | Backend Runtime |
+| Python 3.13 | Backend Runtime |
 | Uvicorn | ASGI Server |
 | LangGraph | Multi-Agent Workflows |
 | Pydantic | Data Validation |
@@ -147,7 +147,7 @@ Before you begin, ensure you have the following installed:
 
 | Requirement | Version | Check Command |
 |-------------|---------|---------------|
-| Python | 3.8+ | `python --version` |
+| Python | 3.13 | `python --version` |
 | Node.js | 16+ | `node --version` |
 | npm | 8+ | `npm --version` |
 | Git | Latest | `git --version` |
@@ -177,6 +177,14 @@ source venv/bin/activate
 ```
 
 ### 3. Install Backend Dependencies
+
+For Python 3.13, use the upgraded requirements:
+
+```bash
+pip install -r requirements_upgrade.txt
+```
+
+For older Python versions, use:
 
 ```bash
 pip install -r requirements.txt
@@ -348,7 +356,7 @@ AssureAlpha-Agentic/
 │   └── deploy_fullstack.yml
 │
 ├── start_servers.py               # Unified Startup Script
-├── requirements.txt               # Python Dependencies
+├── requirements_upgrade.txt       # Python 3.13 Dependencies
 ├── ARCHITECTURE.md                # Architecture Diagram
 └── CODE_WALKTHROUGH.md            # Detailed Code Guide
 ```

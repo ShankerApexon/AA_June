@@ -88,7 +88,7 @@ function JiraConfiguration() {
       console.error('Error testing connection:', err)
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to test connection'
       setMessage({ type: 'error', text: errorMessage })
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Connection test failed', type: 'error', show: true })
     } finally {
       setTestingConnection(false)
     }
@@ -141,7 +141,7 @@ function JiraConfiguration() {
       console.error('Error saving default index:', err)
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to save default index'
       setMessage({ type: 'error', text: errorMessage })
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Save default index failed', type: 'error', show: true })
     } finally {
       setSavingIndex(false)
     }
@@ -249,7 +249,7 @@ function JiraConfiguration() {
       console.error('Error adding Jira instance:', err)
       const errorMsg = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to add Jira instance'
       setMessage({ type: 'error', text: errorMsg })
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Add Jira instance failed', type: 'error', show: true })
     }
   }
 

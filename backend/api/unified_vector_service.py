@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import time
 from typing import Any, Dict, List, Optional
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -16,6 +17,8 @@ class UnifiedVectorService:
         self.config = self._load_config()
         self._azure_indexes = set()
         self._aws_indexes = set()
+        self._last_refresh = 0
+        self._cache_ttl = 300
         self._refresh_index_registry()
     
     def _load_config(self) -> Dict[str, Any]:
@@ -60,7 +63,8 @@ class UnifiedVectorService:
         self._fetch_live_azure_indexes()
         self._fetch_live_aws_indexes()
         
-        log.info(f"Index registry refreshed - Azure: {self._azure_indexes}, AWS: {self._aws_indexes}")
+        self._last_refresh = time.time()
+        log.info(f"Index registry refreshed - Azure: {len(self._azure_indexes)}, AWS: {len(self._aws_indexes)}")
     
     def _fetch_live_azure_indexes(self):
         try:
@@ -121,23 +125,32 @@ class UnifiedVectorService:
             log.info(f"Index '{index_name}' detected as AWS OpenSearch index")
             return "aws"
         
+        if time.time() - self._last_refresh > self._cache_ttl:
+            log.info("Index cache expired, refreshing...")
+            self._refresh_index_registry()
+            if index_name in self._azure_indexes:
+                return "azure"
+            if index_name in self._aws_indexes:
+                return "aws"
+        
         aws_patterns = ["assurealpha-", "opensearch-", "aws-", "bedrock-"]
         for pattern in aws_patterns:
             if index_name.lower().startswith(pattern):
                 log.info(f"Index '{index_name}' matches AWS naming pattern")
                 return "aws"
         
-        azure_patterns = ["tcop", "azure-", "cognitive-"]
+        azure_patterns = ["tcop", "azure-", "cognitive-", "test_", "react_"]
         for pattern in azure_patterns:
             if index_name.lower().startswith(pattern):
                 log.info(f"Index '{index_name}' matches Azure naming pattern")
                 return "azure"
         
-        log.warning(f"Could not detect provider for index '{index_name}', defaulting to config")
-        return self.config.get("storage_provider", "azure")
+        log.warning(f"Could not detect provider for index '{index_name}', defaulting to azure")
+        return "azure"
     
-    def get_all_indexes(self) -> List[Dict[str, str]]:
-        self._refresh_index_registry()
+    def get_all_indexes(self, force_refresh: bool = False) -> List[Dict[str, str]]:
+        if force_refresh or time.time() - self._last_refresh > self._cache_ttl:
+            self._refresh_index_registry()
         
         indexes = []
         for idx in self._azure_indexes:

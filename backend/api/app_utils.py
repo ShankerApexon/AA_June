@@ -2766,19 +2766,42 @@ def create_vector_azure_ada_from_data(
         raise Exception(error_msg)
     texts = [d["text"] for d in data_to_embed]
     embeddings = []
-    batch_size = 16
+    batch_size = 50
+    max_retries = 5
+    total_batches = (len(texts) + batch_size - 1) // batch_size
+    print(f"Generating embeddings for {len(texts)} texts in {total_batches} batch(es)...")
     for i in range(0, len(texts), batch_size):
+        batch_num = i // batch_size + 1
         batch_texts = texts[i : i + batch_size]
-        response = requests.post(
-            embedding_url, headers=headers, json={"input": batch_texts}
-        )
-        if response.status_code == 200:
-            batch_embeddings = [item["embedding"] for item in response.json()["data"]]
-            embeddings.extend(batch_embeddings)
-        else:
-            error_msg = f"Failed to generate embeddings for batch {i // batch_size + 1}. Response: {response.text}"
-            print(error_msg)
-            raise Exception(error_msg)
+        retry_count = 0
+        base_wait = 2
+        while retry_count <= max_retries:
+            response = requests.post(
+                embedding_url, headers=headers, json={"input": batch_texts}
+            )
+            if response.status_code == 200:
+                batch_embeddings = [item["embedding"] for item in response.json()["data"]]
+                embeddings.extend(batch_embeddings)
+                break
+            elif response.status_code == 429:
+                retry_count += 1
+                if retry_count <= max_retries:
+                    retry_after = response.headers.get("Retry-After")
+                    if retry_after and retry_after.isdigit():
+                        wait_time = int(retry_after) + 1
+                    else:
+                        wait_time = min(base_wait * (2 ** (retry_count - 1)), 30)
+                    print(f"Rate limited (batch {batch_num}/{total_batches}). Waiting {wait_time}s (retry {retry_count}/{max_retries})...")
+                    time.sleep(wait_time)
+                else:
+                    error_msg = f"Rate limit exceeded after {max_retries} retries for batch {batch_num}"
+                    print(error_msg)
+                    raise Exception(error_msg)
+            else:
+                error_msg = f"Failed to generate embeddings for batch {batch_num}. Response: {response.text}"
+                print(error_msg)
+                raise Exception(error_msg)
+    print(f"Embeddings generated successfully for {len(embeddings)} texts")
     created_date = datetime.now(timezone.utc).isoformat()
     updated_date = datetime.now(timezone.utc).isoformat()
     records = []

@@ -103,7 +103,7 @@ class ChatbotService:
             from .file_search import dynamic_search, search_for_ui_elements
             from .ui_mapper import get_all_ui_paths, get_ui_context, get_ui_navigation
 
-            code_results = embedder.search(query, top_k=3)
+            code_results = embedder.search(query, top_k=6)
             code_context = "\n\n".join(
                 [
                     f"File: {r['metadata']['file_path']}\nContent:\n{r['content']}"

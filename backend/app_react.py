@@ -14,6 +14,7 @@ from api.enhanced_jira_routes import enhanced_jira_router
 from api.jira_config_routes import jira_config_router
 from api.react_routes import legacy_router
 from api.react_routes import router as react_router
+from api.react_routes import react_compat_router
 from api.script_generation_routes import router as script_generation_router
 from api.system_settings_routes import system_settings_router
 from api.insights_routes import insights_router
@@ -125,6 +126,7 @@ app.include_router(script_generation_router)
 app.include_router(workflow_router)
 app.include_router(chatbot_router)
 app.include_router(insights_router)
+app.include_router(react_compat_router)
 
 
 
@@ -202,6 +204,7 @@ async def parivartak_api_proxy(path: str, request: Request):
         raise HTTPException(status_code=502, detail=f"Parivartak API proxy error: {str(e)}")
 
 
+@app.get("/api")
 @app.get("/api/")
 def api_root():
     return {

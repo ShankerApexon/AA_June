@@ -16,8 +16,9 @@ import {
     Target,
     GitBranch
 } from 'lucide-react'
+import { API_BASE_URL } from '../../config'
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:9000'
+const API_BASE = API_BASE_URL
 
 function InsightsDashboard() {
     const [periodDays, setPeriodDays] = useState(30)
