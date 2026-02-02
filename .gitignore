@@ -26,6 +26,7 @@ MANIFEST
 *.spec
 # Virtual Environments
 venv/
+venv_3_13/
 env/
 ENV/
 env.bak/

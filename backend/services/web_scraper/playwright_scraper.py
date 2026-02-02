@@ -31,11 +31,11 @@ class PlaywrightScraper:
         import asyncio
 
         if sys.platform == "win32":
-            if isinstance(asyncio.get_event_loop(), asyncio.ProactorEventLoop):
+            if isinstance(asyncio.get_running_loop(), asyncio.ProactorEventLoop):
                 log.info("Running on ProactorEventLoop (correct for Windows)")
             else:
                 log.warning(
-                    f"Running on {type(asyncio.get_event_loop())} (might be incorrect for Playwright on Windows)"
+                    f"Running on {type(asyncio.get_running_loop())} (might be incorrect for Playwright on Windows)"
                 )
         if not PLAYWRIGHT_AVAILABLE:
             raise ImportError("Playwright not available")

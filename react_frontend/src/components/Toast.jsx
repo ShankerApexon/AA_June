@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle, X } from 'lucide-react'
 import React, { useEffect } from 'react'
 
 function Toast({ message, type, onClose, duration = 3000 }) {
@@ -13,12 +13,20 @@ function Toast({ message, type, onClose, duration = 3000 }) {
 
   if (!message) return null
 
-  const bgColor = type === 'success' ? 'bg-green-400' : 'bg-red-400'
-  const icon = type === 'success' ? (
-    <CheckCircle className="h-5 w-5 text-white" />
-  ) : (
-    <AlertCircle className="h-5 w-5 text-white" />
-  )
+  const getBgColor = () => {
+    if (type === 'success') return 'bg-green-400'
+    if (type === 'warning') return 'bg-yellow-500'
+    return 'bg-red-400'
+  }
+
+  const getIcon = () => {
+    if (type === 'success') return <CheckCircle className="h-5 w-5 text-white" />
+    if (type === 'warning') return <AlertTriangle className="h-5 w-5 text-white" />
+    return <AlertCircle className="h-5 w-5 text-white" />
+  }
+
+  const bgColor = getBgColor()
+  const icon = getIcon()
 
   return (
     <div className="fixed top-4 right-4 z-50 animate-fade-in">

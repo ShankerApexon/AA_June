@@ -1,4 +1,4 @@
-image: python:3.10
+image: python:3.13
 
 definitions:
   steps:
@@ -16,7 +16,7 @@ definitions:
             node --version
             npm --version
           - apt-get update && apt-get install -y python3-venv zip
-          - python3.10 --version
+          - python3.13 --version
           - |
             echo "Freeing disk space..."
             docker system prune -af || true
@@ -32,7 +32,7 @@ definitions:
           - |
             echo "=== BACKEND (FastAPI) ==="
             cd backend
-            python3.10 -m venv antenv
+            python3.13 -m venv antenv
             source antenv/bin/activate
             pip install --upgrade pip
             pip install -r ../requirements.txt

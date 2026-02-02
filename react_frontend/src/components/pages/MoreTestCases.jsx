@@ -80,6 +80,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
   const [showTypesDropdown, setShowTypesDropdown] = useState(false)
   const [showSubTypesDropdown, setShowSubTypesDropdown] = useState(false)
   const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
+  const [amplifiedStoryIds, setAmplifiedStoryIds] = useState(new Set())
 
   const availableTypes = ['Functional', 'UI/UX', 'API', 'Integration', 'Performance', 'Security', 'Accessibility']
   const availableSubTypes = ['Positive', 'Negative', 'Edge Case', 'Boundary', 'Error Handling', 'Regression', 'Smoke', 'Sanity']
@@ -410,6 +411,15 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       return
     }
 
+    if (amplifiedStoryIds.has(userStoryId)) {
+      setToast({ message: 'Test cases already amplified for this story', type: 'warning', show: true })
+      return
+    }
+
+    if (loading) {
+      return
+    }
+
     setLoading(true)
     setError('')
     setSuccess('')
@@ -444,50 +454,70 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       if (response.success === false || !response.success) {
         const errorMsg = response.message || 'No data found for this user story ID.'
         setError(errorMsg)
-        setToast({ message: errorMsg, type: 'error', show: true })
+        setToast({ message: 'No data found for this user story ID', type: 'error', show: true })
         return
       }
 
       const missing = response.missing_test_cases || []
       const additional = response.additional_test_cases || []
       const accessibility = response.accessibility_test_cases || []
-
-      setMissingTestCases(missing)
-      setAdditionalTestCases(additional)
-      setAccessibilityTestCases(accessibility)
-
       const existingFromResponse = response.existing_test_cases || []
-      if (existingFromResponse.length > 0) {
-        setExistingTestCases(existingFromResponse)
+
+      const existingToUse = existingTestCases.length > 0 ? existingTestCases : existingFromResponse
+      const newMissing = [...missingTestCases, ...missing]
+      const newAdditional = [...additionalTestCases, ...additional]
+      const newAccessibility = [...accessibilityTestCases, ...accessibility]
+
+      const withSource = (list, src) => list.map(tc => ({ ...tc, _src: src }))
+      const combined = [
+        ...withSource(existingToUse, 'existing'),
+        ...withSource(newMissing, 'missing'),
+        ...withSource(newAdditional, 'additional'),
+        ...withSource(newAccessibility, 'accessibility')
+      ]
+      const seenIds = new Set()
+      const allTestCases = []
+      let fromExisting = 0
+      let fromMissing = 0
+      let fromAdditional = 0
+      let fromAccessibility = 0
+      for (const tc of combined) {
+        const id = tc.test_case_id || tc.id || (tc.test_case_title ? `_${userStoryId}_${tc.test_case_title}` : null) || `_${allTestCases.length}`
+        if (seenIds.has(id)) continue
+        seenIds.add(id)
+        const { _src, ...rest } = tc
+        allTestCases.push({ ...rest, user_story_id: userStoryId })
+        if (_src === 'existing') fromExisting += 1
+        else if (_src === 'missing') fromMissing += 1
+        else if (_src === 'additional') fromAdditional += 1
+        else if (_src === 'accessibility') fromAccessibility += 1
       }
 
-      const totalExisting = existingFromResponse.length
-      const totalMissing = missing.length
-      const totalAdditional = additional.length
-      const totalAccessibility = accessibility.length
-      const totalRecommended = totalExisting + totalMissing + totalAdditional + totalAccessibility
-      const coverage = totalRecommended > 0 ? ((totalExisting / totalRecommended) * 100).toFixed(1) : 0
+      const totalRecommended = allTestCases.length
+      const coverage = totalRecommended > 0 ? ((fromExisting / totalRecommended) * 100).toFixed(1) : 0
+
+      setExistingTestCases(existingToUse)
+      setMissingTestCases(newMissing)
+      setAdditionalTestCases(newAdditional)
+      setAccessibilityTestCases(newAccessibility)
 
       setCoverageStats({
-        existing: totalExisting,
-        missing: totalMissing,
-        additional: totalAdditional,
-        accessibility: totalAccessibility,
+        existing: fromExisting,
+        missing: fromMissing,
+        additional: fromAdditional,
+        accessibility: fromAccessibility,
         total: totalRecommended,
         coverage: parseFloat(coverage)
       })
 
-      const successMessage = `Analysis complete! Found ${totalMissing} missing, ${totalAdditional} additional, and ${totalAccessibility} accessibility test cases.`
+      const addedCount = missing.length + additional.length + accessibility.length
+      const successMessage = addedCount > 0
+        ? `Analysis complete! ${totalRecommended} total test cases (${addedCount} added this run).`
+        : `Analysis complete! ${totalRecommended} total test cases.`
       setSuccess(successMessage)
       setToast({ message: successMessage, type: 'success', show: true })
       setActiveTab('summary')
-
-      const allTestCases = [
-        ...existingFromResponse.map(tc => ({ ...tc, user_story_id: userStoryId })),
-        ...missing.map(tc => ({ ...tc, user_story_id: userStoryId })),
-        ...additional.map(tc => ({ ...tc, user_story_id: userStoryId })),
-        ...accessibility.map(tc => ({ ...tc, user_story_id: userStoryId }))
-      ]
+      setAmplifiedStoryIds(prev => new Set([...prev, userStoryId]))
 
       setTableResults({
         user_stories: [{
@@ -502,12 +532,11 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         } : null
       })
 
-      // Automatically save to both JSON files and vector database
       if (missing.length > 0 || additional.length > 0 || accessibility.length > 0) {
         try {
-          const allTestCasesToSave = [...missing, ...additional, ...accessibility]
           const response = await apiService.saveToIndex({
-            test_cases: allTestCasesToSave,
+            test_cases: allTestCases,
+            unique_id: userStoryId,
             metadata: {
               source: 'amplification',
               user_story_id: userStoryId,
@@ -520,14 +549,12 @@ function MoreTestCases({ sessionState, updateSessionState }) {
           setToast({ message: saveMessage, type: 'success', show: true })
         } catch (saveErr) {
           console.error('Auto-save error:', saveErr)
-          // Don't show error toast for auto-save failures, just log it
-          // User can still manually save if needed
         }
       }
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to amplify test cases'
       setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Amplify failed', type: 'error', show: true })
     } finally {
       setLoading(false)
     }
@@ -662,9 +689,11 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         index_name: defaultIndexName,
       })
 
-      const successMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
-      setSuccess(successMessage)
-      setToast({ message: successMessage, type: 'success', show: true })
+      const isPartial = response.partial === true
+      const toastType = isPartial ? 'warning' : 'success'
+      const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
+      setSuccess(toastMsg)
+      setToast({ message: toastMsg, type: toastType, show: true })
       setSavedToIndexKeys(prev => new Set([...prev, `${userStoryId}_${defaultIndexName}`]))
 
       if (tableResults && tableResults.user_stories) {
@@ -684,7 +713,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       console.error('Save to index error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
       setError(errorMsg)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
     }
@@ -1404,13 +1433,18 @@ function MoreTestCases({ sessionState, updateSessionState }) {
 
         <button
           onClick={handleAmplify}
-          disabled={loading || !userStoryId || !userStoryDetails}
+          disabled={loading || !userStoryId || !userStoryDetails || amplifiedStoryIds.has(userStoryId) || coverageStats}
           className="w-full bg-blue-200 hover:bg-blue-300 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
         >
           {loading ? (
             <>
               <Loader className="animate-spin h-5 w-5 mr-2" />
               Generating Additional Test Cases...
+            </>
+          ) : (amplifiedStoryIds.has(userStoryId) || coverageStats) ? (
+            <>
+              <CheckCircle className="h-5 w-5 mr-2" />
+              Test Cases Already Amplified
             </>
           ) : (
             <>
@@ -1423,15 +1457,49 @@ function MoreTestCases({ sessionState, updateSessionState }) {
           )}
       </div>
 
-      {/* Test Cases Table */}
+      {coverageStats && tableResults && (
+        <div className="bg-white rounded-lg shadow-md p-4 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
+            <div className="bg-green-50 border border-green-200 rounded p-3">
+              <span className="font-semibold text-green-700">{coverageStats.existing}</span>
+              <span className="text-green-600 ml-1">Existing</span>
+            </div>
+            <div className="bg-orange-50 border border-orange-200 rounded p-3">
+              <span className="font-semibold text-orange-700">{coverageStats.missing}</span>
+              <span className="text-orange-600 ml-1">Missing</span>
+            </div>
+            <div className="bg-blue-50 border border-blue-200 rounded p-3">
+              <span className="font-semibold text-blue-700">{coverageStats.additional}</span>
+              <span className="text-blue-600 ml-1">Additional</span>
+            </div>
+            <div className="bg-indigo-50 border border-indigo-200 rounded p-3">
+              <span className="font-semibold text-indigo-700">{coverageStats.accessibility || 0}</span>
+              <span className="text-indigo-600 ml-1">Accessibility</span>
+            </div>
+            <div className="bg-purple-50 border border-purple-200 rounded p-3">
+              <span className="font-semibold text-purple-700">{coverageStats.total}</span>
+              <span className="text-purple-600 ml-1">Total</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {tableResults && (
         <div className="bg-white rounded-lg shadow-md p-6 mb-6">
           <div className="flex items-center mb-6">
             <CheckCircle className="h-6 w-6 text-green-500 mr-2" />
-            <h3 className="text-xl font-bold text-gray-800">All Test Cases</h3>
+            <h3 className="text-xl font-bold text-gray-800">
+              All Test Cases
+              {tableResults?.user_stories?.[0]?.test_cases?.length != null && (
+                <span className="ml-2 text-base font-normal text-gray-600">
+                  ({tableResults.user_stories[0].test_cases.length} total)
+                </span>
+              )}
+            </h3>
           </div>
 
           <TestCaseTable
+            key={tableResults?.user_stories?.[0]?.test_cases?.length ?? 0}
             results={tableResults}
             onTestCaseEdit={handleTableTestCaseEdit}
             editedTestCases={editedTestCases}
@@ -1480,19 +1548,37 @@ function MoreTestCases({ sessionState, updateSessionState }) {
             </button>
             <button
               onClick={() => {
+                if (userStoryId) {
+                  setAmplifiedStoryIds(prev => {
+                    const newSet = new Set(prev)
+                    newSet.delete(userStoryId)
+                    return newSet
+                  })
+                  setSavedToIndexKeys(prev => {
+                    const newSet = new Set(prev)
+                    newSet.delete(`${userStoryId}_${defaultIndexName}`)
+                    return newSet
+                  })
+                }
                 setMissingTestCases([])
                 setAdditionalTestCases([])
                 setAccessibilityTestCases([])
                 setCoverageStats(null)
                 setExistingTestCases([])
                 setUserStoryId('')
+                setUserStoryDetails(null)
                 setAdditionalContext('')
                 setUploadedFile(null)
                 setError('')
                 setSuccess('')
-                setUserStoryDetails(null)
                 setTableResults(null)
                 setEditedTestCases({})
+                updateSessionState({
+                  generated_results: null,
+                  has_unsaved_changes: false,
+                  generated_page: null,
+                  jira_story_key: null,
+                })
               }}
               className="flex-1 min-w-[200px] bg-gray-500 hover:bg-gray-600 text-white px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center"
             >
@@ -1766,15 +1852,37 @@ function MoreTestCases({ sessionState, updateSessionState }) {
               </button>
               <button
                 onClick={() => {
+                  if (userStoryId) {
+                    setAmplifiedStoryIds(prev => {
+                      const newSet = new Set(prev)
+                      newSet.delete(userStoryId)
+                      return newSet
+                    })
+                    setSavedToIndexKeys(prev => {
+                      const newSet = new Set(prev)
+                      newSet.delete(`${userStoryId}_${defaultIndexName}`)
+                      return newSet
+                    })
+                  }
                   setMissingTestCases([])
                   setAdditionalTestCases([])
+                  setAccessibilityTestCases([])
                   setCoverageStats(null)
                   setExistingTestCases([])
                   setUserStoryId('')
+                  setUserStoryDetails(null)
                   setAdditionalContext('')
                   setUploadedFile(null)
                   setError('')
                   setSuccess('')
+                  setTableResults(null)
+                  setEditedTestCases({})
+                  updateSessionState({
+                    generated_results: null,
+                    has_unsaved_changes: false,
+                    generated_page: null,
+                    jira_story_key: null,
+                  })
                 }}
                 className="flex-1 min-w-[200px] bg-gray-500 hover:bg-gray-600 text-white px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center"
               >

@@ -21,6 +21,7 @@ from api.amplify_utils import (
 from connectors.jira_connector import *
 from fastapi import (
     APIRouter,
+    Body,
     File,
     Form,
     HTTPException,
@@ -38,6 +39,7 @@ from utils.cache import clear_pattern, get as cache_get, set as cache_set
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 router = APIRouter(prefix="/api", tags=["React API"])
+react_compat_router = APIRouter(prefix="/api/react", tags=["React Compat API"])
 legacy_router = APIRouter(tags=["Legacy API"])
 configFile = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
@@ -806,6 +808,7 @@ async def react_generate_from_paste(request: ReactGenerateFromPasteRequest, raw_
                 sub_types=sub_types_list,
                 username=get_current_username(raw_request)
             )
+            clear_pattern("insights")
         except Exception as track_error:
             log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
         
@@ -1123,6 +1126,7 @@ async def react_generate_from_upload(
                     domain=domain if domain else None,
                     username=get_current_username(raw_request)
                 )
+                clear_pattern("insights")
             except Exception as track_error:
                 log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
             
@@ -1150,6 +1154,7 @@ async def react_generate_from_upload(
                 domain=domain if domain else None,
                 username=get_current_username(raw_request)
             )
+            clear_pattern("insights")
         except Exception as track_error:
             log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
         
@@ -1306,6 +1311,7 @@ async def react_generate_from_jira(request: ReactGenerateFromJiraRequest, raw_re
                     domain=request.domain,
                     username=get_current_username(raw_request)
                 )
+                clear_pattern("insights")
             except Exception as track_error:
                 log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
             
@@ -1596,6 +1602,7 @@ async def react_amplify_tests(
                 domain=request.domain,
                 username=get_current_username(raw_request)
             )
+            clear_pattern("insights")
         except Exception as track_error:
             log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
         
@@ -6609,14 +6616,14 @@ def compare_field_embeddings(doc1: Dict, doc2: Dict, field_name: str) -> float:
 
 
 @legacy_router.post("/save-to-index")
-def save_to_index(request: dict):
+def save_to_index(body: dict = Body(...)):
     try:
-        unique_id = request.get("unique_id")
-        context_content = request.get("context_content", "")
-        storage_provider = request.get("storage_provider")
-        test_cases_data = request.get("test_cases_data") or request.get("test_cases")
-        metadata = request.get("metadata", {})
-        index_name = request.get("index_name") or "test_jira"
+        unique_id = body.get("unique_id")
+        context_content = body.get("context_content", "")
+        storage_provider = body.get("storage_provider")
+        test_cases_data = body.get("test_cases_data") or body.get("test_cases")
+        metadata = body.get("metadata", {})
+        index_name = body.get("index_name") or "test_jira"
         
         if not unique_id and (not test_cases_data):
             raise HTTPException(
@@ -6641,6 +6648,7 @@ def save_to_index(request: dict):
         if not user_story_id:
             user_story_id = "unknown"
         
+        json_saved = False
         if test_cases_data:
             if isinstance(test_cases_data, list) and len(test_cases_data) == 0:
                 raise HTTPException(
@@ -6697,6 +6705,7 @@ def save_to_index(request: dict):
                 validate_and_save_json(json_data, output_file=test_case_path)
                 
                 legacy_log.info(f"Saved JSON files: {user_story_path} and {test_case_path}")
+                json_saved = True
             except Exception as json_error:
                 legacy_log.warning(f"Failed to save JSON files: {str(json_error)}")
             
@@ -6708,19 +6717,25 @@ def save_to_index(request: dict):
                 user_story_id=user_story_id
             )
             
-            if not result.get("success"):
-                raise HTTPException(
-                    status_code=500,
-                    detail=result.get("message", "Failed to save data to index"),
-                )
-            
-            test_count = len(test_cases_data) if isinstance(test_cases_data, list) else 1
-            return {
-                "message": f"Successfully saved {test_count} test case(s) to JSON files and {result.get('provider', 'unknown')} index '{index_name}' with user_story_id: {user_story_id}",
-                "provider": result.get("provider"),
-                "index_name": index_name,
-                "success": True,
-            }
+            if result.get("success"):
+                return {
+                    "message": "Saved successfully",
+                    "provider": result.get("provider"),
+                    "index_name": index_name,
+                    "success": True,
+                }
+            if json_saved:
+                return {
+                    "message": "Saved to local files only (vector index temporarily unavailable due to rate limits)",
+                    "provider": result.get("provider"),
+                    "index_name": index_name,
+                    "success": True,
+                    "partial": True,
+                }
+            raise HTTPException(
+                status_code=500,
+                detail="Save to index failed",
+            )
         else:
             if not unique_id:
                 raise HTTPException(
@@ -7460,3 +7475,81 @@ async def download_docx(request: dict):
         raise HTTPException(
             status_code=500, detail=f"Failed to generate Word document: {str(e)}"
         )
+
+
+@react_compat_router.post("/login")
+async def react_compat_login(request: ReactLoginRequest, response: Response):
+    return await react_login(request, response)
+
+
+@react_compat_router.post("/logout")
+async def react_compat_logout(request: Request, response: Response):
+    return await react_logout(request, response)
+
+
+@react_compat_router.get("/check-auth")
+async def react_compat_check_auth(request: Request):
+    return await react_check_auth(request)
+
+
+@react_compat_router.post("/generate/paste")
+async def react_compat_generate_paste(request: ReactGenerateFromPasteRequest, raw_request: Request):
+    return await react_generate_from_paste(request, raw_request)
+
+
+@react_compat_router.post("/generate/jira")
+async def react_compat_generate_jira(request: ReactGenerateFromJiraRequest, raw_request: Request):
+    return await react_generate_from_jira(request, raw_request)
+
+
+@react_compat_router.post("/generate/upload")
+async def react_compat_generate_upload(
+    raw_request: Request,
+    file: UploadFile = File(...),
+    context: str = Form(""),
+    preset: str = Form("basic"),
+    testCasesCount: str = Form("5"),
+    test_types: str = Form(""),
+    sub_types: str = Form(""),
+    domain: str = Form(""),
+):
+    return await react_generate_from_upload(
+        raw_request, file, context, preset, testCasesCount, test_types, sub_types, domain
+    )
+
+
+@react_compat_router.post("/amplify-tests")
+async def react_compat_amplify_tests(
+    request: ReactAmplifyTestsRequest,
+    raw_request: Request,
+    index_name: str = Query("test_jira", description="Azure index name"),
+):
+    return await react_amplify_tests(request, raw_request, index_name)
+
+
+@react_compat_router.get("/coverage-analysis")
+async def react_compat_coverage_analysis(
+    user_story_id: str,
+    index_name: str = Query("test_jira", description="Azure index name"),
+):
+    return await react_coverage_analysis(user_story_id, index_name)
+
+
+@react_compat_router.get("/duplication-analysis")
+async def react_compat_duplication_analysis_get(
+    index_name: str = Query("test_jira", description="Azure index name"),
+    similarity_threshold: float = Query(0.1, description="Similarity threshold (0-1)"),
+    max_results: int = Query(50, description="Maximum number of results"),
+    debug_mode: bool = Query(False, description="Enable debug mode"),
+):
+    return await react_duplication_analysis_get(index_name, similarity_threshold, max_results, debug_mode)
+
+
+@react_compat_router.post("/duplication-analysis")
+async def react_compat_duplication_analysis_post(request: dict):
+    return await react_duplication_analysis_post(request)
+
+
+@react_compat_router.post("/export")
+async def react_compat_export(request: ReactExportTestCasesRequest):
+    return await react_export_test_cases(request)

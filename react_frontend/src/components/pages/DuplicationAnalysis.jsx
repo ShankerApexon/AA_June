@@ -84,7 +84,7 @@ function DuplicationAnalysis() {
     } catch (err) {
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to analyze duplicates'
       setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Analysis failed', type: 'error', show: true })
     } finally {
       setLoading(false)
     }
@@ -276,7 +276,7 @@ function DuplicationAnalysis() {
     } catch (err) {
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to compare user stories'
       setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Comparison failed', type: 'error', show: true })
     } finally {
       setLoading(false)
     }

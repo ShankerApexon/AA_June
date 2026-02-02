@@ -250,7 +250,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to generate test cases'
       setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Generation failed', type: 'error', show: true })
     } finally {
       setLoading(false)
     }
@@ -350,16 +350,18 @@ function PasteRequirements({ sessionState, updateSessionState }) {
         index_name: defaultIndexName,
       })
 
-      const successMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
-      setToast({ message: successMessage, type: 'success', show: true })
+      const isPartial = response.partial === true
+      const toastType = isPartial ? 'warning' : 'success'
+      const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
+      setToast({ message: toastMsg, type: toastType, show: true })
       updateSessionState({ has_unsaved_changes: false })
       setSavedCurrentResultsToIndex(true)
       setEditedTestCases({})
     } catch (err) {
       console.error('Save to index error:', err)
-      const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
-      setError(errorMsg)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      const raw = err.response?.data?.detail || err.message || 'Failed to save to index'
+      setError(raw)
+      setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
     }
@@ -681,13 +683,18 @@ function PasteRequirements({ sessionState, updateSessionState }) {
 
         <button
           onClick={handleGenerate}
-          disabled={loading}
+          disabled={loading || results}
           className="w-full bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
         >
           {loading ? (
             <>
               <Loader className="animate-spin h-5 w-5 mr-2" />
               Generating Test Cases...
+            </>
+          ) : results ? (
+            <>
+              <CheckCircle className="h-5 w-5 mr-2" />
+              Test Cases Already Generated
             </>
           ) : (
             'Generate Test Cases'
@@ -847,9 +854,17 @@ function PasteRequirements({ sessionState, updateSessionState }) {
               className="flex-1 min-w-[200px] bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center"
               onClick={() => {
                 setResults(null)
+                setRequirementsText('')
+                setContextText('')
+                setUploadedFile(null)
+                setError('')
+                setEditedTestCases({})
+                setSavedCurrentResultsToIndex(false)
+                if (fileInputRef.current) fileInputRef.current.value = ''
                 updateSessionState({
                   generated_results: null,
                   has_unsaved_changes: false,
+                  generated_page: null,
                 })
               }}
             >
