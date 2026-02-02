@@ -16,6 +16,15 @@ HOST="${HOST:-0.0.0.0}"
 APP_MODULE="${APP_MODULE:-app_react:app}"
 WORKERS="${WORKERS:-2}"
 
+if command -v python3 >/dev/null 2>&1; then
+    PYTHON_CMD="python3"
+elif command -v python >/dev/null 2>&1; then
+    PYTHON_CMD="python"
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - ERROR: python3 or python not found in PATH"
+    exit 1
+fi
+
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Current directory: $(pwd)"
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - PORT: $PORT, HOST: $HOST"
 
@@ -25,6 +34,17 @@ if [ -d "../antenv" ]; then
 elif [ -d "antenv" ]; then
     echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Activating virtual environment: antenv"
     source antenv/bin/activate
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - No venv found. Creating ../antenv and installing dependencies..."
+    "$PYTHON_CMD" -m venv ../antenv || { echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - ERROR: venv creation failed"; exit 1; }
+    source ../antenv/bin/activate
+    pip install --upgrade pip
+    if [ -f "../requirements.txt" ]; then
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing from ../requirements.txt"
+        pip install -r ../requirements.txt || { echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: pip install -r failed, trying uvicorn+gunicorn only"; pip install gunicorn uvicorn; }
+    else
+        pip install gunicorn uvicorn
+    fi
 fi
 
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Python path: $(which python)"
