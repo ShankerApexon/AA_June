@@ -178,14 +178,6 @@ source venv/bin/activate
 
 ### 3. Install Backend Dependencies
 
-For Python 3.13, use the upgraded requirements:
-
-```bash
-pip install -r requirements_upgrade.txt
-```
-
-For older Python versions, use:
-
 ```bash
 pip install -r requirements.txt
 ```
@@ -356,7 +348,7 @@ AssureAlpha-Agentic/
 │   └── deploy_fullstack.yml
 │
 ├── start_servers.py               # Unified Startup Script
-├── requirements_upgrade.txt       # Python 3.13 Dependencies
+├── requirements.txt               # Python 3.13 Dependencies
 ├── ARCHITECTURE.md                # Architecture Diagram
 └── CODE_WALKTHROUGH.md            # Detailed Code Guide
 ```
