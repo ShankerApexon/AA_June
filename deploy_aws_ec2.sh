@@ -2,7 +2,7 @@
 # =============================================================================
 # AWS EC2 Deployment Script for AssureAlpha-Agentic
 # Target: ubuntu@43.205.118.130
-# Python Version: 3.10
+# Python Version: 3.13
 # =============================================================================
 
 set -e
@@ -19,7 +19,7 @@ BACKEND_PORT=9000
 FRONTEND_PORT=3000
 PARIVARTAK_CLIENT_PORT=3005
 PARIVARTAK_SERVER_PORT=5005
-PYTHON_VERSION="python3.10"
+PYTHON_VERSION="python3.13"
 
 cd "$APP_DIR"
 
@@ -90,8 +90,8 @@ echo ""
 echo "[1/10] Installing system dependencies..."
 sudo apt-get update -y
 
-# Install Python 3.10 and venv
-sudo apt-get install -y python3.10 python3.10-venv python3.10-dev
+# Install Python 3.13 and venv
+sudo apt-get install -y python3.13 python3.13-venv python3.13-dev
 
 # Install other dependencies (Ubuntu 24.04 package names)
 sudo apt-get install -y \
