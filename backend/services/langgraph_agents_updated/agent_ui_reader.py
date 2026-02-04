@@ -44,11 +44,14 @@ async def process_ui_reader(state: Dict[str, Any]) -> Dict[str, Any]:
     
     if not application_url:
         log.warning("UI Reader: No application URL provided. Skipping UI scan.")
-        return {
+        updated_state = state.copy()
+        updated_state.update({
             "locator_map": {},
             "page_snapshot": "",
+            "current_agent": "ui_reader",
             "status": "ui_reader_skipped"
-        }
+        })
+        return updated_state
 
     locator_map = {}
     page_snapshot = ""
@@ -100,19 +103,23 @@ async def process_ui_reader(state: Dict[str, Any]) -> Dict[str, Any]:
 
         # print("locator_map: ", locator_map)
 
-        # with open("../to_delete/debug.txt", "a", encoding="utf-8") as f:
-        #     f.write(f"--- UI Reader Output ({application_url}) ---\n")
-        #     f.write(f"Locator Map: {json.dumps(locator_map, indent=2)}\n")
-        #     f.write(f"Page Snapshot (First 500 chars): {page_snapshot[:500]}...\n")
-        #     f.write("\n\n")
+        with open("../to_delete/debug.txt", "w", encoding="utf-8") as f:
+            f.write(f"--- UI Reader Output ({application_url}) ---\n")
+            f.write(f"Locator Map: {json.dumps(locator_map, indent=2)}\n")
+            f.write(f"Page Snapshot (First 500 chars): {page_snapshot[:500]}...\n")
+            f.write("\n\n")
 
-        return {
+        updated_state = state.copy()
+        updated_state.update({
             "locator_map": locator_map,
             "page_snapshot": page_snapshot,
             "current_agent": "ui_reader",
             "status": "ui_reader_completed"
-        }
+        })
+        return updated_state
 
     except Exception as e:
         log.error(f"UI Reader critical error: {e}", exc_info=True)
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed"})
+        return updated_state

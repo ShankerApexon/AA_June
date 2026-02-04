@@ -4,6 +4,7 @@ from typing import Dict, Any, TypedDict
 
 from langgraph.graph import END, StateGraph
 from logger import putlog
+from services.langgraph_agents_updated.agent_config import RETRY_COUNT
 
 # Import Agents & State
 from services.langgraph_agents_updated.workflow_state import WorkflowStateTypedDict
@@ -22,80 +23,61 @@ log = putlog("LangGraphWorkflowUpdated")
 async def call_ui_reader(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     try:
         output = await agent_ui_reader.process_ui_reader(state)
-        return {
-            "locator_map": output.get("locator_map", {}),
-            "page_snapshot": output.get("page_snapshot", ""),
-            "current_agent": "ui_reader",
-            "status": "ui_reader_completed"
-        }
+        return output
     except Exception as e:
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed"})
+        return updated_state
 
 async def call_generator(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     if state.get("status") == "failed":
         return {}
     try:
         output = await agent_test_generator.process_test_generator(state)
-        # return strict part of state to update
-        return {
-            "agent_generator_output": output,
-            "current_agent": "generator",
-            "status": "generator_completed"
-        }
+        return output
     except Exception as e:
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed"})
+        return updated_state
 
 async def call_evaluator(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     if state.get("status") == "failed":
         return {}
     try:
         output = await agent_script_evaluator.process_script_evaluator(state)
-        return {
-            "agent_evaluator_output": output,
-            "current_agent": "script_evaluator",
-            "status": output.get("status", "evaluator_completed")
-        }
+        return output
     except Exception as e:
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed"})
+        return updated_state
 
 async def call_executor(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     if state.get("status") == "failed":
         return {} # Pass through failure
     try:
         output = await agent_test_executor.process_test_executor(state)
-        
-        status = output.get("status", "executor_completed")
-        test_execution_errors = output.get("test_execution_errors", [])
-        
-        return {
-            "agent_executor_output": output,
-            "current_agent": "executor",
-            "status": status,
-            "test_execution_errors": test_execution_errors
-        }
-
+        return output
     except Exception as e:
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed"})
+        return updated_state
 
 async def call_reporter(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     if state.get("status") == "failed":
         return {}
     try:
         output = await agent_reporter.process_reporter(state)
-        # Map to legacy "agent5_output" if needed, or just new keys
-        return {
-            "agent_reporter_output": output,
-            "zip_data": output.get("zip_data"),
-            "current_agent": "reporter",
-            "status": "completed"
-        }
+        return output
     except Exception as e:
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed"})
+        return updated_state
 
 # --- Graph Definition ---
 
 def build_updated_workflow(agents: list = None) -> StateGraph:
     workflow = StateGraph(WorkflowStateTypedDict)
+    # import pdb; pdb.set_trace()
     
     # Define available nodes
     all_nodes = {
@@ -142,7 +124,7 @@ def build_updated_workflow(agents: list = None) -> StateGraph:
                 retry_count = state.get("retry_count", 0)
                 
                 # Check for failure loop
-                if status == "evaluator_failed" and retry_count < 1:
+                if status == "evaluator_failed" and retry_count < RETRY_COUNT:
                      return "retry"
                 return "next"
 

@@ -44,29 +44,34 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
     log.info("Agent Evaluator: Starting Execution-Based Evaluation")
     
     try:
+        # import pdb; pdb.set_trace()
         # Inputs
-        # generator_output = state.get("agent_generator_output", {})
-        retry_count = state.get("retry_count", 0)
         destination_folder = state.get("destination_folder", "generated_artifacts\\generated_tests\\test-cases-gfg-small")
+
         print("Destination folder:", destination_folder)
         if not destination_folder or not os.path.exists(destination_folder):
-            return {
+            updated_state = state.copy()
+            updated_state.update({
                 "status": "evaluator_skipped",
                 "reason": "No destination folder found",
-                "errors": []
-            }
+                "errors": [],
+                "current_agent": "script_evaluator"
+            })
+            return updated_state
 
         # 1. Install Dependencies
         if "node_modules" not in os.listdir(destination_folder):
             install_res = await install_dependencies(destination_folder)
-            print("Install Result:", install_res)
             # install_res = await subprocess.run("npm install", cwd=destination_folder, shell=True, capture_output=True, text=True, check=True)
             if install_res["returncode"] != 0:
                 log.error(f"npm install failed: stderr={install_res['stderr']}, stdout={install_res['stdout']}")
-                return {
+                updated_state = state.copy()
+                updated_state.update({
                     "status": "evaluator_failed",
-                    "errors": [f"npm install failed: stderr={install_res['stderr']}, stdout={install_res['stdout']}"]
-                }
+                    "errors": [f"npm install failed: stderr={install_res['stderr']}, stdout={install_res['stdout']}"],
+                    "current_agent": "script_evaluator"
+                })
+                return updated_state
 
         # 2. Execute Tests
         test_res = await run_playwright_tests(destination_folder)
@@ -85,11 +90,14 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
                 errors.append(f"Stdout: {stdout}")
         else:
             log.info("Tests passed successfully.")
-            return {
+            updated_state = state.copy()
+            updated_state.update({
                 "status": "evaluator_completed",
                 "errors": [],
-                "details": "Tests passed successfully."
-            }
+                "details": "Tests passed successfully.",
+                "current_agent": "script_evaluator"
+            })
+            return updated_state
             
         # 4. Generate AI Feedback if there are errors
         log.info(f"Evaluator: Found {len(errors)} errors. Generating feedback...")
@@ -151,12 +159,19 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         # We append the AI feedback to the errors list so the generator sees it
         errors.append(f"AI Feedback: {feedback}")
         
-        return {
+        updated_state = state.copy()
+        updated_state.update({
             "status": "evaluator_failed",
             "errors": errors,
-            "evaluation_details": {"stdout": stdout, "stderr": stderr}
-        }
+            "evaluation_details": {"stdout": stdout, "stderr": stderr},
+            "current_agent": "script_evaluator",
+            "destination_folder": str(destination_folder)
+        })
+        # import pdb; pdb.set_trace()
+        return updated_state
 
     except Exception as e:
         log.error(f"Error in Evaluator Agent: {e}", exc_info=True)
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed", "current_agent": "script_evaluator"})
+        return updated_state

@@ -12,10 +12,10 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
     log.info("Agent Reporter: Starting")
     try:
         # 1. Get Inputs
-        executor_output = state.get("agent_executor_output", {})
-        execution_dir = executor_output.get("execution_dir")
-        results = executor_output.get("results", [])
-        stats = executor_output.get("stats", {})
+        # executor_output = state.get("agent_executor_output", {})
+        execution_dir = state.get("execution_dir")
+        results = state.get("results", [])
+        stats = state.get("stats", {})
         
         # 2. Create Summary Report
         report = {
@@ -59,11 +59,17 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
 
         zip_data = zip_buffer.getvalue()
         
-        return {
+        updated_state = state.copy()
+        updated_state.update({
             "zip_data": zip_data,
-            "report": report
-        }
+            "report": report,
+            "current_agent": "reporter",
+            "status": "completed"
+        })
+        return updated_state
 
     except Exception as e:
         log.error(f"Error in Reporter Agent: {e}", exc_info=True)
-        raise e
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed", "current_agent": "reporter"})
+        return updated_state

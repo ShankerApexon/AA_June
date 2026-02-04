@@ -6,6 +6,9 @@ from logger import putlog
 
 log = putlog("AgentConfig")
 
+# config variables
+
+RETRY_COUNT = 1
 
 def get_llm_config() -> Dict:
     try:

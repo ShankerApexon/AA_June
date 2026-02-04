@@ -10,9 +10,9 @@ async def process_test_executor(state: Dict[str, Any]) -> Dict[str, Any]:
     log.info("Agent Executor: Starting")
     try:
         # 1. Get Inputs
-        generator_output = state.get("agent_generator_output", {})
+        # generator_output = state.get("agent_generator_output", {})
         # Modified to expect destination_folder from MCP generator
-        test_folder = generator_output.get("destination_folder")
+        test_folder = state.get("destination_folder")
         session_id = state.get("session_id")
         
         if not test_folder:
@@ -74,21 +74,27 @@ async def process_test_executor(state: Dict[str, Any]) -> Dict[str, Any]:
                  else:
                      test_execution_errors.append("Unknown execution failure.")
 
-        return {
+        updated_state = state.copy()
+        updated_state.update({
             "execution_dir": str(test_folder),
             "results": results,
             "stats": stats,
             "stdout": execution_result.get("stdout"),
             "stderr": execution_result.get("stderr"),
             "status": status,
-            "test_execution_errors": test_execution_errors
-        }
+            "test_execution_errors": test_execution_errors,
+            "current_agent": "executor"
+        })
+        return updated_state
 
 
     except Exception as e:
         log.error(f"Error in Executor Agent: {e}", exc_info=True)
         # Return error state so the graph can handle it gracefully if needed
-        return {
+        updated_state = state.copy()
+        updated_state.update({
             "status": "failed",
-            "error": str(e)
-        }
+            "error": str(e),
+            "current_agent": "executor"
+        })
+        return updated_state

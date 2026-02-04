@@ -146,8 +146,6 @@ async def generate_custom_playwright_tests(
             f.write(test_response.content)
 
 
-
-
 async def fix_custom_playwright_tests(destination_folder: str, errors: List[str], test_cases: List[Dict]):
     """
     Attempts to fix the Playwright tests based on the execution errors.
@@ -277,10 +275,8 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
 
     log.info("Agent Generator: Starting Custom Flow")
     try:
-        evaluator_output = state.get("agent_evaluator_output", {})
-        
         enriched_test_cases = convert_word_to_testcases(state.get("document_file"), state.get("file_name", "test_project"))
-        print("destination_folder 2nd time:", state["destination_folder"])
+        # print("destination_folder 2nd time:", state["destination_folder"])
         if "destination_folder" not in state:
             # Initial setup
             application_url = state.get("application_url", "")
@@ -292,7 +288,7 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
         else:
             destination_folder = state["destination_folder"]
         
-        current_errors = evaluator_output.get("errors", []) or []
+        current_errors = state.get("errors", []) or []
         retry_count = state.get("retry_count", 0)
         print("Retry count:", retry_count)
         
@@ -315,19 +311,23 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
                     auth_password=auth_password
                 )
             # If max retries or already generated, do nothing extra
-        
-        print("destination_folder: ", destination_folder)
+            
         # Zip
-        zip_data = zip_and_send_folder(destination_folder, "project.zip", cleanup=False)
+        # destination_folder = "generated_artifacts\\generated_tests\\test-cases-gfg-small"
+        # zip_data = zip_and_send_folder(destination_folder, "project.zip", cleanup=False)
         
-        return {
+        updated_state = state.copy()
+        updated_state.update({
             "destination_folder": destination_folder,
             # "zip_data": zip_data,
             "status": "generator_completed",
             "current_agent": "generator",
             "retry_count": retry_count + 1 if current_errors else retry_count
-        }
+        })
+        return updated_state
 
     except Exception as e:
         log.error(f"Error in Generator Agent: {e}", exc_info=True)
-        return {"error": str(e), "status": "failed"}
+        updated_state = state.copy()
+        updated_state.update({"error": str(e), "status": "failed"})
+        return updated_state

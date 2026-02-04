@@ -100,15 +100,7 @@ logs/session_*.log
 *.pyc
 *.pyo
 *.pyd
-backend/generated_artifacts/workflows/
-backend/generated_artifacts/Playwright/
-backend/generated_artifacts/playwright_tests/
-backend/generated_artifacts/GenAI_QAF_MavenProject/
-backend/generated_artifacts/GenAI_AppiumJava/
-backend/generated_artifacts/GenAI_JavaSelenium_Project/
-backend/generated_artifacts/Cypress/
-backend/generated_artifacts/API_TestCase/
-backend/generated_artifacts/autogen_workflows/
+backend/generated_artifacts
 # Test output and generated test files
 backend/test/
 backend/test-output-*.zip

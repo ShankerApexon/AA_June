@@ -28,14 +28,6 @@ class WorkflowStateTypedDict(TypedDict):
     agent_evaluator_output: Optional[Dict[str, Any]]
     agent_reporter_output: Optional[Dict[str, Any]]
     
-    # Legacy/Compatibility keys (if needed)
-    agent1_output: Optional[Dict[str, Any]]
-    agent2_output: Optional[Dict[str, Any]]
-    agent3_output: Optional[Dict[str, Any]]
-    agent4_output: Optional[Dict[str, Any]]
-    agent4_sub_output: Optional[Dict[str, Any]]
-    agent5_output: Optional[Dict[str, Any]]
-    
     # Final Outputs
     zip_data: Optional[bytes]
     zip_file_path: Optional[str]
@@ -46,7 +38,8 @@ class WorkflowStateTypedDict(TypedDict):
     
     current_agent: str
     status: str
-    error: Optional[str]
+    errors: Optional[str]
+    destination_folder: Optional[str]
     
     # Feedback Loop State
     retry_count: int
