@@ -15,21 +15,14 @@ async def run_command(command: str, cwd: str) -> Dict[str, Any]:
     """
     log.info(f"Executing: {command} in {cwd}")
     try:
-        # Use asyncio.create_subprocess_shell for async execution
-        process = await asyncio.create_subprocess_shell(
-            command,
-            cwd=cwd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            shell=True # Required for Windows commands like npm/npx usually
-        )
-        
-        stdout, stderr = await process.communicate()
-        
+        # Use subprocess.run for simplicity
+        result = await asyncio.get_event_loop().run_in_executor(None, lambda: subprocess.run(
+            command, cwd=cwd, shell=True, capture_output=True, text=True
+        ))
         return {
-            "returncode": process.returncode,
-            "stdout": stdout.decode("utf-8", errors="replace"),
-            "stderr": stderr.decode("utf-8", errors="replace")
+            "returncode": result.returncode,
+            "stdout": result.stdout,
+            "stderr": result.stderr
         }
     except Exception as e:
         log.error(f"Command failed: {e}")
@@ -45,9 +38,7 @@ async def install_dependencies(destination_folder: str):
 
 async def run_playwright_tests(destination_folder: str):
     log.info("Running Playwright tests...")
-    # Use json reporter to make parsing easier
-    # We ignore return code because tests failing means return code 1
-    return await run_command("npx playwright test --reporter=json", destination_folder)
+    return await run_command("npx playwright test --reporter=line", destination_folder)
 
 async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
     log.info("Agent Evaluator: Starting Execution-Based Evaluation")
@@ -55,23 +46,27 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
     try:
         # Inputs
         # generator_output = state.get("agent_generator_output", {})
-        destination_folder = state.get("destination_folder")
-        
+        retry_count = state.get("retry_count", 0)
+        destination_folder = state.get("destination_folder", "generated_artifacts\\generated_tests\\test-cases-gfg-small")
+        print("Destination folder:", destination_folder)
         if not destination_folder or not os.path.exists(destination_folder):
-             return {
+            return {
                 "status": "evaluator_skipped",
                 "reason": "No destination folder found",
                 "errors": []
-             }
+            }
 
         # 1. Install Dependencies
-        install_res = await install_dependencies(destination_folder)
-        if install_res["returncode"] != 0:
-            log.error(f"npm install failed: {install_res['stderr']}")
-            return {
-                "status": "evaluator_failed",
-                "errors": [f"npm install failed: {install_res['stderr']}"]
-            }
+        if "node_modules" not in os.listdir(destination_folder):
+            install_res = await install_dependencies(destination_folder)
+            print("Install Result:", install_res)
+            # install_res = await subprocess.run("npm install", cwd=destination_folder, shell=True, capture_output=True, text=True, check=True)
+            if install_res["returncode"] != 0:
+                log.error(f"npm install failed: stderr={install_res['stderr']}, stdout={install_res['stdout']}")
+                return {
+                    "status": "evaluator_failed",
+                    "errors": [f"npm install failed: stderr={install_res['stderr']}, stdout={install_res['stdout']}"]
+                }
 
         # 2. Execute Tests
         test_res = await run_playwright_tests(destination_folder)
@@ -80,54 +75,16 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         stdout = test_res["stdout"]
         stderr = test_res["stderr"]
         
-        # Try to find JSON in stdout (it might be mixed with other output)
-        test_results = {}
-        json_str = ""
-        
-        try:
-            # simple attempt: find the first { and last } which hopefully frames the JSON report
-            # The json reporter usually outputs the json as the main body.
-            start_idx = stdout.find('{')
-            end_idx = stdout.rfind('}')
-            if start_idx != -1 and end_idx != -1:
-                json_candidate = stdout[start_idx:end_idx+1]
-                test_results = json.loads(json_candidate)
-                json_str = json_candidate
-            else:
-                log.warning("No JSON structure found in Playwright output.")
-        except json.JSONDecodeError:
-            log.warning("Failed to decode Playwright JSON report.")
-
-        # Determine Status
-        failed_tests = []
         errors = []
         
-        # If we parsed JSON successfully
-        if test_results:
-            stats = test_results.get("stats", {})
-            unexpected = stats.get("unexpected", 0) # Failures
-            
-            if unexpected > 0:
-                # Extract detailed errors
-                for suite in test_results.get("suites", []):
-                    for spec in suite.get("specs", []):
-                        for test in spec.get("tests", []):
-                            if test.get("status") == "unexpected": # Failed
-                                # Get error message
-                                for result in test.get("results", []):
-                                    for err in result.get("errors", []):
-                                        clean_err = err.get("message", "").replace("\u001b", "").strip() # Strip ANSI codes if needed
-                                        failed_tests.append(f"Test: {spec.get('title')} - Error: {clean_err}")
-            
+        if test_res["returncode"] != 0:
+            # Tests failed or had errors
+            if stderr:
+                errors.append(f"Stderr: {stderr}")
+            if stdout:
+                errors.append(f"Stdout: {stdout}")
         else:
-            # Fallback if JSON parsing failed but return code was non-zero
-            if test_res["returncode"] != 0:
-                 errors.append(f"Execution failed (no JSON report). Stderr: {stderr[:500]}")
-        
-        errors.extend(failed_tests)
-        
-        if not errors:
-            log.info("Evaluator: All tests passed!")
+            log.info("Tests passed successfully.")
             return {
                 "status": "evaluator_completed",
                 "errors": [],
@@ -148,12 +105,14 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         page_code = ""
         
         if os.path.exists(spec_path):
-             with open(spec_path, "r", encoding="utf-8") as f: spec_code = f.read()
+                with open(spec_path, "r", encoding="utf-8") as f: spec_code = f.read()
         if os.path.exists(page_path):
-             with open(page_path, "r", encoding="utf-8") as f: page_code = f.read()
-             
+                with open(page_path, "r", encoding="utf-8") as f: page_code = f.read()
+                
         # LLM Call
         llm = get_llm()
+        error_json = json.dumps(errors, indent=2)
+
         prompt = ChatPromptTemplate.from_messages([
             ("system", """You are a Senior Playwright Automation Engineer.
             Tests have failed execution. Analyze the errors and the code.
@@ -163,15 +122,15 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
             Do NOT provide entire file rewrites here, just specific actionable fix instructions.
             However, if you can identify exactly why it failed (e.g., "Selector '.login-btn' not found, change to 'button[name=login]'" or "Timeout waiting for..."), state it clearly.
             """),
-            ("user", f"""
+            ("user", """
             **Error Logs**:
-            {json.dumps(errors, indent=2)}
+            {error_json}
             
             **Spec Code (Excerpt)**:
-            {spec_code[:3000]}
+            {spec_code}
             
             **Page Object (Excerpt)**:
-            {page_code[:3000]}
+            {page_code}
             
             **Task**:
             Summarize the specific fixes required. These will be passed to the code generator.
@@ -179,8 +138,15 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
             """)
         ])
         
-        ai_response = await llm.ainvoke(prompt)
+        # print("invoking llm: ...")
+        ai_response = await llm.ainvoke(prompt.format_messages(
+                                        error_json=error_json,
+                                        spec_code=spec_code[:1000],
+                                        page_code=page_code[:1000]
+                                    ))
+        
         feedback = ai_response.content
+        print("AI Feedback:", feedback)
         
         # We append the AI feedback to the errors list so the generator sees it
         errors.append(f"AI Feedback: {feedback}")
@@ -188,7 +154,7 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "status": "evaluator_failed",
             "errors": errors,
-            "evaluation_details": test_results
+            "evaluation_details": {"stdout": stdout, "stderr": stderr}
         }
 
     except Exception as e:

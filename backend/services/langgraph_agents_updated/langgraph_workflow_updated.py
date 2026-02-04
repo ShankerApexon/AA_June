@@ -94,8 +94,6 @@ async def call_reporter(state: WorkflowStateTypedDict) -> Dict[str, Any]:
 
 # --- Graph Definition ---
 
-# --- Graph Definition ---
-
 def build_updated_workflow(agents: list = None) -> StateGraph:
     workflow = StateGraph(WorkflowStateTypedDict)
     
@@ -137,14 +135,14 @@ def build_updated_workflow(agents: list = None) -> StateGraph:
         
         # Special Case: script_evaluator (Conditional Edge)
         if current_agent == "script_evaluator":
-            # Logic: If failed & retries < 3 -> generator (if exists). Else -> next_agent.
+            # Logic: If failed & retries < 1 -> generator (if exists). Else -> next_agent.
             
             def check_evaluator_status(state: WorkflowStateTypedDict):
                 status = state.get("status")
                 retry_count = state.get("retry_count", 0)
                 
                 # Check for failure loop
-                if status == "evaluator_failed" and retry_count < 3:
+                if status == "evaluator_failed" and retry_count < 1:
                      return "retry"
                 return "next"
 

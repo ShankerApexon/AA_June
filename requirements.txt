@@ -79,6 +79,7 @@ jsonschema-specifications==2024.10.1
 kiwisolver==1.4.8
 langchain-core==1.1.0
 langgraph==1.0.4
+langchain_openai==0.0.7
 langgraph-checkpoint==3.0.1
 langgraph-prebuilt==1.0.5
 langgraph-sdk==0.2.10

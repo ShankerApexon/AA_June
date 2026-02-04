@@ -124,3 +124,4 @@ stop_servers.py
 
 # Include Parivartak client build
 !Parivartak/parivartak-azure-open-ai-client/build/
+to_delete*

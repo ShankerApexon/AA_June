@@ -192,44 +192,57 @@ async def fix_custom_playwright_tests(destination_folder: str, errors: List[str]
     
     error_summary = "\n".join(errors)
     
+    system_msg = """You are an expert Playwright automation engineer. Your goal is to fix the provided Playwright tests based on the error logs.
+                    Make changes to code in destination_folder only as needed to resolve the errors."""
+    
+    user_msg = """
+    The following Playwright tests failed.
+    
+    Error Logs:
+    {error_summary}
+    
+    Existing Files:
+    
+    ### PageLocators.ts
+    {existing_locators}
+    
+    ### ApplicationPage.ts
+    {existing_page}
+    
+    ### test-fixtures.ts
+    {existing_fixtures}
+    
+    ### functional.spec.ts
+    {existing_spec}
+    
+    Please provide the fixed code for ANY file that needs changes.
+    Return the response in the following JSON format:
+    
+    {{
+        "PageLocators.ts": "... fixed code ...",
+        "ApplicationPage.ts": "... fixed code ...",
+        "test-fixtures.ts": "... fixed code ...",
+        "functional.spec.ts": "... fixed code ..."
+    }}
+    
+    Only include keys for files that were modified.
+    """
+    
     prompt = ChatPromptTemplate.from_messages([
-        ("system", "You are an expert Playwright automation engineer. Your goal is to fix the provided Playwright tests based on the error logs."),
-        ("user", """
-        The following Playwright tests failed.
-        
-        Error Logs:
-        {error_summary}
-        
-        Existing Files:
-        
-        ### PageLocators.ts
-        {existing_locators}
-        
-        ### ApplicationPage.ts
-        {existing_page}
-        
-        ### test-fixtures.ts
-        {existing_fixtures}
-        
-        ### functional.spec.ts
-        {existing_spec}
-        
-        Please provide the fixed code for ANY file that needs changes.
-        Return the response in the following JSON format:
-        
-        {{
-            "PageLocators.ts": "... fixed code ...",
-            "ApplicationPage.ts": "... fixed code ...",
-            "test-fixtures.ts": "... fixed code ...",
-            "functional.spec.ts": "... fixed code ..."
-        }}
-        
-        Only include keys for files that were modified.
-        """)
+        ("system", system_msg),
+        ("user", user_msg)
     ])
     
     try:
-        response = await llm.ainvoke(prompt)
+        response = await llm.ainvoke(prompt.format_messages(
+            error_summary = error_summary,
+            existing_locators = existing_locators,
+            existing_page = existing_page,
+            existing_fixtures = existing_fixtures,
+            existing_spec = existing_spec
+        ))
+
+        print("Fix Response: ", response.content)
         content = response.content.replace("```json", "").replace("```", "").strip()
         
         try:
@@ -264,39 +277,26 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
 
     log.info("Agent Generator: Starting Custom Flow")
     try:
-        # Inputs
-        document_buffer = state.get("document_file")
-        file_name = state.get("file_name", "test_project")
-        email = state.get("email", "unknown")
-        application_url = state.get("application_url", "")
-        auth_username = state.get("auth_username")
-        auth_password = state.get("auth_password")
-        
-        # UI Reader Outputs
-        locator_map = state.get("locator_map", {})
-        page_snapshot = state.get("page_snapshot", "")
-        enriched_test_cases = convert_word_to_testcases(document_buffer, file_name)
-            
-        # Prepare destination
-        destination_folder, new_name = generate_script_folder(email, file_name, "generated_tests")
-        
-        # Generate Tests
-        retry_count = state.get("retry_count", 0)
-        
-        # Check for feedback from Evaluator OR Executor (legacy support if needed)
-        # The user requested "script_evaluator... provides feedback... generator will correct"
-        # We check the input state for 'evaluator_errors'
         evaluator_output = state.get("agent_evaluator_output", {})
-        evaluator_errors = evaluator_output.get("errors", []) if evaluator_output else []
         
-        # Also check for executor errors if that path is still relevant or if we want to support both
-        executor_output = state.get("agent_executor_output", {})
-        executor_errors = executor_output.get("test_execution_errors", []) if executor_output else []
+        enriched_test_cases = convert_word_to_testcases(state.get("document_file"), state.get("file_name", "test_project"))
+        print("destination_folder 2nd time:", state["destination_folder"])
+        if "destination_folder" not in state:
+            # Initial setup
+            application_url = state.get("application_url", "")
+            auth_username = state.get("auth_username")
+            auth_password = state.get("auth_password")
+            locator_map = state.get("locator_map", {})
+            page_snapshot = state.get("page_snapshot", "")
+            destination_folder, new_name = generate_script_folder(state.get("email", "unknown"), state.get("file_name", "test_project"), "generated_tests")
+        else:
+            destination_folder = state["destination_folder"]
         
-        # Combine errors (prioritize evaluator if in that loop)
-        current_errors = evaluator_errors if evaluator_errors else executor_errors
+        current_errors = evaluator_output.get("errors", []) or []
+        retry_count = state.get("retry_count", 0)
+        print("Retry count:", retry_count)
         
-        if current_errors and retry_count < 3:
+        if current_errors and retry_count < 1:
             log.info(f"Fixing tests based on feedback... Retry count: {retry_count + 1}")
             await fix_custom_playwright_tests(
                 destination_folder=destination_folder,
@@ -304,7 +304,7 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
                 test_cases=enriched_test_cases
             )
         else:
-            if retry_count == 0:
+            if "destination_folder" not in state:
                 await generate_custom_playwright_tests(
                     destination_folder=destination_folder,
                     application_url=application_url,
@@ -314,8 +314,7 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
                     auth_username=auth_username,
                     auth_password=auth_password
                 )
-            elif retry_count >= 3:
-                 log.info(f"Max retries reached ({retry_count}). Returning existing tests.")
+            # If max retries or already generated, do nothing extra
         
         print("destination_folder: ", destination_folder)
         # Zip
@@ -324,7 +323,6 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "destination_folder": destination_folder,
             # "zip_data": zip_data,
-            "count": 1,
             "status": "generator_completed",
             "current_agent": "generator",
             "retry_count": retry_count + 1 if current_errors else retry_count

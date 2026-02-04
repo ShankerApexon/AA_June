@@ -154,3 +154,6 @@ class WorkflowState:
     def update_status(self, status: str):
         self.state["status"] = status
         self._save_state()
+
+    def get_status(self):
+        return self.state.get("status", "unknown")  

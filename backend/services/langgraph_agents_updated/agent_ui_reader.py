@@ -98,11 +98,13 @@ async def process_ui_reader(state: Dict[str, Any]) -> Dict[str, Any]:
         
         log.info(f"UI Reader: Extracted {len(locator_map)} mapped locators.")
 
-        with open("to_delete/debug.txt", "a", encoding="utf-8") as f:
-            f.write(f"--- UI Reader Output ({application_url}) ---\n")
-            f.write(f"Locator Map: {json.dumps(locator_map, indent=2)}\n")
-            f.write(f"Page Snapshot (First 500 chars): {page_snapshot[:500]}...\n")
-            f.write("\n\n")
+        # print("locator_map: ", locator_map)
+
+        # with open("../to_delete/debug.txt", "a", encoding="utf-8") as f:
+        #     f.write(f"--- UI Reader Output ({application_url}) ---\n")
+        #     f.write(f"Locator Map: {json.dumps(locator_map, indent=2)}\n")
+        #     f.write(f"Page Snapshot (First 500 chars): {page_snapshot[:500]}...\n")
+        #     f.write("\n\n")
 
         return {
             "locator_map": locator_map,
