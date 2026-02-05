@@ -103,7 +103,7 @@ logs/session_*.log
 *.pyc
 *.pyo
 *.pyd
-# backend/generated_artifacts
+backend/generated_artifacts/
 # Test output and generated test files
 backend/test/
 backend/test-output-*.zip

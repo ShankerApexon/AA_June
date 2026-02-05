@@ -1,5 +1,7 @@
 import os
 import json
+import sys
+import subprocess
 import zipfile
 import io
 from typing import Dict, Any
@@ -56,7 +58,22 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
 
         zip_data = zip_buffer.getvalue()
 
-        run_command("npx playwright show-report", destination_folder)
+        # run_command("npx playwright show-report", destination_folder)
+        # Open Playwright report directly from file system
+        report_dir = os.path.join(destination_folder, "playwright-report")
+        index_file = os.path.join(report_dir, "index.html")
+        
+        if os.path.exists(index_file):
+            try:
+                import webbrowser
+                # Convert to absolute path with file:// protocol
+                file_url = Path(index_file).absolute().as_uri()
+                webbrowser.open(file_url)
+                log.info(f"Opened report in browser: {file_url}")
+            except Exception as e:
+                log.warning(f"Failed to open report file: {e}")
+        else:
+            log.warning(f"Playwright report index.html not found at {index_file}")
         
         updated_state = state.copy()
         updated_state.update({
