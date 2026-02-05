@@ -1,4 +1,4 @@
-import { Edit3, FileCode, LogOut, Settings, TestTube, Upload, Zap } from 'lucide-react'
+import { Edit3, FileCode, LayoutDashboard, LogOut, Settings, TestTube, Upload, Zap } from 'lucide-react'
 
 function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedOption, onLogout }) {
   const updateOption = (section, option) => {
@@ -14,8 +14,22 @@ function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedO
   return (
     <div className="w-80 h-full bg-white shadow-lg border-r border-gray-200 flex flex-col overflow-hidden">
       <div className="pt-8 px-4 pb-4 space-y-6 overflow-y-auto flex-1">
-        {/* Generate Test Cases */}
         <div className="pt-9">
+          <button
+            onClick={() => setActiveSection('Dashboard')}
+            className={`w-full flex items-center px-3 py-2.5 rounded-lg transition-colors border ${activeSection === 'Dashboard' || !activeSection
+              ? 'bg-purple-50 text-purple-600 border-purple-300'
+              : 'bg-white text-gray-700 border-transparent hover:bg-purple-50 hover:text-purple-600 hover:border-purple-300'
+              }`}
+          >
+            <LayoutDashboard className="w-5 h-5 mr-2 shrink-0" />
+            <span className="font-semibold">Dashboard</span>
+          </button>
+        </div>
+
+        <hr className="border-gray-200" />
+
+        <div>
           <div className="flex items-center mb-3">
             <Edit3 className="w-5 h-5 mr-2 text-primary" />
             <h3 className="font-semibold text-gray-800">Generate Test Cases</h3>
@@ -111,8 +125,6 @@ function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedO
         </div>
 
         <hr className="border-gray-200" />
-
-        {/* System Settings */}
         <div>
           <div className="flex items-center mb-3">
             <Settings className="w-5 h-5 mr-2 text-primary" />

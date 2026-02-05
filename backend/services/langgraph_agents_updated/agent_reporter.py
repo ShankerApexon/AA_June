@@ -13,15 +13,18 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
     try:
         # 1. Get Inputs
         # executor_output = state.get("agent_executor_output", {})
-        execution_dir = state.get("execution_dir")
+        destination_folder = state.get("destination_folder")
         results = state.get("results", [])
-        stats = state.get("stats", {})
+        stats = state.get("stats", {"total": 0, "passed": 0, "failed": 0, "skipped": 0})
         
         # 2. Create Summary Report
         report = {
             "summary": "Playwright Automation Execution Report",
             "statistics": stats,
-            "details": results
+            "details": results,
+            "evaluation_status": state.get("status"),
+            "errors": state.get("errors", []),
+            "evaluation_details": state.get("evaluation_details", {})
         }
         
         # 3. Create ZIP
@@ -31,25 +34,18 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
             zip_file.writestr("execution_report.json", json.dumps(report, indent=2))
             
             # Add Generated Code & Logs
-            # Add Generated Code & Logs
-            if execution_dir and os.path.exists(execution_dir):
-                exec_path = Path(execution_dir)
+            if destination_folder and os.path.exists(destination_folder):
+                exec_path = Path(destination_folder)
                 for root, dirs, files in os.walk(exec_path):
                     # Skip node_modules and .git
                     if "node_modules" in dirs:
                         dirs.remove("node_modules")
-                    if ".git" in dirs:
-                        dirs.remove(".git")
-                    if "test-results" in dirs:
-                        dirs.remove("test-results")
-                    if "playwright-report" in dirs:
-                        dirs.remove("playwright-report")
                         
-                    for file in files:
-                        file_path = Path(root) / file
-                        # Calculate relative path for zip structure
-                        rel_path = file_path.relative_to(exec_path)
-                        zip_file.write(file_path, arcname=f"scripts/{rel_path}")
+                    # for file in files:
+                    #     file_path = Path(root) / file
+                    #     # Calculate relative path for zip structure
+                    #     rel_path = file_path.relative_to(exec_path)
+                    #     zip_file.write(file_path, arcname=f"scripts/{rel_path}")
             
             # Add detailed logs for each test
             for res in results:

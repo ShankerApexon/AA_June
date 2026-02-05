@@ -97,6 +97,9 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const [showTypesDropdown, setShowTypesDropdown] = useState(false)
   const [showSubTypesDropdown, setShowSubTypesDropdown] = useState(false)
   const [editedTestCases, setEditedTestCases] = useState({})
+  const [generatedStoryIds, setGeneratedStoryIds] = useState(new Set())
+  const [createdInJiraStoryIds, setCreatedInJiraStoryIds] = useState(new Set())
+  const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
 
   const handleTestCaseEdit = (storyId, index, field, value, testCase) => {
     const editKey = `table_${storyId}_${index}`
@@ -143,6 +146,12 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       setStoryDetails(null)
     }
   }, [selectedStory])
+
+  useEffect(() => {
+    if (!sessionState.generated_results || sessionState.generated_page !== 'jira_import') {
+      setResults(null)
+    }
+  }, [sessionState.generated_results, sessionState.generated_page])
 
   const loadJiraConfig = async () => {
     try {
@@ -416,6 +425,15 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         return
       }
 
+      if (generatedStoryIds.has(selectedStory)) {
+        setToast({ message: 'Test cases already generated for this story', type: 'warning', show: true })
+        return
+      }
+
+      if (loading) {
+        return
+      }
+
       console.log('Starting generation for story:', selectedStory)
       setLoading(true)
       setError('')
@@ -492,6 +510,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           const successMessage = 'Test cases generated successfully!'
           setSuccess(successMessage)
           setToast({ message: successMessage, type: 'success', show: true })
+          setGeneratedStoryIds(prev => new Set([...prev, selectedStory]))
         } else {
           const errorMessage = 'No response received from server'
           setError(errorMessage)
@@ -500,17 +519,15 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       } catch (apiErr) {
         console.error('API call error:', apiErr)
         const errorMsg = apiErr.response?.data?.detail || apiErr.message || 'API call failed'
-        const errorMessage = `Generation failed: ${errorMsg}`
-        setError(errorMessage)
-        setToast({ message: errorMessage, type: 'error', show: true })
+        setError(`Generation failed: ${errorMsg}`)
+        setToast({ message: 'Generation failed', type: 'error', show: true })
         throw apiErr
       }
     } catch (err) {
       console.error('Generation error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Unknown error'
-      const errorMessage = `Generation failed: ${errorMsg}`
-      setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setError(`Generation failed: ${errorMsg}`)
+      setToast({ message: 'Generation failed', type: 'error', show: true })
     } finally {
       setLoading(false)
     }
@@ -626,7 +643,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         console.error('Failed to create test cases:', errorMessages)
         const errorMessage = `${failureCount} test case(s) failed to create. ${successCount} succeeded. Errors: ${errorMessages.substring(0, 200)}`
         setError(errorMessage)
-        setToast({ message: errorMessage, type: 'error', show: true })
+        setToast({ message: 'Some test cases failed to create in Jira', type: 'error', show: true })
       }
 
       if (successCount > 0) {
@@ -634,6 +651,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         setSuccess(successMessage)
         setToast({ message: successMessage, type: 'success', show: true })
         updateSessionState({ has_unsaved_changes: false })
+        setCreatedInJiraStoryIds(prev => new Set([...prev, selectedStory]))
       } else if (failureCount === 0) {
         const errorMessage = 'No test cases were created. Please check the test case data.'
         setError(errorMessage)
@@ -643,7 +661,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       console.error('Create in Jira error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to create test cases in Jira'
       setError(`Failed to create test cases: ${errorMsg}`)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Failed to create test cases in Jira', type: 'error', show: true })
     } finally {
       setCreatingInJira(false)
     }
@@ -741,15 +759,18 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
       console.log('Save to index response:', response)
 
-      const successMessage = response.message || 'Test cases saved to index successfully!'
-      setSuccess(successMessage)
-      setToast({ message: successMessage, type: 'success', show: true })
+      const isPartial = response.partial === true
+      const toastType = isPartial ? 'warning' : 'success'
+      const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
+      setSuccess(toastMsg)
+      setToast({ message: toastMsg, type: toastType, show: true })
       updateSessionState({ has_unsaved_changes: false })
+      setSavedToIndexKeys(prev => new Set([...prev, `${selectedStory}_${defaultIndexName}`]))
     } catch (err) {
       console.error('Save to index error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
       setError(`Failed to save to index: ${errorMsg}`)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
     }
@@ -1766,13 +1787,18 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           <div className="mb-6">
             <button
               onClick={handleGenerate}
-              disabled={loading || !selectedStory || !jiraConfig}
+              disabled={loading || !selectedStory || !jiraConfig || generatedStoryIds.has(selectedStory) || results}
               className="w-full bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
                   <Loader className="animate-spin h-5 w-5" />
                   Generating Test Cases...
+                </>
+              ) : (generatedStoryIds.has(selectedStory) || results) ? (
+                <>
+                  <CheckCircle className="h-5 w-5" />
+                  Test Cases Already Generated
                 </>
               ) : (
                 <>
@@ -1828,7 +1854,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
             <div className="mt-6 flex flex-wrap gap-4">
               <button
                 onClick={handleCreateInJira}
-                disabled={creatingInJira || savingToIndex}
+                disabled={creatingInJira || savingToIndex || createdInJiraStoryIds.has(selectedStory)}
                 className="flex-1 min-w-[200px] bg-blue-200 hover:bg-blue-300 text-blue-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {creatingInJira ? (
@@ -1836,19 +1862,29 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                     <Loader className="animate-spin h-5 w-5 mr-2" />
                     Creating...
                   </>
+                ) : createdInJiraStoryIds.has(selectedStory) ? (
+                  <>
+                    <CheckCircle className="h-5 w-5 mr-2" />
+                    Already Created in Jira
+                  </>
                 ) : (
                   'Create in Jira'
                 )}
               </button>
               <button
                 onClick={handleSaveToIndex}
-                disabled={creatingInJira || savingToIndex}
+                disabled={creatingInJira || savingToIndex || savedToIndexKeys.has(`${selectedStory}_${defaultIndexName}`)}
                 className="flex-1 min-w-[200px] bg-green-200 hover:bg-green-300 text-green-800 px-4 py-3 rounded-lg font-medium transition-colors flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingToIndex ? (
                   <>
                     <Loader className="animate-spin h-5 w-5 mr-2" />
                     Saving...
+                  </>
+                ) : savedToIndexKeys.has(`${selectedStory}_${defaultIndexName}`) ? (
+                  <>
+                    <CheckCircle className="h-5 w-5 mr-2" />
+                    Already Added to Index
                   </>
                 ) : (
                   'Save to Index'
@@ -1883,9 +1919,24 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                   setResults(null)
                   setError('')
                   setSuccess('')
+                  setEditedTestCases({})
+                  if (selectedStory) {
+                    setGeneratedStoryIds(prev => {
+                      const newSet = new Set(prev)
+                      newSet.delete(selectedStory)
+                      return newSet
+                    })
+                    setSavedToIndexKeys(prev => {
+                      const newSet = new Set(prev)
+                      newSet.delete(`${selectedStory}_${defaultIndexName}`)
+                      return newSet
+                    })
+                  }
                   updateSessionState({
                     generated_results: null,
                     has_unsaved_changes: false,
+                    generated_page: null,
+                    jira_story_key: null,
                   })
                 }}
                 disabled={creatingInJira || savingToIndex}

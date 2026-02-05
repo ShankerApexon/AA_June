@@ -1,5 +1,5 @@
 import os
-import json
+import re
 import asyncio
 import subprocess
 from typing import Dict, Any, List, Optional
@@ -119,7 +119,12 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
                 
         # LLM Call
         llm = get_llm()
-        error_json = json.dumps(errors, indent=2)
+        error_relevant = re.sub(
+                    r'attachment #1:.*?(?=Error Context)',
+                    '',
+                    errors[0],
+                    flags=re.DOTALL
+                )
 
         prompt = ChatPromptTemplate.from_messages([
             ("system", """You are a Senior Playwright Automation Engineer.
@@ -132,7 +137,7 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
             """),
             ("user", """
             **Error Logs**:
-            {error_json}
+            {error_relevant}
             
             **Spec Code (Excerpt)**:
             {spec_code}
@@ -148,7 +153,7 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         
         # print("invoking llm: ...")
         ai_response = await llm.ainvoke(prompt.format_messages(
-                                        error_json=error_json,
+                                        error_relevant=error_relevant,
                                         spec_code=spec_code[:1000],
                                         page_code=page_code[:1000]
                                     ))

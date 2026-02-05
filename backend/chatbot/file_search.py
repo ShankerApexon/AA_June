@@ -44,122 +44,29 @@ def get_all_project_files() -> List[Path]:
     return files
 
 
+STOP_WORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "have", "has", "had", "do", "does", "did", "will", "would", "could",
+    "should", "may", "might", "must", "can", "to", "of", "in", "for", "on",
+    "with", "at", "by", "from", "as", "into", "through", "during", "before",
+    "after", "above", "below", "between", "under", "again", "further", "then",
+    "once", "here", "there", "when", "where", "why", "how", "all", "each",
+    "few", "more", "most", "other", "some", "such", "no", "nor", "not",
+    "only", "own", "same", "so", "than", "too", "very", "just", "and", "but",
+    "if", "or", "because", "until", "while", "this", "that", "these", "those",
+    "what", "which", "who", "whom", "i", "me", "my", "you", "your", "he",
+    "she", "it", "we", "they", "find", "help", "looking", "want", "need",
+    "please", "tell", "show", "get", "know",
+}
+
+
 def search_files_by_keywords(query: str, max_results: int = 5) -> List[Dict[str, Any]]:
-    stop_words = {
-        "the",
-        "a",
-        "an",
-        "is",
-        "are",
-        "was",
-        "were",
-        "be",
-        "been",
-        "being",
-        "have",
-        "has",
-        "had",
-        "do",
-        "does",
-        "did",
-        "will",
-        "would",
-        "could",
-        "should",
-        "may",
-        "might",
-        "must",
-        "can",
-        "to",
-        "of",
-        "in",
-        "for",
-        "on",
-        "with",
-        "at",
-        "by",
-        "from",
-        "as",
-        "into",
-        "through",
-        "during",
-        "before",
-        "after",
-        "above",
-        "below",
-        "between",
-        "under",
-        "again",
-        "further",
-        "then",
-        "once",
-        "here",
-        "there",
-        "when",
-        "where",
-        "why",
-        "how",
-        "all",
-        "each",
-        "few",
-        "more",
-        "most",
-        "other",
-        "some",
-        "such",
-        "no",
-        "nor",
-        "not",
-        "only",
-        "own",
-        "same",
-        "so",
-        "than",
-        "too",
-        "very",
-        "just",
-        "and",
-        "but",
-        "if",
-        "or",
-        "because",
-        "until",
-        "while",
-        "this",
-        "that",
-        "these",
-        "those",
-        "what",
-        "which",
-        "who",
-        "whom",
-        "i",
-        "me",
-        "my",
-        "you",
-        "your",
-        "he",
-        "she",
-        "it",
-        "we",
-        "they",
-        "find",
-        "help",
-        "looking",
-        "want",
-        "need",
-        "please",
-        "tell",
-        "show",
-        "get",
-        "know",
-    }
     words = re.findall("\\b[a-zA-Z_][a-zA-Z0-9_]*\\b", query.lower())
-    keywords = [w for w in words if w not in stop_words and len(w) > 2]
+    keywords = [w for w in words if w not in STOP_WORDS and len(w) > 2]
     if not keywords:
         return []
     results = []
-    files = get_all_project_files()
+    files = get_all_project_files()[:400]
     for file_path in files:
         try:
             if file_path.stat().st_size > MAX_FILE_SIZE:
@@ -167,7 +74,7 @@ def search_files_by_keywords(query: str, max_results: int = 5) -> List[Dict[str,
             filename_lower = file_path.name.lower()
             filename_match_score = sum((1 for kw in keywords if kw in filename_lower))
             with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-                content = f.read()
+                content = f.read(35000)
             content_lower = content.lower()
             content_match_score = 0
             matched_lines = []
@@ -175,24 +82,22 @@ def search_files_by_keywords(query: str, max_results: int = 5) -> List[Dict[str,
                 count = content_lower.count(kw)
                 if count > 0:
                     content_match_score += min(count, 10)
-                    for i, line in enumerate(content.split("\n")):
+                    for i, line in enumerate(content.split("\n")[:50]):
                         if kw in line.lower() and len(matched_lines) < 5:
                             matched_lines.append(f"Line {i + 1}: {line.strip()[:150]}")
             total_score = filename_match_score * 5 + content_match_score
             if total_score > 0:
                 relative_path = file_path.relative_to(PROJECT_ROOT)
-                results.append(
-                    {
-                        "file": str(relative_path),
-                        "score": total_score,
-                        "matched_lines": matched_lines[:3],
-                        "filename_match": filename_match_score > 0,
-                    }
-                )
+                results.append({
+                    "file": str(relative_path),
+                    "score": total_score,
+                    "matched_lines": matched_lines[:3],
+                    "filename_match": filename_match_score > 0,
+                })
         except Exception:
             continue
     results.sort(key=lambda x: x["score"], reverse=True)
-    return results[:max_results]
+    return results[:max(10, max_results)]
 
 
 def search_for_ui_elements(query: str) -> str:

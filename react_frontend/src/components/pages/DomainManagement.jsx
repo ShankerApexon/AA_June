@@ -1,9 +1,38 @@
 import { AlertCircle, CheckCircle, ChevronDown, ChevronUp, Edit2, Layers, Loader, Plus, Search, Trash2 } from 'lucide-react'
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
 
+function normalizeDomains(response) {
+  let domainsData = response.domains || []
+  if (domainsData && typeof domainsData === 'object' && !Array.isArray(domainsData)) {
+    domainsData = Object.entries(domainsData).map(([name, data]) => {
+      let subdomainsList = []
+      if (data.sub_domains) {
+        if (Array.isArray(data.sub_domains)) {
+          subdomainsList = data.sub_domains
+        } else if (typeof data.sub_domains === 'object') {
+          subdomainsList = Object.values(data.sub_domains).filter(s => s && s.trim())
+        }
+      } else if (data.subdomains) {
+        if (Array.isArray(data.subdomains)) {
+          subdomainsList = data.subdomains
+        } else if (typeof data.subdomains === 'object') {
+          subdomainsList = Object.values(data.subdomains).filter(s => s && s.trim())
+        }
+      }
+      return {
+        name: name,
+        description: data.description || '',
+        subdomains: subdomainsList
+      }
+    })
+  }
+  return Array.isArray(domainsData) ? domainsData : []
+}
+
 function DomainManagement() {
-  const [domains, setDomains] = useState([])
+  const queryClient = useQueryClient()
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState({ type: '', text: '' })
   const [showAddForm, setShowAddForm] = useState(false)
@@ -20,106 +49,67 @@ function DomainManagement() {
 
   const [newSubdomain, setNewSubdomain] = useState('')
 
-  useEffect(() => {
-    loadDomains()
-  }, [])
+  const { data: domains = [] } = useQuery({
+    queryKey: ['domains'],
+    queryFn: () => apiService.getDomains(),
+    select: normalizeDomains,
+  })
 
-  const loadDomains = async () => {
-    try {
-      const response = await apiService.getDomains()
-
-      // Handle both array and object formats
-      let domainsData = response.domains || []
-
-      // If domains is an object (dictionary), convert to array
-      if (domainsData && typeof domainsData === 'object' && !Array.isArray(domainsData)) {
-        domainsData = Object.entries(domainsData).map(([name, data]) => {
-          // Handle subdomains - can be array or object with keys like subdomain_1, subdomain_2, etc.
-          let subdomainsList = []
-          if (data.sub_domains) {
-            if (Array.isArray(data.sub_domains)) {
-              subdomainsList = data.sub_domains
-            } else if (typeof data.sub_domains === 'object') {
-              subdomainsList = Object.values(data.sub_domains).filter(s => s && s.trim())
-            }
-          } else if (data.subdomains) {
-            if (Array.isArray(data.subdomains)) {
-              subdomainsList = data.subdomains
-            } else if (typeof data.subdomains === 'object') {
-              subdomainsList = Object.values(data.subdomains).filter(s => s && s.trim())
-            }
-          }
-
-          return {
-            name: name,
-            description: data.description || '',
-            subdomains: subdomainsList
-          }
-        })
-      }
-
-      setDomains(Array.isArray(domainsData) ? domainsData : [])
-    } catch (err) {
-      console.error('Failed to load domains:', err)
-      setMessage({ type: 'error', text: 'Failed to load domains' })
-      setDomains([]) // Ensure domains is always an array
-    }
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setLoading(true)
-    setMessage({ type: '', text: '' })
-
-    try {
-      if (!formData.name || !formData.name.trim()) {
-        setMessage({
-          type: 'error',
-          text: 'Domain name is required'
-        })
-        setLoading(false)
-        return
-      }
-
-      // Transform frontend format to backend format
-      const requestData = {
-        domain_name: formData.name.trim(),
-        domain_description: formData.description.trim() || '',
-        sub_domains: formData.subdomains.reduce((acc, subdomain, idx) => {
-          acc[`subdomain_${idx + 1}`] = subdomain
-          return acc
-        }, {})
-      }
-
-      let response
-      if (editingDomain) {
-        // Use PUT for updating existing domain - use original domain name for the URL
-        const originalDomainName = editingDomain.name
-        response = await apiService.updateDomain(originalDomainName, requestData)
-        console.log('Update domain response:', response)
-      } else {
-        // Use POST for creating new domain
-        response = await apiService.saveDomain(requestData)
-        console.log('Save domain response:', response)
-      }
-
+  const saveMutation = useMutation({
+    mutationFn: ({ editingDomain, requestData }) =>
+      editingDomain
+        ? apiService.updateDomain(editingDomain.name, requestData)
+        : apiService.saveDomain(requestData),
+    onSuccess: (response, { editingDomain }) => {
+      queryClient.invalidateQueries({ queryKey: ['domains'] })
       setMessage({
         type: 'success',
         text: response?.message || (editingDomain ? 'Domain updated successfully!' : 'Domain added successfully!')
       })
-
       resetForm()
-      await loadDomains()
-    } catch (err) {
-      console.error('Failed to save domain:', err)
+    },
+    onError: (err) => {
       const errorMessage = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to save domain'
-      setMessage({
-        type: 'error',
-        text: errorMessage
-      })
-    } finally {
-      setLoading(false)
+      setMessage({ type: 'error', text: errorMessage })
+    },
+    onSettled: () => setLoading(false),
+  })
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    if (!formData.name || !formData.name.trim()) {
+      setMessage({ type: 'error', text: 'Domain name is required' })
+      return
     }
+    setLoading(true)
+    setMessage({ type: '', text: '' })
+    const requestData = {
+      domain_name: formData.name.trim(),
+      domain_description: formData.description.trim() || '',
+      sub_domains: formData.subdomains.reduce((acc, subdomain, idx) => {
+        acc[`subdomain_${idx + 1}`] = subdomain
+        return acc
+      }, {})
+    }
+    saveMutation.mutate({ editingDomain, requestData })
+  }
+
+  const deleteMutation = useMutation({
+    mutationFn: (domainName) => apiService.deleteDomain(domainName),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries({ queryKey: ['domains'] })
+      setMessage({ type: 'success', text: response?.message || 'Domain deleted successfully!' })
+    },
+    onError: (err) => {
+      const errorMessage = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to delete domain'
+      setMessage({ type: 'error', text: errorMessage })
+    },
+  })
+
+  const handleDelete = (domainName) => {
+    if (!confirm(`Are you sure you want to delete domain "${domainName}"?`)) return
+    setMessage({ type: '', text: '' })
+    deleteMutation.mutate(domainName)
   }
 
   const handleEdit = (domain) => {
@@ -134,33 +124,6 @@ function DomainManagement() {
 
     const domainIndex = filteredDomains.findIndex(d => d.name === domain.name)
     setEditingDomainIndex(domainIndex)
-  }
-
-  const handleDelete = async (domainName) => {
-    if (!confirm(`Are you sure you want to delete domain "${domainName}"?`)) {
-      return
-    }
-
-    setLoading(true)
-    setMessage({ type: '', text: '' })
-    try {
-      const response = await apiService.deleteDomain(domainName)
-      console.log('Delete domain response:', response)
-      setMessage({
-        type: 'success',
-        text: response?.message || 'Domain deleted successfully!'
-      })
-      await loadDomains()
-    } catch (err) {
-      console.error('Failed to delete domain:', err)
-      const errorMessage = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to delete domain'
-      setMessage({
-        type: 'error',
-        text: errorMessage
-      })
-    } finally {
-      setLoading(false)
-    }
   }
 
   const resetForm = () => {

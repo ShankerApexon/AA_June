@@ -101,7 +101,7 @@ async def start_workflow(
             "error": None,
         }
         # ["ui_reader", "generator", "script_evaluator", "executor", "reporter"]
-        app = get_workflow_app(agents = ["ui_reader", "generator", "script_evaluator"])
+        app = get_workflow_app(agents = ["ui_reader", "generator", "script_evaluator", "reporter"])
         final_state = await app.ainvoke(initial_state)
         if final_state.get("status") == "failed":
             error_msg = final_state.get("error", "Workflow execution failed")
@@ -114,8 +114,7 @@ async def start_workflow(
         base_name = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
         zip_file_name = f"{base_name}.zip"
         workflow_folder_path = workflow_state.get_base_path()
-        agent4_output = final_state.get("agent4_output", {})
-        generated_test_folder = agent4_output.get("test_folder")
+        generated_test_folder = final_state.get("destination_folder")
 
         async def cleanup_workflow_folder():
             try:

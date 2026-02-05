@@ -20,6 +20,7 @@ function SyncJiraData() {
   const [result, setResult] = useState(null)
   const [clearConfirm, setClearConfirm] = useState('')
   const [showClearSection, setShowClearSection] = useState(false)
+  const [pulledProjectIndexKeys, setPulledProjectIndexKeys] = useState(new Set())
 
   useEffect(() => {
     loadJiraConfig()
@@ -107,6 +108,7 @@ function SyncJiraData() {
         const successMsg = response.message || 'Successfully pulled and indexed data from Jira!'
         setSuccess(successMsg)
         setToast({ message: successMsg, type: 'success', show: true })
+        setPulledProjectIndexKeys(prev => new Set([...prev, `${projectKey}_${indexName}`]))
       } else {
         const errorMsg = response.message || 'Pull completed with warnings'
         setError(errorMsg)
@@ -117,7 +119,7 @@ function SyncJiraData() {
       console.error('Pull error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to pull from Jira'
       setError(errorMsg)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Pull from Jira failed', type: 'error', show: true })
     } finally {
       setPulling(false)
     }
@@ -144,6 +146,11 @@ function SyncJiraData() {
         setSuccess(successMsg)
         setToast({ message: successMsg, type: 'success', show: true })
         setClearConfirm('')
+        setPulledProjectIndexKeys(prev => {
+          const next = new Set(prev)
+          next.delete(`${projectKey}_${indexName}`)
+          return next
+        })
       } else {
         const errorMsg = response.message || 'Clear operation completed with warnings'
         setError(errorMsg)
@@ -153,7 +160,7 @@ function SyncJiraData() {
       console.error('Clear error:', err)
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to clear index'
       setError(errorMsg)
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Clear index failed', type: 'error', show: true })
     } finally {
       setClearing(false)
     }
@@ -350,13 +357,18 @@ function SyncJiraData() {
 
         <button
           onClick={handlePull}
-          disabled={pulling || !projectKey || !indexName}
+          disabled={pulling || !projectKey || !indexName || pulledProjectIndexKeys.has(`${projectKey}_${indexName}`)}
           className="w-full bg-blue-200 hover:bg-blue-300 text-blue-800 px-6 py-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
         >
           {pulling ? (
             <>
               <Loader className="animate-spin h-5 w-5 mr-2" />
               Pulling from Jira...
+            </>
+          ) : pulledProjectIndexKeys.has(`${projectKey}_${indexName}`) ? (
+            <>
+              <CheckCircle className="h-5 w-5 mr-2" />
+              Already Pulled for this Project and Index
             </>
           ) : (
             <>

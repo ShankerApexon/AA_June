@@ -1,10 +1,10 @@
 import { AlertCircle, CheckCircle, Loader, Trash2, UserPlus } from 'lucide-react'
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
 
 function AdminManagement() {
-  const [admins, setAdmins] = useState([])
-  const [loading, setLoading] = useState(true)
+  const queryClient = useQueryClient()
   const [showAddForm, setShowAddForm] = useState(false)
   const [newAdmin, setNewAdmin] = useState({
     username: '',
@@ -13,46 +13,43 @@ function AdminManagement() {
   })
   const [message, setMessage] = useState({ type: '', text: '' })
 
-  useEffect(() => {
-    loadAdmins()
-  }, [])
+  const { data, isLoading: loading } = useQuery({
+    queryKey: ['admins'],
+    queryFn: () => apiService.getAdmins(),
+    select: (response) => response.admins || [],
+  })
+  const admins = data ?? []
 
-  const loadAdmins = async () => {
-    try {
-      const response = await apiService.getAdmins()
-      setAdmins(response.admins || [])
-    } catch (err) {
-      setMessage({ type: 'error', text: 'Failed to load admins' })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleAddAdmin = async (e) => {
-    e.preventDefault()
-    setMessage({ type: '', text: '' })
-
-    try {
-      await apiService.addAdmin(newAdmin)
+  const addMutation = useMutation({
+    mutationFn: (payload) => apiService.addAdmin(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admins'] })
       setMessage({ type: 'success', text: 'Admin added successfully!' })
       setNewAdmin({ username: '', password: '', email: '' })
       setShowAddForm(false)
-      loadAdmins()
-    } catch (err) {
-      setMessage({ type: 'error', text: 'Failed to add admin' })
-    }
+    },
+    onError: () => setMessage({ type: 'error', text: 'Failed to add admin' }),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (username) => apiService.deleteAdmin(username),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admins'] })
+      setMessage({ type: 'success', text: 'Admin deleted successfully!' })
+    },
+    onError: () => setMessage({ type: 'error', text: 'Failed to delete admin' }),
+  })
+
+  const handleAddAdmin = (e) => {
+    e.preventDefault()
+    setMessage({ type: '', text: '' })
+    addMutation.mutate(newAdmin)
   }
 
-  const handleDelete = async (username) => {
+  const handleDelete = (username) => {
     if (!confirm(`Are you sure you want to delete admin: ${username}?`)) return
-
-    try {
-      await apiService.deleteAdmin(username)
-      setMessage({ type: 'success', text: 'Admin deleted successfully!' })
-      loadAdmins()
-    } catch (err) {
-      setMessage({ type: 'error', text: 'Failed to delete admin' })
-    }
+    setMessage({ type: '', text: '' })
+    deleteMutation.mutate(username)
   }
 
   if (loading) {

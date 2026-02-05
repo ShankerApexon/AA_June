@@ -26,17 +26,48 @@ PROJECT_INFO = {
     "main_features": [
         "Generate Test Cases from Requirements (paste text or upload documents)",
         "Import Requirements from Jira",
-        "Test Amplification (generate more test cases from existing ones)",
-        "Coverage Analysis",
-        "Duplication Analysis",
-        "Script Authoring (generate automation scripts)",
-        "Migration to Playwright",
+        "Test Amplification (More Test Cases, Coverage Analysis, Duplication Analysis)",
+        "Script Authoring (Author Scripts, Test Script from Artifacts, Migration to Playwright)",
         "Export/Import Test Cases",
         "Synthetic Test Data Generation",
-        "Jira Integration (sync test cases)",
-        "AI Model Configuration",
+        "Jira Integration (Jira Configuration, Sync Jira Data, Index Settings)",
+        "System Settings (Model Configuration, General Settings, Jira Configuration, Admin Management, Domain Management)",
+        "Insights Dashboard (usage and activity metrics)",
+        "Chatbot (project assistant with code search and UI navigation)",
+        "Parivartak integration (optional AI services on ports 5005/3005)",
     ],
-    "folder_structure": "\nAssureAlpha_Agentic/\n├── backend/                    # Python FastAPI backend\n│   ├── app_react.py           # Main application entry point\n│   ├── chatbot/               # Chatbot module\n│   ├── models/                # Data models\n│   ├── services/              # Business logic services\n│   └── routes/                # API route handlers\n├── react_frontend/            # React frontend\n│   ├── src/\n│   │   ├── components/        # React components\n│   │   │   ├── pages/         # Page components\n│   │   │   ├── Sidebar.jsx    # Navigation sidebar\n│   │   │   ├── Header.jsx     # App header\n│   │   │   └── ChatbotWidget.jsx  # Chatbot UI\n│   │   ├── services/          # API service calls\n│   │   └── App.jsx            # Main App component\n│   └── public/                # Static assets\n├── config/                    # Configuration files\n│   ├── app.setting.json       # Application settings\n│   └── config_file.py         # Config loader\n└── workflows/                 # Automation workflow outputs\n",
+    "folder_structure": """
+AssureAlpha (AssureAlpha_Agentic)/
+├── backend/                    # Python FastAPI backend
+│   ├── app_react.py            # Main entry point, Uvicorn server
+│   ├── chatbot/                # Chatbot (embeddings, knowledge_base, ui_mapper, service)
+│   ├── api/                    # API route handlers (react_routes, jira_config, insights, workflow, script_generation, system_settings)
+│   ├── connectors/             # Jira, OpenAI, Claude, AWS connectors
+│   ├── services/               # MCP clients, langgraph agents, script_generation, metrics, test_executor, web_scraper
+│   ├── models/                 # Data models
+│   ├── utilities/              # jsonHelper, prompts, parivartak_manager, script_generation_utils
+│   ├── utils/                  # cache, jira_config_manager
+│   ├── deduplication_engine.py # Test case deduplication
+│   └── config/                 # app.setting.json, jira_instances.json
+├── react_frontend/             # React + Vite frontend
+│   ├── src/
+│   │   ├── components/         # Sidebar, Header, ChatbotWidget, Toast, TestCaseTable
+│   │   │   └── pages/          # PasteRequirements, UploadRequirements, ImportFromJira, JiraConfiguration, AuthorScripts, MoreTestCases, CoverageAnalysis, DuplicationAnalysis, ExportTestCases, GeneralSettings, ModelConfiguration, AdminManagement, DomainManagement, InsightsDashboard, TestDataGenerator, etc.
+│   │   ├── services/           # api.js, api_direct.js
+│   │   ├── app_config.json     # BACKEND_URL, FRONTEND_URL
+│   │   └── App.jsx
+│   └── vite.config.js
+├── config/                     # Root config (used by backend)
+│   ├── app.setting.json        # OpenAI/Azure, application settings
+│   ├── config_file.py         # Config loader (APP_PORT, BACKEND_URL)
+│   └── system_settings.json   # System settings (available_models, claude_config)
+├── Parivartak/                 # Parivartak AI services (Node.js)
+│   ├── parivartak-azure-open-ai-server/   # Port 5005
+│   └── parivartak-azure-open-ai-client/  # Port 3005
+├── aws/                        # AWS migration, Bedrock, OpenSearch utilities
+├── start_servers.py            # Launcher (backend 9000, frontend 3000, Parivartak 5005/3005)
+└── workflows/                  # Generated automation outputs
+""",
 }
 WORKFLOWS = {
     "generate_test_cases_workflow": {
@@ -107,6 +138,47 @@ WORKFLOWS = {
         "files_involved": [
             "react_frontend/src/components/pages/MoreTestCases.jsx",
             "backend/services/amplification_service.py",
+        ],
+    },
+    "insights_dashboard_workflow": {
+        "name": "Insights Dashboard",
+        "description": "View usage and activity metrics",
+        "steps": [
+            "1. After login, the main dashboard shows Insights (or navigate to Insights Dashboard)",
+            "2. View metrics for test generation, usage over time (e.g. last 30 days)",
+            "3. Data is stored in data/metrics/ (events_log.json, usage_metrics.json)",
+        ],
+        "files_involved": [
+            "react_frontend/src/components/pages/InsightsDashboard.jsx",
+            "backend/api/insights_routes.py",
+            "backend/services/metrics_service.py",
+        ],
+    },
+    "domain_management_workflow": {
+        "name": "Domain Management",
+        "description": "Manage domain-specific configurations",
+        "steps": [
+            "1. Navigate to Sidebar > System Settings > Domain Management",
+            "2. Add, edit, or remove domains used for test case categorization",
+            "3. Domains are used when generating and organizing test cases",
+        ],
+        "files_involved": [
+            "react_frontend/src/components/pages/DomainManagement.jsx",
+            "backend/api/react_routes.py (domains endpoints)",
+        ],
+    },
+    "admin_management_workflow": {
+        "name": "Admin Management",
+        "description": "Manage users and access",
+        "steps": [
+            "1. Navigate to Sidebar > System Settings > Admin Management",
+            "2. Manage admin users, roles, and permissions",
+            "3. Authentication is handled by backend auth_system and encrypted credentials",
+        ],
+        "files_involved": [
+            "react_frontend/src/components/pages/AdminManagement.jsx",
+            "backend/auth_system.py",
+            "backend/api/react_routes.py",
         ],
     },
 }
@@ -281,6 +353,22 @@ FAQ = [
         "question": "Where is the index settings located?",
         "answer": "Index Settings are located in:\n**Sidebar > System Settings > Jira Configuration > Index Settings Tab**\n\nThe Jira Configuration page has 5 tabs:\n1. **Instances** - Manage Jira instances\n2. **Add Instance** - Add new Jira connection\n3. **Settings** - General Jira settings\n4. **Status** - Connection status\n5. **Index Settings** - Configure default index\n\nThe default index determines which vector index is used for storing and retrieving test cases.",
     },
+    {
+        "question": "What is Parivartak and how do I use it?",
+        "answer": "Parivartak is an optional AI service (Node.js) that runs alongside AssureAlpha. It is started automatically by start_servers.py on port 5005 (server) and 3005 (client). The main AssureAlpha backend proxies /parivartak/ to the Parivartak client. You do not need to use Parivartak for core AssureAlpha features (test generation, Jira, script authoring).",
+    },
+    {
+        "question": "How do I start all services (backend, frontend, Parivartak)?",
+        "answer": "Run from the project root: **python start_servers.py**\n\nThis starts:\n- Backend (FastAPI) on http://localhost:9000\n- Frontend (React/Vite) on http://localhost:3000\n- Parivartak Server on port 5005\n- Parivartak Client on port 3005\n\nAlternatively, start backend and frontend separately: backend with **python app_react.py** (from backend/) and frontend with **npm run dev** (from react_frontend/).",
+    },
+    {
+        "question": "Where does the chatbot get its knowledge from?",
+        "answer": "The chatbot uses: (1) Vector embeddings of project code (backend/chatbot/embeddings.py, scan via /api/chatbot/scan), (2) Dynamic file search (backend/chatbot/file_search.py), (3) Static knowledge base (backend/chatbot/knowledge_base.py) with project overview, workflows, FAQ, troubleshooting, (4) UI navigation map (backend/chatbot/ui_mapper.py), (5) Test case templates and API payload samples. To refresh the code index, trigger a scan from the UI or call POST /api/chatbot/scan.",
+    },
+    {
+        "question": "How do I add a new page or feature to AssureAlpha?",
+        "answer": "1. Create a new component in react_frontend/src/components/pages/ (e.g. NewFeature.jsx). 2. Add the route and menu entry in Sidebar.jsx and MainContent.jsx (or App.jsx routing). 3. Add API endpoints in backend/api/ (e.g. react_routes.py or a dedicated router) and register in app_react.py. 4. Add the page to the UI navigation map in backend/chatbot/ui_mapper.py so the chatbot can guide users.",
+    },
 ]
 
 
@@ -390,6 +478,11 @@ def get_all_knowledge_context(query: str) -> str:
         "tech stack",
         "architecture",
         "structure",
+        "assurealpha",
+        "assure alpha",
+        "folder",
+        "directory",
+        "layout",
     ]
     if any((kw in query_lower for kw in overview_keywords)):
         output.append(get_project_overview())

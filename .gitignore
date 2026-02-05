@@ -26,6 +26,7 @@ MANIFEST
 *.spec
 # Virtual Environments
 venv/
+venv_3_13/
 env/
 ENV/
 env.bak/
@@ -83,6 +84,8 @@ frontend/logs/
 *.bak
 *.backup
 .cache/
+.cursor/
+.gemini/
 # OS files
 Thumbs.db
 .DS_Store

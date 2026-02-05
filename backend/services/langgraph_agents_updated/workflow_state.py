@@ -150,3 +150,6 @@ class WorkflowState:
 
     def get_status(self):
         return self.state.get("status", "unknown")  
+    
+    def get_base_path(self) -> Path:
+        return self.base_path

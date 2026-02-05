@@ -1,6 +1,7 @@
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from logger import putlog
+from services.metrics_service import track_script_generation
 from services.script_generation_service import (
     process_api_test_case,
     process_appium_java,
@@ -25,6 +26,10 @@ async def qaf_process(
         log.info("QAF process API called...")
         file_buffer = await document.read()
         result = await process_qaf(file_buffer, fileName, email, cleanup_after_zip=True)
+        try:
+            track_script_generation(framework="qaf", test_case_count=1, username=email)
+        except Exception as track_err:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_err}")
         return {
             "newFileName": result["newFileName"],
             "bot": result["bot"],
@@ -71,6 +76,10 @@ async def java_selenium_process(
         zip_data = await process_java_selenium(
             file_buffer, fileName, email, cleanup_after_zip=True
         )
+        try:
+            track_script_generation(framework="selenium", test_case_count=1, username=email)
+        except Exception as track_err:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_err}")
         return Response(
             content=zip_data,
             media_type="application/zip",
@@ -94,6 +103,10 @@ async def appium_java(
         zip_data = await process_appium_java(
             file_buffer, fileName, email, cleanup_after_zip=True
         )
+        try:
+            track_script_generation(framework="appium", test_case_count=1, username=email)
+        except Exception as track_err:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_err}")
         return Response(
             content=zip_data,
             media_type="application/zip",
@@ -141,6 +154,10 @@ async def cypress(
         zip_data = await process_cypress(
             file_buffer, fileName, email, cleanup_after_zip=True
         )
+        try:
+            track_script_generation(framework="cypress", test_case_count=1, username=email)
+        except Exception as track_err:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_err}")
         return Response(
             content=zip_data,
             media_type="application/zip",
@@ -164,6 +181,10 @@ async def test_case(
         zip_data = await process_test_case(
             file_buffer, fileName, email, cleanup_after_zip=True
         )
+        try:
+            track_script_generation(framework="manual", test_case_count=1, username=email)
+        except Exception as track_err:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_err}")
         return Response(
             content=zip_data,
             media_type="application/zip",
@@ -210,6 +231,10 @@ async def playwright(
         zip_data = await process_playwright(
             file_buffer, fileName, email, cleanup_after_zip=True
         )
+        try:
+            track_script_generation(framework="playwright", test_case_count=1, username=email)
+        except Exception as track_err:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_err}")
         return Response(
             content=zip_data,
             media_type="application/zip",

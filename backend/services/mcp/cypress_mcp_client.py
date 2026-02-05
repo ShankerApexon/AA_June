@@ -26,7 +26,7 @@ class WindowsAsyncProcess:
         self._process.kill()
 
     async def wait(self):
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._process.wait)
 
 
@@ -131,7 +131,7 @@ class CypressMCPClient:
             try:
                 request_json = json.dumps(request) + "\n"
                 if self._is_windows:
-                    loop = asyncio.get_event_loop()
+                    loop = asyncio.get_running_loop()
                     await loop.run_in_executor(
                         None,
                         lambda: (
@@ -145,7 +145,7 @@ class CypressMCPClient:
                 if self.process.stdout is None:
                     return None
                 if self._is_windows:
-                    loop = asyncio.get_event_loop()
+                    loop = asyncio.get_running_loop()
                     response_line = await asyncio.wait_for(
                         loop.run_in_executor(None, self.process.stdout.readline),
                         timeout=120.0,

@@ -1,10 +1,10 @@
-import { AlertCircle, AlertTriangle, Check, CheckCircle, Download, GitCompare, Info, Loader, Trash2, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Check, CheckCircle, Download, GitCompare, Info, Loader, Trash2, X, Users, ChevronDown } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
 
 function DuplicationAnalysis() {
-  const [similarityThreshold, setSimilarityThreshold] = useState(70) // Used for UI classification only (0-100%, default 70%)
+  const [similarityThreshold, setSimilarityThreshold] = useState(70)
   const [maxResults, setMaxResults] = useState(20)
   const [indexName, setIndexName] = useState('')
   const [availableIndexes, setAvailableIndexes] = useState([])
@@ -17,6 +17,13 @@ function DuplicationAnalysis() {
   const [expandedGroups, setExpandedGroups] = useState({})
   const [selectedForComparison, setSelectedForComparison] = useState(null)
   const [showInfoTooltip, setShowInfoTooltip] = useState(false)
+
+  const [comparisonMode, setComparisonMode] = useState(false)
+  const [availableUserStories, setAvailableUserStories] = useState([])
+  const [selectedUserStories, setSelectedUserStories] = useState([])
+  const [loadingUserStories, setLoadingUserStories] = useState(false)
+  const [comparisonResults, setComparisonResults] = useState(null)
+  const [expandedComparisons, setExpandedComparisons] = useState({})
 
   useEffect(() => {
     loadIndexSettings()
@@ -77,7 +84,7 @@ function DuplicationAnalysis() {
     } catch (err) {
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to analyze duplicates'
       setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Analysis failed', type: 'error', show: true })
     } finally {
       setLoading(false)
     }
@@ -204,6 +211,102 @@ function DuplicationAnalysis() {
         </div>
       </div>
     )
+  }
+
+  const loadUserStories = async () => {
+    if (!indexName) return
+    setLoadingUserStories(true)
+    try {
+      const response = await apiService.getUserStoriesList(indexName)
+      if (response.success) {
+        setAvailableUserStories(response.user_stories || [])
+      }
+    } catch (err) {
+      console.error('Error loading user stories:', err)
+      setToast({ message: 'Failed to load user stories', type: 'error', show: true })
+    } finally {
+      setLoadingUserStories(false)
+    }
+  }
+
+  const handleToggleComparisonMode = () => {
+    const newMode = !comparisonMode
+    setComparisonMode(newMode)
+    if (newMode && availableUserStories.length === 0) {
+      loadUserStories()
+    }
+    setComparisonResults(null)
+    setSelectedUserStories([])
+  }
+
+  const handleUserStorySelect = (userStoryId) => {
+    setSelectedUserStories(prev => {
+      if (prev.includes(userStoryId)) {
+        return prev.filter(id => id !== userStoryId)
+      } else {
+        return [...prev, userStoryId]
+      }
+    })
+  }
+
+  const handleCompareUserStories = async () => {
+    if (selectedUserStories.length < 2) {
+      setToast({ message: 'Please select at least 2 user stories to compare', type: 'error', show: true })
+      return
+    }
+
+    setLoading(true)
+    setError('')
+
+    try {
+      const response = await apiService.compareUserStories({
+        user_story_ids: selectedUserStories,
+        index_name: indexName,
+        debug_mode: debugMode
+      })
+
+      if (response.success) {
+        setComparisonResults(response)
+        setToast({ message: 'User story comparison completed!', type: 'success', show: true })
+      } else {
+        const errorMessage = response.error || 'Comparison failed'
+        setError(errorMessage)
+        setToast({ message: errorMessage, type: 'error', show: true })
+      }
+    } catch (err) {
+      const errorMessage = err.response?.data?.detail || err.message || 'Failed to compare user stories'
+      setError(errorMessage)
+      setToast({ message: 'Comparison failed', type: 'error', show: true })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const toggleComparison = (comparisonId) => {
+    setExpandedComparisons(prev => ({
+      ...prev,
+      [comparisonId]: !prev[comparisonId]
+    }))
+  }
+
+  const handleExportComparisonResults = () => {
+    if (!comparisonResults || !comparisonResults.comparison_results) return
+
+    let csvContent = 'User Story 1,User Story 2,Test Cases 1,Test Cases 2,Avg Similarity,Max Similarity,High Similarity Pairs\n'
+
+    comparisonResults.comparison_results.forEach(result => {
+      csvContent += `${result.user_story_1},${result.user_story_2},${result.test_case_count_1},${result.test_case_count_2},${result.average_similarity}%,${result.max_similarity}%,${result.high_similarity_pairs}\n`
+    })
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.setAttribute('href', url)
+    link.setAttribute('download', `user_story_comparison_${new Date().toISOString()}.csv`)
+    link.style.visibility = 'hidden'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
   }
 
   return (
@@ -400,6 +503,238 @@ function DuplicationAnalysis() {
             </>
           )}
         </button>
+      </div>
+
+      {/* User Story Comparison Section */}
+      <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-purple-600" />
+            <h3 className="text-lg font-semibold text-gray-800">Compare User Stories</h3>
+          </div>
+          <button
+            onClick={handleToggleComparisonMode}
+            className={`px-4 py-2 rounded-lg font-medium transition-all flex items-center gap-2 ${comparisonMode
+              ? 'bg-purple-600 text-white hover:bg-purple-700'
+              : 'bg-purple-100 text-purple-700 hover:bg-purple-200'
+              }`}
+          >
+            <GitCompare className="h-4 w-4" />
+            {comparisonMode ? 'Close Comparison' : 'Compare Specific Stories'}
+          </button>
+        </div>
+
+        {comparisonMode && (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              Select two or more user stories to identify duplicate test cases between them.
+            </p>
+
+            {loadingUserStories ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader className="animate-spin h-6 w-6 text-purple-600 mr-2" />
+                <span className="text-gray-600">Loading user stories...</span>
+              </div>
+            ) : availableUserStories.length === 0 ? (
+              <div className="text-center py-8 bg-gray-50 rounded-lg">
+                <AlertCircle className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                <p className="text-gray-600">No user stories found in the selected index.</p>
+                <button
+                  onClick={loadUserStories}
+                  className="mt-2 text-purple-600 hover:text-purple-800 text-sm font-medium"
+                >
+                  Refresh User Stories
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-64 overflow-y-auto p-2 border border-gray-200 rounded-lg bg-gray-50">
+                  {availableUserStories.map((story) => (
+                    <div
+                      key={story.user_story_id}
+                      onClick={() => handleUserStorySelect(story.user_story_id)}
+                      className={`p-3 rounded-lg border-2 cursor-pointer transition-all ${selectedUserStories.includes(story.user_story_id)
+                        ? 'border-purple-500 bg-purple-50'
+                        : 'border-gray-200 bg-white hover:border-purple-300 hover:bg-purple-25'
+                        }`}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-gray-900 truncate">{story.user_story_id}</div>
+                          {story.user_story_title && (
+                            <div className="text-xs text-gray-500 truncate mt-1">{story.user_story_title}</div>
+                          )}
+                        </div>
+                        <div className="flex items-center ml-2">
+                          <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
+                            {story.test_case_count} TCs
+                          </span>
+                          {selectedUserStories.includes(story.user_story_id) && (
+                            <Check className="h-4 w-4 text-purple-600 ml-2" />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="text-sm text-gray-600">
+                    <span className="font-medium text-purple-600">{selectedUserStories.length}</span> user stories selected
+                    {selectedUserStories.length >= 2 && (
+                      <span className="text-green-600 ml-2">✓ Ready to compare</span>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    {selectedUserStories.length > 0 && (
+                      <button
+                        onClick={() => setSelectedUserStories([])}
+                        className="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+                      >
+                        Clear Selection
+                      </button>
+                    )}
+                    <button
+                      onClick={handleCompareUserStories}
+                      disabled={loading || selectedUserStories.length < 2}
+                      className="px-6 py-2 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
+                    >
+                      {loading ? (
+                        <>
+                          <Loader className="animate-spin h-4 w-4" />
+                          Comparing...
+                        </>
+                      ) : (
+                        <>
+                          <GitCompare className="h-4 w-4" />
+                          Compare Selected
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Comparison Results */}
+            {comparisonResults && (
+              <div className="mt-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-semibold text-gray-800">Comparison Results</h4>
+                  <button
+                    onClick={handleExportComparisonResults}
+                    className="flex items-center gap-2 px-3 py-1.5 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 transition-colors"
+                  >
+                    <Download className="h-4 w-4" />
+                    Export
+                  </button>
+                </div>
+
+                {/* Summary Stats */}
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                  <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-purple-700">{comparisonResults.summary?.total_user_stories || 0}</div>
+                    <div className="text-xs text-purple-600">User Stories</div>
+                  </div>
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-blue-700">{comparisonResults.summary?.total_test_cases || 0}</div>
+                    <div className="text-xs text-blue-600">Test Cases</div>
+                  </div>
+                  <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-orange-700">{comparisonResults.summary?.total_cross_comparisons || 0}</div>
+                    <div className="text-xs text-orange-600">Comparisons</div>
+                  </div>
+                  <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-red-700">{comparisonResults.summary?.potential_duplicates || 0}</div>
+                    <div className="text-xs text-red-600">Potential Duplicates</div>
+                  </div>
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-green-700">{comparisonResults.comparison_results?.length || 0}</div>
+                    <div className="text-xs text-green-600">Story Pairs</div>
+                  </div>
+                </div>
+
+                {/* Comparison Results List */}
+                {comparisonResults.comparison_results && comparisonResults.comparison_results.length > 0 ? (
+                  <div className="space-y-3">
+                    {comparisonResults.comparison_results.map((result, idx) => (
+                      <div key={idx} className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+                        <div
+                          className="px-4 py-3 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors"
+                          onClick={() => toggleComparison(idx)}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-4">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-gray-800">{result.user_story_1}</span>
+                                <span className="text-gray-400">↔</span>
+                                <span className="font-medium text-gray-800">{result.user_story_2}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-4">
+                              <div className="text-sm text-gray-600">
+                                <span className="font-medium">{result.test_case_count_1}</span> × <span className="font-medium">{result.test_case_count_2}</span> TCs
+                              </div>
+                              <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getSimilarityColor(result.max_similarity)}`}>
+                                Max: {result.max_similarity}%
+                              </span>
+                              {result.high_similarity_pairs > 0 && (
+                                <span className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded-full">
+                                  {result.high_similarity_pairs} duplicates
+                                </span>
+                              )}
+                              <ChevronDown className={`h-5 w-5 text-gray-400 transition-transform ${expandedComparisons[idx] ? 'rotate-180' : ''}`} />
+                            </div>
+                          </div>
+                        </div>
+
+                        {expandedComparisons[idx] && result.duplicate_pairs && (
+                          <div className="p-4 space-y-3 border-t border-gray-200">
+                            {result.duplicate_pairs.slice(0, 10).map((pair, pairIdx) => (
+                              <div key={pairIdx} className="bg-gray-50 rounded-lg p-3">
+                                <div className="flex items-center justify-between mb-2">
+                                  <span className={`px-2 py-1 rounded text-xs font-medium border ${getSimilarityColor(pair.similarity_score)}`}>
+                                    {pair.similarity_score}% Similar
+                                  </span>
+                                  <button
+                                    onClick={() => handleCompare(pair.doc1, pair.doc2, pair, null, null)}
+                                    className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                                  >
+                                    View Details
+                                  </button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 text-sm">
+                                  <div className="bg-blue-50 p-2 rounded">
+                                    <div className="text-xs text-blue-600 mb-1">{pair.doc1.user_story_id}</div>
+                                    <div className="font-medium text-gray-800 truncate">{pair.doc1.test_case_title || 'Untitled'}</div>
+                                  </div>
+                                  <div className="bg-purple-50 p-2 rounded">
+                                    <div className="text-xs text-purple-600 mb-1">{pair.doc2.user_story_id}</div>
+                                    <div className="font-medium text-gray-800 truncate">{pair.doc2.test_case_title || 'Untitled'}</div>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                            {result.duplicate_pairs.length > 10 && (
+                              <div className="text-center text-sm text-gray-500 py-2">
+                                ... and {result.duplicate_pairs.length - 10} more pairs
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 bg-green-50 rounded-lg">
+                    <CheckCircle className="h-10 w-10 text-green-500 mx-auto mb-2" />
+                    <p className="text-gray-700 font-medium">No significant duplicates found between the selected user stories!</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Results Section */}

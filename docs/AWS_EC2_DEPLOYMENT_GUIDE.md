@@ -7,7 +7,7 @@ This guide covers the automated deployment of AssureAlpha to AWS EC2 using Bitbu
 ## Architecture
 
 - **EC2 Instance**: Ubuntu-based server
-- **Backend**: FastAPI (Python 3.10) on port 9000
+- **Backend**: FastAPI (Python 3.13) on port 9000
 - **Frontend**: React (Vite) on port 3000
 - **Parivartak Client**: React on port 3005
 - **Parivartak Server**: Node.js on port 5005
@@ -115,7 +115,7 @@ Push to main
 The deployment script performs:
 
 1. **Cleanup** - Stop services, remove old files
-2. **System Dependencies** - Install Python 3.10, Node.js 20, Nginx
+2. **System Dependencies** - Install Python 3.13, Node.js 20, Nginx
 3. **Python Virtual Environment** - Create venv, install requirements
 4. **Playwright** - Install for browser automation
 5. **AWS Config** - Copy aws_app.setting.json

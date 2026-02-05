@@ -1,17 +1,15 @@
 import { AlertCircle, BarChart3, CheckCircle, Eye, EyeOff, Loader, Settings, Trash2, X } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
 
 function JiraConfiguration() {
-  const [instances, setInstances] = useState([])
-  const [activeInstance, setActiveInstance] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState('instances')
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState({ type: '', text: '' })
   const [toast, setToast] = useState({ message: '', type: '', show: false })
-  const [configStatus, setConfigStatus] = useState(null)
   const [testingConnection, setTestingConnection] = useState(false)
 
   const [formData, setFormData] = useState({
@@ -35,50 +33,31 @@ function JiraConfiguration() {
   const [issueTypeDropdown, setIssueTypeDropdown] = useState(false)
   const [statusDropdown, setStatusDropdown] = useState(false)
   const [priorityDropdown, setPriorityDropdown] = useState(false)
-  const [availableIndexes, setAvailableIndexes] = useState([])
   const [defaultIndex, setDefaultIndex] = useState('')
-  const [loadingIndexes, setLoadingIndexes] = useState(false)
   const [savingIndex, setSavingIndex] = useState(false)
 
   const availableIssueTypes = ['Story', 'Task', 'Bug', 'Epic', 'Subtask', 'Feature', 'Improvement']
   const availableStatuses = ['To Do', 'In Progress', 'In Review', 'Done', 'Backlog', 'Testing', 'Blocked', 'Cancelled']
   const availablePriorities = ['Highest', 'High', 'Medium', 'Low', 'Lowest', 'Critical', 'Trivial']
 
-  useEffect(() => {
-    loadInstances()
-  }, [])
+  const { data: instancesData, isLoading: loading, refetch: refetchInstances } = useQuery({
+    queryKey: ['jira-instances'],
+    queryFn: () => apiService.getJiraInstances(),
+    select: (r) => r.instances || [],
+  })
+  const instances = instancesData ?? []
 
-  const loadInstances = async () => {
-    try {
-      const response = await apiService.getJiraInstances()
-      console.log('Loaded instances response:', response)
-      setInstances(response.instances || [])
+  const { data: activeConfigData } = useQuery({
+    queryKey: ['jira-config'],
+    queryFn: () => apiService.getJiraConfig(),
+  })
+  const activeInstance = activeConfigData?.active_instance ?? null
 
-      const activeConfig = await apiService.getJiraConfig()
-      console.log('Active config response:', activeConfig)
-      setActiveInstance(activeConfig.active_instance)
-
-      if (activeTab === 'status') {
-        await loadConfigStatus()
-      }
-    } catch (err) {
-      console.error('Error loading instances:', err)
-      const errorMessage = 'Failed to load Jira instances'
-      setMessage({ type: 'error', text: errorMessage })
-      setToast({ message: errorMessage, type: 'error', show: true })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const loadConfigStatus = async () => {
-    try {
-      const status = await apiService.getJiraConfigStatus()
-      setConfigStatus(status)
-    } catch (err) {
-      console.error('Error loading config status:', err)
-    }
-  }
+  const { data: configStatus, refetch: refetchConfigStatus } = useQuery({
+    queryKey: ['jira-config-status'],
+    queryFn: () => apiService.getJiraConfigStatus(),
+    enabled: activeTab === 'status',
+  })
 
   const handleTestConnection = async () => {
     if (!activeInstance) {
@@ -99,7 +78,7 @@ function JiraConfiguration() {
         const successMessage = result.message || 'Connection test successful!'
         setMessage({ type: 'success', text: successMessage })
         setToast({ message: successMessage, type: 'success', show: true })
-        await loadConfigStatus()
+        queryClient.invalidateQueries({ queryKey: ['jira-config-status'] })
       } else {
         const errorMessage = result.error || result.message || 'Connection test failed'
         setMessage({ type: 'error', text: errorMessage })
@@ -109,45 +88,30 @@ function JiraConfiguration() {
       console.error('Error testing connection:', err)
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to test connection'
       setMessage({ type: 'error', text: errorMessage })
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Connection test failed', type: 'error', show: true })
     } finally {
       setTestingConnection(false)
     }
   }
 
-  useEffect(() => {
-    if (activeTab === 'status' && !loading) {
-      loadConfigStatus()
-    }
-    if (activeTab === 'index-settings') {
-      loadIndexSettings()
-    }
-  }, [activeTab, loading])
-
-  const loadIndexSettings = async () => {
-    setLoadingIndexes(true)
-    try {
+  const { data: indexSettingsData, isLoading: loadingIndexes } = useQuery({
+    queryKey: ['jira-available-indexes', 'jira-default-index'],
+    queryFn: async () => {
       const [indexesResponse, defaultIndexResponse] = await Promise.all([
         apiService.getAvailableIndexes(),
         apiService.getDefaultIndex()
       ])
-      
-      if (indexesResponse.success) {
-        setAvailableIndexes(indexesResponse.indexes || [])
+      return {
+        indexes: indexesResponse.success ? (indexesResponse.indexes || []) : [],
+        defaultIndex: defaultIndexResponse.success ? (defaultIndexResponse.default_index || '') : '',
       }
-      
-      if (defaultIndexResponse.success) {
-        setDefaultIndex(defaultIndexResponse.default_index || '')
-      }
-    } catch (err) {
-      console.error('Error loading index settings:', err)
-      const errorMessage = 'Failed to load index settings'
-      setMessage({ type: 'error', text: errorMessage })
-      setToast({ message: errorMessage, type: 'error', show: true })
-    } finally {
-      setLoadingIndexes(false)
-    }
-  }
+    },
+    enabled: activeTab === 'index-settings',
+  })
+  const availableIndexes = indexSettingsData?.indexes ?? []
+  useEffect(() => {
+    if (indexSettingsData?.defaultIndex != null) setDefaultIndex(indexSettingsData.defaultIndex)
+  }, [indexSettingsData])
 
   const handleSaveDefaultIndex = async () => {
     if (!defaultIndex) {
@@ -164,6 +128,7 @@ function JiraConfiguration() {
       const response = await apiService.updateDefaultIndex(defaultIndex)
       
       if (response.success) {
+        queryClient.invalidateQueries({ queryKey: ['jira-available-indexes', 'jira-default-index', 'jira-config'] })
         const successMessage = response.message || 'Default index saved successfully!'
         setMessage({ type: 'success', text: successMessage })
         setToast({ message: successMessage, type: 'success', show: true })
@@ -176,7 +141,7 @@ function JiraConfiguration() {
       console.error('Error saving default index:', err)
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to save default index'
       setMessage({ type: 'error', text: errorMessage })
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setToast({ message: 'Save default index failed', type: 'error', show: true })
     } finally {
       setSavingIndex(false)
     }
@@ -278,13 +243,13 @@ function JiraConfiguration() {
       setMessage({ type: 'success', text: successMessage })
       setToast({ message: successMessage, type: 'success', show: true })
       resetForm()
-      await loadInstances()
+      queryClient.invalidateQueries({ queryKey: ['jira-instances', 'jira-config'] })
       setActiveTab('instances')
     } catch (err) {
       console.error('Error adding Jira instance:', err)
       const errorMsg = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to add Jira instance'
       setMessage({ type: 'error', text: errorMsg })
-      setToast({ message: errorMsg, type: 'error', show: true })
+      setToast({ message: 'Add Jira instance failed', type: 'error', show: true })
     }
   }
 
@@ -314,7 +279,7 @@ function JiraConfiguration() {
       const successMessage = 'Active instance updated!'
       setMessage({ type: 'success', text: successMessage })
       setToast({ message: successMessage, type: 'success', show: true })
-      loadInstances()
+      queryClient.invalidateQueries({ queryKey: ['jira-instances', 'jira-config'] })
     } catch (err) {
       const errorMessage = 'Failed to set active instance'
       setMessage({ type: 'error', text: errorMessage })
@@ -330,7 +295,7 @@ function JiraConfiguration() {
       const successMessage = 'Instance deleted successfully!'
       setMessage({ type: 'success', text: successMessage })
       setToast({ message: successMessage, type: 'success', show: true })
-      loadInstances()
+      queryClient.invalidateQueries({ queryKey: ['jira-instances', 'jira-config'] })
     } catch (err) {
       const errorMessage = 'Failed to delete instance'
       setMessage({ type: 'error', text: errorMessage })

@@ -102,12 +102,13 @@ async def process_ui_reader(state: Dict[str, Any]) -> Dict[str, Any]:
         log.info(f"UI Reader: Extracted {len(locator_map)} mapped locators.")
 
         # print("locator_map: ", locator_map)
-
-        with open("../to_delete/debug.txt", "w", encoding="utf-8") as f:
-            f.write(f"--- UI Reader Output ({application_url}) ---\n")
-            f.write(f"Locator Map: {json.dumps(locator_map, indent=2)}\n")
-            f.write(f"Page Snapshot (First 500 chars): {page_snapshot[:500]}...\n")
-            f.write("\n\n")
+        # os.makedirs("../to_delete", exist_ok=True)
+        # with open("../to_delete/debug.txt", "w", encoding="utf-8") as f:
+        #     f.write(f"--- UI Reader Output ({application_url}) ---\n")
+        #     f.write(f"Locator Map: {json.dumps(locator_map, indent=2)}\n")
+        #     f.write(f"Page Snapshot (First 500 chars): {page_snapshot[:500]}...\n")
+        #     f.write(f"len(locator_map): {len(locator_map)}\nlen(page_snapshot): {len(page_snapshot)}\n")
+        #     f.write("\n\n")
 
         updated_state = state.copy()
         updated_state.update({
