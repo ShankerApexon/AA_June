@@ -3,6 +3,7 @@ import json
 from typing import Dict, Any, List
 from langchain_core.prompts import ChatPromptTemplate
 from logger import putlog
+import asyncio
 
 log = putlog("AgentConfig")
 
@@ -69,7 +70,9 @@ def get_config_content(application_url):
     timeout: 60000,
     expect: {{ timeout: 10000 }},
     fullyParallel: true,
-    reporter: 'html',
+    reporter: [
+            ['html', {{ open: 'never' }}]
+        ],
     use: {{
         baseURL: '{application_url}',
         trace: 'on-first-retry',
@@ -208,3 +211,26 @@ def get_test_prompt(auth_username: str = None, auth_password: str = None, test_c
         test_cases_str=test_cases_str,
         page_object_code=page_object_code
     )
+
+async def run_command(command: str, cwd: str) -> Dict[str, Any]:
+    """
+    Executes a shell command asynchronously and captures output.
+    """
+    log.info(f"Executing: {command} in {cwd}")
+    try:
+        # Use subprocess.run for simplicity
+        result = await asyncio.get_event_loop().run_in_executor(None, lambda: subprocess.run(
+            command, cwd=cwd, shell=True, capture_output=True, text=True
+        ))
+        return {
+            "returncode": result.returncode,
+            "stdout": result.stdout,
+            "stderr": result.stderr
+        }
+    except Exception as e:
+        log.error(f"Command failed: {e}")
+        return {
+            "returncode": -1,
+            "stdout": "",
+            "stderr": str(e)
+        }

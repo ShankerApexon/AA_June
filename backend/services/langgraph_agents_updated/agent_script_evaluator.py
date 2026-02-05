@@ -1,36 +1,12 @@
 import os
 import re
-import asyncio
-import subprocess
 from typing import Dict, Any, List, Optional
 from logger import putlog
 from langchain_core.prompts import ChatPromptTemplate
 from services.langgraph_agents_updated.agent_test_generator import get_llm
+from services.langgraph_agents_updated.agent_config import run_command
 
 log = putlog("AgentScriptEvaluator")
-
-async def run_command(command: str, cwd: str) -> Dict[str, Any]:
-    """
-    Executes a shell command asynchronously and captures output.
-    """
-    log.info(f"Executing: {command} in {cwd}")
-    try:
-        # Use subprocess.run for simplicity
-        result = await asyncio.get_event_loop().run_in_executor(None, lambda: subprocess.run(
-            command, cwd=cwd, shell=True, capture_output=True, text=True
-        ))
-        return {
-            "returncode": result.returncode,
-            "stdout": result.stdout,
-            "stderr": result.stderr
-        }
-    except Exception as e:
-        log.error(f"Command failed: {e}")
-        return {
-            "returncode": -1,
-            "stdout": "",
-            "stderr": str(e)
-        }
 
 async def install_dependencies(destination_folder: str):
     log.info("Installing dependencies...")
@@ -38,7 +14,7 @@ async def install_dependencies(destination_folder: str):
 
 async def run_playwright_tests(destination_folder: str):
     log.info("Running Playwright tests...")
-    return await run_command("npx playwright test --reporter=line", destination_folder)
+    return await run_command("npx playwright test", destination_folder)
 
 async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
     log.info("Agent Evaluator: Starting Execution-Based Evaluation")

@@ -5,6 +5,7 @@ import io
 from typing import Dict, Any
 from pathlib import Path
 from logger import putlog
+from services.langgraph_agents_updated.agent_config import run_command
 
 log = putlog("AgentReporter")
 
@@ -54,6 +55,8 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
                 zip_file.writestr(f"logs/{name}.log", log_content)
 
         zip_data = zip_buffer.getvalue()
+
+        # run_command("npx playwright show-report", destination_folder)
         
         updated_state = state.copy()
         updated_state.update({
