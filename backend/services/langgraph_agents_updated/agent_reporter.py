@@ -56,7 +56,7 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
 
         zip_data = zip_buffer.getvalue()
 
-        # run_command("npx playwright show-report", destination_folder)
+        run_command("npx playwright show-report", destination_folder)
         
         updated_state = state.copy()
         updated_state.update({

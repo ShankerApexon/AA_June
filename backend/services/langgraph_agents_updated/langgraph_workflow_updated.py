@@ -21,10 +21,17 @@ log = putlog("LangGraphWorkflowUpdated")
 # --- Wrappers to match Graph signature ---
 
 async def call_ui_reader(state: WorkflowStateTypedDict) -> Dict[str, Any]:
+    workflow_state = state.get("workflow_state")
     try:
+        if workflow_state:
+            workflow_state.start_agent_execution("ui_reader")
         output = await agent_ui_reader.process_ui_reader(state)
+        if workflow_state and output:
+            workflow_state.update_agent_output("ui_reader", output)
         return output
     except Exception as e:
+        if workflow_state:
+            workflow_state.mark_agent_failed("ui_reader", str(e))
         updated_state = state.copy()
         updated_state.update({"error": str(e), "status": "failed"})
         return updated_state
@@ -32,10 +39,17 @@ async def call_ui_reader(state: WorkflowStateTypedDict) -> Dict[str, Any]:
 async def call_generator(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     if state.get("status") == "failed":
         return {}
+    workflow_state = state.get("workflow_state")
     try:
+        if workflow_state:
+            workflow_state.start_agent_execution("generator")
         output = await agent_test_generator.process_test_generator(state)
+        if workflow_state and output:
+            workflow_state.update_agent_output("generator", output)
         return output
     except Exception as e:
+        if workflow_state:
+            workflow_state.mark_agent_failed("generator", str(e))
         updated_state = state.copy()
         updated_state.update({"error": str(e), "status": "failed"})
         return updated_state
@@ -43,10 +57,17 @@ async def call_generator(state: WorkflowStateTypedDict) -> Dict[str, Any]:
 async def call_evaluator(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     if state.get("status") == "failed":
         return {}
+    workflow_state = state.get("workflow_state")
     try:
+        if workflow_state:
+            workflow_state.start_agent_execution("script_evaluator")
         output = await agent_script_evaluator.process_script_evaluator(state)
+        if workflow_state and output:
+            workflow_state.update_agent_output("script_evaluator", output)
         return output
     except Exception as e:
+        if workflow_state:
+            workflow_state.mark_agent_failed("script_evaluator", str(e))
         updated_state = state.copy()
         updated_state.update({"error": str(e), "status": "failed"})
         return updated_state
@@ -65,10 +86,17 @@ async def call_executor(state: WorkflowStateTypedDict) -> Dict[str, Any]:
 async def call_reporter(state: WorkflowStateTypedDict) -> Dict[str, Any]:
     if state.get("status") == "failed":
         return {}
+    workflow_state = state.get("workflow_state")
     try:
+        if workflow_state:
+            workflow_state.start_agent_execution("reporter")
         output = await agent_reporter.process_reporter(state)
+        if workflow_state and output:
+            workflow_state.update_agent_output("reporter", output)
         return output
     except Exception as e:
+        if workflow_state:
+            workflow_state.mark_agent_failed("reporter", str(e))
         updated_state = state.copy()
         updated_state.update({"error": str(e), "status": "failed"})
         return updated_state

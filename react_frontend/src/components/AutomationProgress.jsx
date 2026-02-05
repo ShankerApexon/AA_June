@@ -12,11 +12,10 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
   const [progress, setProgress] = useState(0)
   const [status, setStatus] = useState('initialized')
   const [agents, setAgents] = useState({
-    agent1: { status: 'idle', details: '' },
-    agent2: { status: 'idle', details: '' },
-    agent3: { status: 'idle', details: '' },
-    agent4: { status: 'idle', details: '' },
-    agent5: { status: 'idle', details: '' },
+    ui_reader: { status: 'idle', details: '' },
+    generator: { status: 'idle', details: '' },
+    script_evaluator: { status: 'idle', details: '' },
+    reporter: { status: 'idle', details: '' },
   })
   const pollTimeoutRef = useRef(null)
   const isCompletedRef = useRef(false)
@@ -26,34 +25,28 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
   const maxPollingDuration = 600000
 
   const agentConfig = {
-    agent1: {
-      name: 'URL Crawler Agent',
-      description: 'Crawls webpage and discovers all links',
-      icon: '⭐',
+    ui_reader: {
+      name: 'UI Reader',
+      description: 'Scans application URL and extracts UI locators',
+      icon: '</>',
       color: 'bg-blue-100',
     },
-    agent2: {
-      name: 'Test Scenario Agent',
-      description: 'Processes uploads or discovers user journeys',
-      icon: '📄',
-      color: 'bg-purple-100',
-    },
-    agent3: {
-      name: 'Test Generator Agent',
-      description: 'Creates test cases with proper locators',
+    generator: {
+      name: 'Generator',
+      description: 'Generates Playwright test scripts',
       icon: '</>',
       color: 'bg-green-100',
     },
-    agent4: {
-      name: 'Test Runner Agent',
-      description: 'Executes the generated test cases',
-      icon: '▶',
+    script_evaluator: {
+      name: 'Script Evaluator',
+      description: 'Evaluates and validates generated scripts',
+      icon: '</>',
       color: 'bg-orange-100',
     },
-    agent5: {
-      name: 'Results Agent',
+    reporter: {
+      name: 'Reporter',
       description: 'Generates comprehensive test reports',
-      icon: '📊',
+      icon: '</>',
       color: 'bg-indigo-100',
     },
   }
@@ -62,28 +55,28 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
     if (!agentDetails) return ''
 
     switch (agentKey) {
-      case 'agent1':
-        const links = agentDetails.urls?.length || agentDetails.discovered_urls?.length || 0
-        return links > 0 ? `Found ${links} links` : 'Processing completed'
-      case 'agent2':
-        const scenarios = agentDetails.scenarios?.length || agentDetails.test_scenarios?.length || 0
-        return scenarios > 0 ? `Found ${scenarios} scenarios` : 'Processing completed'
-      case 'agent3':
-        const testCases = agentDetails.test_cases?.length || agentDetails.generated_tests?.length || 0
-        return testCases > 0 ? `Generated ${testCases} test cases` : 'Processing completed'
-      case 'agent4':
-        const summary = agentDetails.summary || {}
-        const stats = summary.stats || {}
-
-        const passed = summary.passed !== undefined ? summary.passed : (stats.expected || 0)
-        const failed = summary.failed !== undefined ? summary.failed : (stats.unexpected || 0)
-        const total = passed + failed
-
-        if (total > 0 || summary.passed !== undefined) {
-          return `Executed ${total} tests: ${passed} passed, ${failed} failed`
+      case 'ui_reader':
+        const locatorCount = agentDetails.locator_map ? Object.keys(agentDetails.locator_map).length : 0
+        return locatorCount > 0 ? `Extracted ${locatorCount} locators` : 'Processing completed'
+      case 'generator':
+        const destinationFolder = agentDetails.destination_folder
+        return destinationFolder ? 'Test scripts generated' : 'Processing completed'
+      case 'script_evaluator':
+        const errors = agentDetails.errors || []
+        const evaluationDetails = agentDetails.evaluation_details || {}
+        if (errors.length > 0) {
+          return `Found ${errors.length} issues`
         }
-        return 'Running tests with Playwright...'
-      case 'agent5':
+        if (evaluationDetails.stdout || evaluationDetails.stderr) {
+          return 'Tests executed successfully'
+        }
+        return 'Evaluating scripts...'
+      case 'reporter':
+        const report = agentDetails.report || {}
+        const stats = report.statistics || {}
+        if (stats.total !== undefined) {
+          return `Report generated: ${stats.passed || 0} passed, ${stats.failed || 0} failed`
+        }
         return 'Generating test reports...'
       default:
         return 'Processing completed'
@@ -92,15 +85,13 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
 
   const getRunningDetails = (agentKey) => {
     switch (agentKey) {
-      case 'agent1':
-        return 'Crawling webpage...'
-      case 'agent2':
-        return 'Processing test scenarios...'
-      case 'agent3':
-        return 'Generating test cases...'
-      case 'agent4':
-        return 'Running tests with Playwright...'
-      case 'agent5':
+      case 'ui_reader':
+        return 'Scanning application UI...'
+      case 'generator':
+        return 'Generating test scripts...'
+      case 'script_evaluator':
+        return 'Evaluating scripts...'
+      case 'reporter':
         return 'Generating reports...'
       default:
         return 'Processing...'
@@ -223,11 +214,10 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           setStatus('initialized')
           setProgress(0)
           setAgents({
-            agent1: { status: 'idle', details: 'Waiting for workflow to start...' },
-            agent2: { status: 'idle', details: 'Waiting for execution...' },
-            agent3: { status: 'idle', details: 'Waiting for execution...' },
-            agent4: { status: 'idle', details: 'Waiting for execution...' },
-            agent5: { status: 'idle', details: 'Waiting for execution...' },
+            ui_reader: { status: 'idle', details: 'Waiting for workflow to start...' },
+            generator: { status: 'idle', details: 'Waiting for execution...' },
+            script_evaluator: { status: 'idle', details: 'Waiting for execution...' },
+            reporter: { status: 'idle', details: 'Waiting for execution...' },
           })
           if (isMounted && !isCompletedRef.current && sessionId) {
             pollTimeoutRef.current = setTimeout(pollStatus, 2000)
@@ -258,7 +248,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           if (currentStatus.endsWith('_running')) {
             runningAgent = currentStatus.replace('_running', '')
           } else if (currentStatus === 'initialized') {
-            runningAgent = 'agent1'
+            runningAgent = 'ui_reader'
           }
         }
 
@@ -323,27 +313,27 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           progressValue = Math.min(Math.round(Math.max(completedProgress, runningAgentProgress)), 95)
         } else if (completedCount > 0) {
           progressValue = Math.round((completedCount / totalAgents) * 100)
-        } else if (currentStatus === 'initialized' || currentStatus.startsWith('agent')) {
+        } else if (currentStatus === 'initialized' || currentStatus.startsWith('ui_reader') || currentStatus.startsWith('generator') || currentStatus.startsWith('script_evaluator') || currentStatus.startsWith('reporter')) {
           progressValue = 5
         }
 
-        console.log('Progress calculation:', { completedCount, runningAgent, progressValue, currentStatus, pollCount: pollCountRef.current, agent5Completed: data.agents?.agent5?.completed })
+        console.log('Progress calculation:', { completedCount, runningAgent, progressValue, currentStatus, pollCount: pollCountRef.current, reporterCompleted: data.agents?.reporter?.completed })
         setProgress(progressValue)
 
-        const agent5Completed = data.agents?.agent5?.completed || false
+        const reporterCompleted = data.agents?.reporter?.completed || false
         const allAgentsCompleted = completedCount >= totalAgents && !runningAgent
 
         const shouldStop = data.status === 'completed' ||
           data.status === 'failed' ||
           data.status === 'not_found' ||
-          agent5Completed ||
+          reporterCompleted ||
           allAgentsCompleted ||
           (completedCount >= 4 && !runningAgent && pollCountRef.current > 3)
 
         if (shouldStop) {
           console.log('AutomationProgress: Workflow should stop, stopping polling', {
             status: data.status,
-            agent5Completed,
+            reporterCompleted,
             allAgentsCompleted,
             completedCount,
             totalAgents,
@@ -488,20 +478,10 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
         {Object.entries(agentConfig).map(([agentKey, config]) => {
           let agentStatus = agents[agentKey]?.status || 'idle'
 
-          // Special handling for Agent 4: If tests failed, show status as failed even if workflow step completed
-          if (agentKey === 'agent4' && agentStatus === 'completed') {
+          if (agentKey === 'script_evaluator' && agentStatus === 'completed') {
             const agentDetails = agents[agentKey] || {}
-            const summary = agentDetails.summary || {}
-            const executionResult = summary.execution_result || {}
-            const nestedSummary = summary.summary || executionResult.summary || {}
-
-            // Check for failures in various locations
-            const stats = summary.stats || nestedSummary.stats || {}
-            const failedCount = (summary.failed !== undefined ? summary.failed : 0) ||
-              (stats.unexpected || 0) ||
-              (stats.failed || 0)
-
-            if (failedCount > 0) {
+            const errors = agentDetails.summary?.errors || agentDetails.summary?.error || []
+            if (errors && errors.length > 0) {
               agentStatus = 'failed'
             }
           }
@@ -544,19 +524,20 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       </div>
 
       {/* Detailed Test Results Section */}
-      {status === 'completed' && (agents.agent4?.status === 'completed' || agents.agent4?.status === 'failed') && agents.agent4?.summary && (
+      {status === 'completed' && (agents.script_evaluator?.status === 'completed' || agents.script_evaluator?.status === 'failed') && agents.script_evaluator?.summary && (
         <div className="mt-6 border-t pt-6">
-          <h4 className="text-xl font-bold text-gray-800 mb-4">Test Runner Agent Execution Results</h4>
+          <h4 className="text-xl font-bold text-gray-800 mb-4">Script Evaluator Execution Results</h4>
           {(() => {
-            const agentOutput = agents.agent4.summary || {}
+            const agentOutput = agents.script_evaluator.summary || {}
             const executionResult = agentOutput.execution_result || {}
             const nestedSummary = agentOutput.summary || executionResult.summary || {}
+            const evaluationDetails = agentOutput.evaluation_details || {}
 
-            // Try to get stats and tests from multiple locations
             const stats = agentOutput.stats || nestedSummary.stats || {}
             const tests = agentOutput.tests || nestedSummary.tests || []
             const failedTests = agentOutput.failed_tests || []
-            const errorRaw = agentOutput.error || executionResult.error || ''
+            const errors = agentOutput.errors || []
+            const errorRaw = agentOutput.error || executionResult.error || evaluationDetails.stderr || ''
             // Extract error message if it's an object
             const error = typeof errorRaw === 'string'
               ? errorRaw
@@ -597,9 +578,8 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
             const total = passed + failed + skipped
 
 
-            // Check if execution actually failed
-            const executionFailed = agentOutput.success === false
-            const hasError = error && error.trim().length > 0
+            const executionFailed = agentOutput.success === false || (errors && errors.length > 0)
+            const hasError = error && error.trim().length > 0 || (errors && errors.length > 0)
 
             // Combine tests from summary and failed_tests for display
             let allTests = [...tests]

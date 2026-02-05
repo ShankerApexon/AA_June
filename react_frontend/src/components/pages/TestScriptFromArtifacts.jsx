@@ -166,8 +166,55 @@ export default function TestScriptFromArtifacts() {
         throw new Error(errorData.detail || `HTTP error! status: ${response.status}`)
       }
 
-      // Try to get filename from Content-Disposition header
-      let downloadFilename = file.name.split('.')[0]
+      const startData = await response.json()
+      console.log('Workflow started:', startData)
+
+      const newSessionIds = [...sessionIds]
+      const newShowProgress = [...showProgress]
+      newSessionIds[i] = startData.session_id || sessionId
+      newShowProgress[i] = true
+      setSessionIds(newSessionIds)
+      setShowProgress(newShowProgress)
+
+      const loaderElements = document.getElementsByClassName('loader')
+      if (loaderElements[i]) {
+        loaderElements[i].style.display = 'none'
+      }
+
+    } catch (error) {
+      console.error('Error:', error)
+      const loaderElements = document.getElementsByClassName('loader')
+      if (loaderElements[i]) {
+        loaderElements[i].style.display = 'none'
+      }
+      alert(`Error in workflow: ${error.message}`)
+    }
+  }
+
+  const handleWorkflowComplete = async (i) => {
+    const sessionId = sessionIds[i]
+    const email = localStorage.getItem('username') || ''
+    const file = document.getElementsByClassName(`fileInput`)[i]?.files[0]
+
+    if (!sessionId) return
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/workflow/download/${sessionId}?email=${encodeURIComponent(email)}`,
+        { credentials: 'include' }
+      )
+
+      if (response.status === 202) {
+        console.log('Workflow still in progress')
+        return
+      }
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }))
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`)
+      }
+
+      let downloadFilename = file?.name?.split('.')[0] || 'test_scripts'
       const contentDisposition = response.headers.get('Content-Disposition')
       if (contentDisposition) {
         const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
@@ -179,33 +226,24 @@ export default function TestScriptFromArtifacts() {
       const blob = await response.blob()
       downloadFun(blob, downloadFilename)
 
-      const loaderElements = document.getElementsByClassName('loader')
       const messageDiv1Elements = document.getElementsByClassName('messageDiv1')
       const messageDiv2Elements = document.getElementsByClassName('messageDiv2')
       const loopDiv = document.getElementById('loopDiv')
 
-      if (loaderElements[i]) {
-        loaderElements[i].style.display = 'none'
-      }
       if (messageDiv1Elements[i]) {
         messageDiv1Elements[i].innerHTML =
           'Workflow completed successfully!<br>Your test suite with locators and execution results is ready.'
       }
       if (messageDiv2Elements[i]) {
         messageDiv2Elements[i].innerHTML =
-          `<b>TIPS</b>: <i>Kindly access the Test Suite at ${file.name.split('.')[0]}.zip in your downloads folder<br>` +
+          `<b>TIPS</b>: <i>Kindly access the Test Suite at ${downloadFilename}.zip in your downloads folder<br>` +
           'The ZIP includes test scripts, locator maps, and execution results.</i>'
       }
       if (loopDiv) {
         loopDiv.style.display = 'block'
       }
     } catch (error) {
-      console.error('Error:', error)
-      const loaderElements = document.getElementsByClassName('loader')
-      if (loaderElements[i]) {
-        loaderElements[i].style.display = 'none'
-      }
-      alert(`Error in workflow: ${error.message}`)
+      console.error('Error downloading result:', error)
     }
   }
 
@@ -438,6 +476,7 @@ export default function TestScriptFromArtifacts() {
                 sessionId={sessionIds[i]}
                 email={localStorage.getItem('username') || ''}
                 onComplete={() => {
+                  handleWorkflowComplete(i)
                 }}
               />
             )}
