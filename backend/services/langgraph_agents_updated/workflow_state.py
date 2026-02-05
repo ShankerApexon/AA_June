@@ -60,6 +60,9 @@ class WorkflowState:
             self.base_path.mkdir(parents=True, exist_ok=True)
         self.state_file = self.base_path / "workflow_state.json"
         self.state = self._load_state()
+    
+    def reload_state(self):
+        self.state = self._load_state()
 
     def _load_state(self) -> Dict[str, Any]:
         import time
@@ -84,11 +87,28 @@ class WorkflowState:
             "status": "initialized",
         }
 
+    def _make_json_serializable(self, obj):
+        if isinstance(obj, bytes):
+            return f"<bytes:{len(obj)} bytes>"
+        elif isinstance(obj, dict):
+            return {k: self._make_json_serializable(v) for k, v in obj.items()}
+        elif isinstance(obj, list):
+            return [self._make_json_serializable(item) for item in obj]
+        elif hasattr(obj, '__dict__'):
+            return f"<object:{type(obj).__name__}>"
+        else:
+            try:
+                json.dumps(obj)
+                return obj
+            except (TypeError, ValueError):
+                return str(obj)
+
     def _save_state(self):
         try:
             temp_file = self.state_file.with_suffix(".tmp")
+            serializable_state = self._make_json_serializable(self.state)
             with open(temp_file, "w", encoding="utf-8") as f:
-                json.dump(self.state, f, indent=2)
+                json.dump(serializable_state, f, indent=2)
             os.replace(temp_file, self.state_file)
         except Exception as e:
             log.error(f"Error saving workflow state: {e}")

@@ -8,6 +8,59 @@ from services.langgraph_agents_updated.agent_config import run_command
 
 log = putlog("AgentScriptEvaluator")
 
+def parse_playwright_output(stdout: str, stderr: str) -> Dict[str, Any]:
+    result = {
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "tests": [],
+        "error_messages": []
+    }
+    
+    combined_output = f"{stdout}\n{stderr}"
+    
+    summary_pattern = r"(\d+)\s+passed"
+    match = re.search(summary_pattern, combined_output)
+    if match:
+        result["passed"] = int(match.group(1))
+    
+    failed_pattern = r"(\d+)\s+failed"
+    match = re.search(failed_pattern, combined_output)
+    if match:
+        result["failed"] = int(match.group(1))
+    
+    skipped_pattern = r"(\d+)\s+skipped"
+    match = re.search(skipped_pattern, combined_output)
+    if match:
+        result["skipped"] = int(match.group(1))
+    
+    test_pattern = r"\[chromium\]\s*[›»]\s*([^\n]+?)\s*(✓|✘|○)\s*(?:\(([^)]+)\))?"
+    for match in re.finditer(test_pattern, combined_output):
+        test_name = match.group(1).strip()
+        status_char = match.group(2)
+        duration = match.group(3) if match.group(3) else ""
+        
+        status = "passed" if status_char == "✓" else "failed" if status_char == "✘" else "skipped"
+        result["tests"].append({
+            "name": test_name,
+            "status": status,
+            "duration": duration
+        })
+    
+    error_pattern = r"Error:.*?(?=\n\n|\Z)"
+    for match in re.finditer(error_pattern, combined_output, re.DOTALL):
+        result["error_messages"].append(match.group(0)[:500])
+    
+    if result["passed"] == 0 and result["failed"] == 0:
+        lines = combined_output.split('\n')
+        for line in lines:
+            if '✓' in line or 'passed' in line.lower():
+                result["passed"] += line.count('✓')
+            if '✘' in line or 'failed' in line.lower():
+                result["failed"] += line.count('✘')
+    
+    return result
+
 async def install_dependencies(destination_folder: str):
     log.info("Installing dependencies...")
     return await run_command("npm install", destination_folder)
@@ -56,10 +109,11 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         stdout = test_res["stdout"]
         stderr = test_res["stderr"]
         
+        parsed_results = parse_playwright_output(stdout, stderr)
+        
         errors = []
         
         if test_res["returncode"] != 0:
-            # Tests failed or had errors
             if stderr:
                 errors.append(f"Stderr: {stderr}")
             if stdout:
@@ -71,7 +125,12 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
                 "status": "evaluator_completed",
                 "errors": [],
                 "details": "Tests passed successfully.",
-                "current_agent": "script_evaluator"
+                "current_agent": "script_evaluator",
+                "passed": parsed_results["passed"],
+                "failed": parsed_results["failed"],
+                "skipped": parsed_results["skipped"],
+                "tests": parsed_results["tests"],
+                "evaluation_details": {"stdout": stdout, "stderr": stderr}
             })
             return updated_state
             
@@ -146,9 +205,13 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
             "errors": errors,
             "evaluation_details": {"stdout": stdout, "stderr": stderr},
             "current_agent": "script_evaluator",
-            "destination_folder": str(destination_folder)
+            "destination_folder": str(destination_folder),
+            "passed": parsed_results["passed"],
+            "failed": parsed_results["failed"],
+            "skipped": parsed_results["skipped"],
+            "tests": parsed_results["tests"],
+            "error_messages": parsed_results["error_messages"]
         })
-        # import pdb; pdb.set_trace()
         return updated_state
 
     except Exception as e:
