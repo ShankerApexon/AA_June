@@ -4,6 +4,7 @@ from typing import Dict, Any, List
 from langchain_core.prompts import ChatPromptTemplate
 from logger import putlog
 import asyncio
+import subprocess
 
 log = putlog("AgentConfig")
 
