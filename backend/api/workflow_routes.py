@@ -233,7 +233,7 @@ async def get_workflow_status(session_id: str, email: str = Query(...)):
             if output or agent_status in ["completed", "failed", "running"]:
                 agent_info = {
                     "completed": agent_status == "completed"
-                    or (output is not None and agent_status != "failed"),
+                    or (output is not None and agent_status != "failed" and agent_status != "running"),
                     "failed": agent_status == "failed",
                     "running": agent_status == "running",
                     "status": agent_status,
