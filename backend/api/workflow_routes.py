@@ -1,6 +1,8 @@
+import asyncio
 import base64
 import json
 import shutil
+from pathlib import Path
 from typing import Optional
 
 from fastapi import (
@@ -14,11 +16,13 @@ from fastapi import (
 )
 from fastapi.responses import Response
 from logger import putlog
-from services.langgraph_agents.langgraph_workflow import get_workflow_app
-from services.langgraph_agents.workflow_state import WorkflowState
+from services.langgraph_agents_updated.langgraph_workflow_updated import get_workflow_app
+from services.langgraph_agents_updated.workflow_state import WorkflowState
 
 log = putlog("WorkflowRoutes")
 router = APIRouter(prefix="/api/workflow", tags=["Workflow"])
+
+workflow_results = {}
 
 
 @router.post("/init")
@@ -33,8 +37,54 @@ async def init_workflow(email: str = Form(...)):
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
+async def run_workflow_background(
+    initial_state: dict,
+    session_id: str,
+    file_name: str,
+    workflow_state: WorkflowState
+):
+    try:
+        app = get_workflow_app(agents=["ui_reader", "generator", "script_evaluator", "reporter"])
+        final_state = await app.ainvoke(initial_state)
+        
+        if final_state.get("status") == "failed":
+            error_msg = final_state.get("error", "Workflow execution failed")
+            log.error(f"LangGraph workflow failed: {error_msg}")
+            workflow_results[session_id] = {"status": "failed", "error": error_msg}
+            return
+        
+        workflow_state.update_status("completed")
+        zip_data = final_state.get("zip_data")
+        
+        if not zip_data:
+            log.error("Failed to generate ZIP file")
+            workflow_results[session_id] = {"status": "failed", "error": "Failed to generate ZIP file"}
+            return
+        
+        base_name = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
+        zip_file_name = f"{base_name}.zip"
+        
+        import re
+        safe_zip_name = re.sub("[^\\w\\-_.]", "_", zip_file_name)
+        if not safe_zip_name.endswith(".zip"):
+            safe_zip_name += ".zip"
+        
+        workflow_results[session_id] = {
+            "status": "completed",
+            "zip_data": zip_data,
+            "zip_file_name": safe_zip_name
+        }
+        log.info(f"Workflow {session_id} completed successfully")
+        
+    except Exception as e:
+        log.error(f"Error in background workflow: {e}", exc_info=True)
+        workflow_state.update_status("failed")
+        workflow_results[session_id] = {"status": "failed", "error": str(e)}
+
+
 @router.post("/start")
 async def start_workflow(
+    background_tasks: BackgroundTasks,
     document: UploadFile = File(...),
     framework_structure_zip: Optional[UploadFile] = File(None),
     application_url: Optional[str] = Form(None),
@@ -95,82 +145,26 @@ async def start_workflow(
             "agent5_output": None,
             "zip_data": None,
             "zip_file_path": None,
-            "current_agent": "agent1",
+            "current_agent": "ui_reader",
             "status": "initialized",
             "error": None,
         }
-        app = get_workflow_app()
-        final_state = await app.ainvoke(initial_state)
-        if final_state.get("status") == "failed":
-            error_msg = final_state.get("error", "Workflow execution failed")
-            log.error(f"LangGraph workflow failed: {error_msg}")
-            raise HTTPException(status_code=500, detail=error_msg)
-        workflow_state.update_status("completed")
-        zip_data = final_state.get("zip_data")
-        if not zip_data:
-            raise HTTPException(status_code=500, detail="Failed to generate ZIP file")
-        base_name = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
-        zip_file_name = f"{base_name}.zip"
-        workflow_folder_path = workflow_state.get_base_path()
-        agent4_output = final_state.get("agent4_output", {})
-        generated_test_folder = agent4_output.get("test_folder")
-
-        async def cleanup_workflow_folder():
-            try:
-                import asyncio
-                import json
-
-                await asyncio.sleep(10)
-                if not workflow_folder_path:
-                    return
-                abs_path = (
-                    workflow_folder_path.resolve() if workflow_folder_path else None
-                )
-                if abs_path and abs_path.exists():
-                    state_file = abs_path / "workflow_state.json"
-                    if state_file.exists():
-                        try:
-                            with open(state_file, "r", encoding="utf-8") as f:
-                                state = json.load(f)
-                            if state.get("status") == "failed":
-                                log.warning(
-                                    f"Workflow failed, retaining artifacts for debugging at {abs_path}"
-                                )
-                                return
-                        except Exception as e:
-                            log.warning(
-                                f"Could not read state file during cleanup check: {e}"
-                            )
-                            return
-                    if generated_test_folder:
-                        log.info(
-                            f"[DEBUG] Would cleanup test folder: {generated_test_folder}"
-                        )
-                    log.info(f"[DEBUG] Would cleanup workflow folder: {abs_path}")
-                elif workflow_folder_path.exists():
-                    log.info(
-                        f"[DEBUG] Would cleanup workflow folder (fallback): {workflow_folder_path}"
-                    )
-            except Exception as e:
-                log.error(
-                    f"Error cleaning up workflow folder {workflow_folder_path}: {e}"
-                )
-
-        import re
-
-        safe_zip_name = re.sub("[^\\w\\-_.]", "_", zip_file_name)
-        if not safe_zip_name.endswith(".zip"):
-            safe_zip_name += ".zip"
-        return Response(
-            content=zip_data,
-            media_type="application/zip",
-            headers={
-                "Content-Disposition": f'attachment; filename="{safe_zip_name}"',
-                "Content-Length": str(len(zip_data)),
-                "X-Session-Id": session_id,
-            },
-            background=BackgroundTasks([cleanup_workflow_folder]),
-        )
+        
+        workflow_results[session_id] = {"status": "running"}
+        
+        asyncio.create_task(run_workflow_background(
+            initial_state,
+            session_id,
+            file_name,
+            workflow_state
+        ))
+        
+        return {
+            "success": True,
+            "session_id": session_id,
+            "status": "started",
+            "message": "Workflow started in background. Poll /api/workflow/status/{session_id} for updates."
+        }
     except HTTPException:
         raise
     except ValueError as e:
@@ -181,63 +175,41 @@ async def start_workflow(
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
-@router.post("/agent1-process")
-async def agent1_process(
-    document: UploadFile = File(...),
-    application_url: str = Form(...),
-    framework: str = Form(...),
-    email: str = Form(...),
-):
+@router.get("/download/{session_id}")
+async def download_workflow_result(session_id: str, email: str = Query(...)):
     try:
-        log.info("Agent 1 process API called")
-        from services.langgraph_agents import agent1_ui_reader
-
-        file_name = document.filename or "test_document"
-        file_buffer = await document.read()
-        if framework not in ["playwright", "selenium", "qaf"]:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid framework: {framework}. Supported: playwright, selenium, qaf",
-            )
-        result = await agent1_ui_reader.process_agent1(
-            file_buffer, file_name, application_url, email
+        result = workflow_results.get(session_id)
+        
+        if not result:
+            raise HTTPException(status_code=404, detail="Workflow result not found")
+        
+        if result.get("status") == "running":
+            raise HTTPException(status_code=202, detail="Workflow still in progress")
+        
+        if result.get("status") == "failed":
+            raise HTTPException(status_code=500, detail=result.get("error", "Workflow failed"))
+        
+        zip_data = result.get("zip_data")
+        zip_file_name = result.get("zip_file_name", "test_scripts.zip")
+        
+        if not zip_data:
+            raise HTTPException(status_code=500, detail="No ZIP data available")
+        
+        del workflow_results[session_id]
+        
+        return Response(
+            content=zip_data,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{zip_file_name}"',
+                "Content-Length": str(len(zip_data)),
+                "X-Session-Id": session_id,
+            },
         )
-        result["framework"] = framework
-        result["success"] = True
-        return result
     except HTTPException:
         raise
-    except ValueError as e:
-        log.error(f"Validation error in Agent 1: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        log.error(f"Error in Agent 1: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
-
-
-@router.post("/agent2-process")
-async def agent2_process(document: UploadFile = File(...), email: str = Form(...)):
-    try:
-        log.info("Agent 2 process API called")
-        from services.langgraph_agents import agent1_ui_reader, agent2_test_case_reader
-
-        file_name = document.filename or "test_document"
-        file_buffer = await document.read()
-        agent1_output = await agent1_ui_reader.process_agent1(
-            file_buffer, file_name, None, email
-        )
-        agent2_output = await agent2_test_case_reader.process_agent2(agent1_output)
-        result = {
-            "success": True,
-            "agent1_output": agent1_output,
-            "agent2_output": agent2_output,
-        }
-        return result
-    except ValueError as e:
-        log.error(f"Validation error in Agent 2: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        log.error(f"Error in Agent 2: {e}", exc_info=True)
+        log.error(f"Error downloading workflow result: {e}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
@@ -247,24 +219,21 @@ async def get_workflow_status(session_id: str, email: str = Query(...)):
         workflow_state = WorkflowState(email, session_id, create_if_missing=False)
         if not workflow_state.state_file.exists():
             raise HTTPException(status_code=404, detail="Workflow session not found")
+        workflow_state.reload_state()
         status = workflow_state.get_status()
         agent_outputs = {}
         agent_details = {}
-        for agent_name in [
-            "agent1",
-            "agent2",
-            "agent3",
-            "agent4",
-            "agent4_sub",
-            "agent5",
-        ]:
+        
+        agent_names = ["ui_reader", "generator", "script_evaluator", "reporter"]
+        
+        for agent_name in agent_names:
             agent_data = workflow_state.state.get("agents", {}).get(agent_name, {})
             output = agent_data.get("output")
             agent_status = agent_data.get("status")
-            if output or agent_status in ["completed", "failed"]:
+            if output or agent_status in ["completed", "failed", "running"]:
                 agent_info = {
                     "completed": agent_status == "completed"
-                    or (output is not None and agent_status != "failed"),
+                    or (output is not None and agent_status != "failed" and agent_status != "running"),
                     "failed": agent_status == "failed",
                     "running": agent_status == "running",
                     "status": agent_status,
@@ -278,17 +247,31 @@ async def get_workflow_status(session_id: str, email: str = Query(...)):
                     agent_details[agent_name] = output
                 elif agent_status == "failed":
                     agent_details[agent_name] = {"error": agent_data.get("error")}
+        
+        for agent_name in agent_names:
+            if agent_name not in agent_outputs:
+                agent_data = workflow_state.state.get("agents", {}).get(agent_name, {})
+                if agent_data.get("status") == "running":
+                    agent_outputs[agent_name] = {
+                        "completed": False,
+                        "failed": False,
+                        "running": True,
+                        "status": "running",
+                    }
+        
         current_agent = None
         if status.endswith("_running"):
             current_agent = status.replace("_running", "")
+        elif status.endswith("_completed"):
+            current_agent = status.replace("_completed", "")
         elif status == "initialized":
-            current_agent = "agent1"
+            current_agent = "ui_reader"
         elif status == "completed":
             current_agent = None
         elif status == "failed":
             current_agent = None
         else:
-            for agent_name in ["agent1", "agent2", "agent3", "agent4", "agent5"]:
+            for agent_name in agent_names:
                 if agent_name not in agent_outputs:
                     current_agent = agent_name
                     break

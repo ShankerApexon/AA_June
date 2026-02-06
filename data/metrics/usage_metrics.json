@@ -15,7 +15,8 @@
     "cypress": 0,
     "appium": 0,
     "qaf": 0,
-    "manual": 0
+    "manual": 0,
+    "existing_artifacts": 4
   },
   "by_domain": {
     "Hospitality": 40,
@@ -55,8 +56,16 @@
       "jira": 0,
       "amplify": 95,
       "scripts": 0
+    },
+    "2026-02-05": {
+      "test_cases": 0,
+      "paste": 0,
+      "upload": 0,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 4
     }
   },
   "first_activity_date": "2026-01-30",
-  "last_updated": "2026-02-02T12:52:11.113601"
+  "last_updated": "2026-02-05T20:04:52.171180"
 }

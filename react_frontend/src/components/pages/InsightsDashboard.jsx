@@ -97,7 +97,8 @@ function InsightsDashboard() {
         cypress: 'bg-gray-700',
         appium: 'bg-purple-600',
         qaf: 'bg-red-400',
-        manual: 'bg-slate-500'
+        manual: 'bg-slate-500',
+        existing_artifacts: 'bg-pink-500'
     }
 
     return (
@@ -236,7 +237,7 @@ function InsightsDashboard() {
                         </div>
 
                         <div className="grid grid-cols-3 gap-3">
-                            {['selenium', 'playwright', 'cypress', 'appium', 'qaf', 'manual'].map((framework) => {
+                            {['selenium', 'playwright', 'cypress', 'appium', 'qaf', 'manual', 'existing_artifacts'].map((framework) => {
                                 const count = scriptsData[framework] || 0
                                 return (
                                     <div
@@ -245,7 +246,9 @@ function InsightsDashboard() {
                                     >
                                         <div className={`w-2 h-2 rounded-full ${frameworkColors[framework]} mx-auto mb-2`}></div>
                                         <p className="text-lg font-bold text-gray-800">{formatNumber(count)}</p>
-                                        <p className="text-xs text-gray-500 capitalize">{framework}</p>
+                                        <p className="text-xs text-gray-500 capitalize">
+                                            {framework === 'existing_artifacts' ? 'Existing Artifacts' : framework}
+                                        </p>
                                     </div>
                                 )
                             })}
