@@ -125,3 +125,4 @@ stop_servers.py
 !Parivartak/parivartak-azure-open-ai-client/build/
 to_delete*
 playwright_agents_test*
+data*
