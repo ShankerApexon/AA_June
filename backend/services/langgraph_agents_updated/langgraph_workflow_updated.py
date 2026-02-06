@@ -27,7 +27,10 @@ async def call_ui_reader(state: WorkflowStateTypedDict) -> Dict[str, Any]:
             workflow_state.start_agent_execution("ui_reader")
         output = await agent_ui_reader.process_ui_reader(state)
         if workflow_state and output:
-            workflow_state.update_agent_output("ui_reader", output)
+            if output.get("status") == "failed":
+                workflow_state.mark_agent_failed("ui_reader", output.get("error", "Unknown error"))
+            else:
+                workflow_state.update_agent_output("ui_reader", output)
         return output
     except Exception as e:
         if workflow_state:
@@ -45,7 +48,10 @@ async def call_generator(state: WorkflowStateTypedDict) -> Dict[str, Any]:
             workflow_state.start_agent_execution("generator")
         output = await agent_test_generator.process_test_generator(state)
         if workflow_state and output:
-            workflow_state.update_agent_output("generator", output)
+            if output.get("status") == "failed":
+                workflow_state.mark_agent_failed("generator", output.get("error", "Unknown error"))
+            else:
+                workflow_state.update_agent_output("generator", output)
         return output
     except Exception as e:
         if workflow_state:
@@ -63,7 +69,10 @@ async def call_evaluator(state: WorkflowStateTypedDict) -> Dict[str, Any]:
             workflow_state.start_agent_execution("script_evaluator")
         output = await agent_script_evaluator.process_script_evaluator(state)
         if workflow_state and output:
-            workflow_state.update_agent_output("script_evaluator", output)
+            if output.get("status") == "failed":
+                workflow_state.mark_agent_failed("script_evaluator", output.get("error", "Unknown error"))
+            else:
+                workflow_state.update_agent_output("script_evaluator", output)
         return output
     except Exception as e:
         if workflow_state:
@@ -92,7 +101,10 @@ async def call_reporter(state: WorkflowStateTypedDict) -> Dict[str, Any]:
             workflow_state.start_agent_execution("reporter")
         output = await agent_reporter.process_reporter(state)
         if workflow_state and output:
-            workflow_state.update_agent_output("reporter", output)
+            if output.get("status") == "failed":
+                workflow_state.mark_agent_failed("reporter", output.get("error", "Unknown error"))
+            else:
+                workflow_state.update_agent_output("reporter", output)
         return output
     except Exception as e:
         if workflow_state:
