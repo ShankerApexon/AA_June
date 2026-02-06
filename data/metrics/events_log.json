@@ -1357,5 +1357,16 @@
     "user_story_id": "Unknown",
     "username": "Admin",
     "timestamp": "2026-02-05T20:04:52.171157"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-15",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-06T14:35:11.021126"
   }
 ]
