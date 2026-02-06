@@ -44,11 +44,11 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
                     if "node_modules" in dirs:
                         dirs.remove("node_modules")
                         
-                    # for file in files:
-                    #     file_path = Path(root) / file
-                    #     # Calculate relative path for zip structure
-                    #     rel_path = file_path.relative_to(exec_path)
-                    #     zip_file.write(file_path, arcname=f"scripts/{rel_path}")
+                    for file in files:
+                        file_path = Path(root) / file
+                        # Calculate relative path for zip structure
+                        rel_path = file_path.relative_to(exec_path)
+                        zip_file.write(file_path, arcname=f"{rel_path}")
             
             # Add detailed logs for each test
             for res in results:

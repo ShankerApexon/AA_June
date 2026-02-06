@@ -316,6 +316,17 @@ async def process_test_generator(state: Dict[str, Any]) -> Dict[str, Any]:
         # destination_folder = "generated_artifacts\\generated_tests\\test-cases-gfg-small"
         # zip_data = zip_and_send_folder(destination_folder, "project.zip", cleanup=False)
         
+        # Track usage metrics
+        try:
+            from services.metrics_service import track_script_generation
+            track_script_generation(
+                framework="existing_artifacts",
+                test_case_count=len(enriched_test_cases) if enriched_test_cases else 0,
+                username=state.get("email", "unknown")
+            )
+        except Exception as e:
+            log.warning(f"Failed to track metrics: {e}")
+
         updated_state = state.copy()
         updated_state.update({
             "destination_folder": destination_folder,
