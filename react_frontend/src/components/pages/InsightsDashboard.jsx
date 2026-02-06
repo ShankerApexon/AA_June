@@ -106,7 +106,7 @@ function InsightsDashboard() {
             <div className="p-6 max-w-7xl mx-auto">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-800">Dashboard</h1>
+                        <h1 className="text-3xl font-bold text-gray-800">AssureAlpha Usage Dashboard</h1>
                         <p className="text-gray-500 text-sm mt-0.5">Track your test case generation and automation metrics</p>
                     </div>
 
