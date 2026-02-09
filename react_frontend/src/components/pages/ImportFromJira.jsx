@@ -551,11 +551,15 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
       // Handle string formatted_user_story
       if (typeof formattedUserStory === 'string') {
-        try {
-          formattedUserStory = JSON.parse(formattedUserStory)
-        } catch (e) {
-          console.error('Failed to parse formatted_user_story:', e)
+        if (formattedUserStory.startsWith('Error:') || !formattedUserStory.startsWith('{')) {
           formattedUserStory = {}
+        } else {
+          try {
+            formattedUserStory = JSON.parse(formattedUserStory)
+          } catch (e) {
+            console.warn('Could not parse formatted_user_story, using empty object')
+            formattedUserStory = {}
+          }
         }
       }
 

@@ -1381,16 +1381,27 @@ def update_jira_with_test_cases_enhanced(request: Dict[str, Any]):
                 full_description_adf = create_adf_content(full_description_text)
                 requested_issue_type = jira_settings.get("issue_type", "Sub-task")
                 issue_type_to_use = None
-                if requested_issue_type in available_issue_types:
-                    issue_type_to_use = requested_issue_type
-                else:
+                
+                def normalize_type(t):
+                    return t.lower().replace(" ", "").replace("-", "")
+                
+                requested_normalized = normalize_type(requested_issue_type)
+                for avail_type in available_issue_types:
+                    if normalize_type(avail_type) == requested_normalized:
+                        issue_type_to_use = avail_type
+                        break
+                
+                if not issue_type_to_use:
                     fallback_types = ["Task", "Sub-task", "Bug", "Story"]
                     for fallback_type in fallback_types:
-                        if fallback_type in available_issue_types:
-                            issue_type_to_use = fallback_type
-                            log.info(
-                                f"Debug: Using fallback issue type: {fallback_type} (requested: {requested_issue_type} not available)"
-                            )
+                        for avail_type in available_issue_types:
+                            if normalize_type(avail_type) == normalize_type(fallback_type):
+                                issue_type_to_use = avail_type
+                                log.info(
+                                    f"Debug: Using fallback issue type: {avail_type} (requested: {requested_issue_type} not available)"
+                                )
+                                break
+                        if issue_type_to_use:
                             break
                     if not issue_type_to_use and available_issue_types:
                         issue_type_to_use = available_issue_types[0]
@@ -1618,10 +1629,21 @@ def update_jira_with_test_cases_enhanced(request: Dict[str, Any]):
                 log.info(f"Debug: Executing bulk creation for {len(bulk_fields_list)} issues")
                 bulk_results = jira.create_issues(field_list=bulk_fields_list)
                 
-                for i, new_issue in enumerate(bulk_results):
+                for i, result in enumerate(bulk_results):
                     test_case = bulk_test_cases_list[i] if i < len(bulk_test_cases_list) else {"title": "Unknown"}
                     
-                    if new_issue:
+                    new_issue = None
+                    if isinstance(result, dict):
+                        error_msg = result.get('error')
+                        if error_msg:
+                            log.error(f"Bulk creation failed for {test_case['title']}: {error_msg}")
+                            failed_issues.append({"title": test_case["title"], "error": str(error_msg)})
+                            continue
+                        new_issue = result.get('issue')
+                    else:
+                        new_issue = result
+                    
+                    if new_issue and hasattr(new_issue, 'key'):
                         log.info(f"Bulk created {new_issue.key} for {test_case['title']}")
                         
                         link_created = False
@@ -1650,7 +1672,7 @@ def update_jira_with_test_cases_enhanced(request: Dict[str, Any]):
                             "parent_story": jira_story_key,
                         })
                     else:
-                        failed_issues.append({"title": test_case["title"], "error": "Bulk creation returned None"})
+                        failed_issues.append({"title": test_case["title"], "error": "Bulk creation returned invalid result"})
             except Exception as e:
                 log.error(f"Bulk creation failed: {e}")
                 for tc in bulk_test_cases_list:

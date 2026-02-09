@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from typing import Dict, List, Optional
@@ -52,9 +53,12 @@ class PlaywrightScraper:
             "--no-zygote",
             "--disable-gpu",
         ]
+        headless_env = os.environ.get("PLAYWRIGHT_HEADLESS", "true").lower()
+        is_headless = headless_env != "false"
+        log.info(f"Launching browser in {'headless' if is_headless else 'headed'} mode")
         try:
             self.browser = await playwright.chromium.launch(
-                headless=False, args=browser_args
+                headless=is_headless, args=browser_args
             )
         except Exception as e:
             if "Executable doesn't exist" in str(e) or "browsers" in str(e).lower():
@@ -66,7 +70,7 @@ class PlaywrightScraper:
                         [sys.executable, "-m", "playwright", "install", "chromium"]
                     )
                     self.browser = await playwright.chromium.launch(
-                        headless=False, args=browser_args
+                        headless=is_headless, args=browser_args
                     )
                     log.info("Playwright browser installed and launched successfully")
                 except Exception as install_error:

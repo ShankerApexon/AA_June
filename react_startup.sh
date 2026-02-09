@@ -100,6 +100,24 @@ echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Dependencies verified successfully"
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Gunicorn version: $(python -c 'import gunicorn; print(gunicorn.__version__)' 2>/dev/null || echo 'unknown')"
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Uvicorn version: $(python -c 'import uvicorn; print(uvicorn.__version__)' 2>/dev/null || echo 'unknown')"
 
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Setting up Playwright for browser automation..."
+PLAYWRIGHT_CACHE_DIR="${HOME}/.cache/ms-playwright"
+if [ -d "$PLAYWRIGHT_CACHE_DIR/chromium-1140" ] && [ -f "$PLAYWRIGHT_CACHE_DIR/chromium-1140/chrome-linux/chrome" ]; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright Chromium already installed, skipping"
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright system dependencies..."
+    playwright install-deps chromium 2>/dev/null || python -m playwright install-deps chromium 2>/dev/null || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: playwright install-deps failed"
+    
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright Chromium browser..."
+    playwright install chromium 2>/dev/null || python -m playwright install chromium 2>/dev/null || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: playwright install chromium failed"
+    
+    if [ -f "$PLAYWRIGHT_CACHE_DIR/chromium-1140/chrome-linux/chrome" ]; then
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright Chromium installed successfully"
+    else
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: Playwright Chromium browser not found after installation"
+    fi
+fi
+
 # Start Parivartak services in background AFTER Gunicorn starts
 start_parivartak() {
     sleep 15  # Wait for Gunicorn to fully start
