@@ -91,6 +91,8 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         # 1. Install Dependencies
         if "node_modules" not in os.listdir(destination_folder):
             install_res = await install_dependencies(destination_folder)
+            playwright_install_res = run_command("npx playwright install", destination_folder)
+
             # install_res = await subprocess.run("npm install", cwd=destination_folder, shell=True, capture_output=True, text=True, check=True)
             if install_res["returncode"] != 0:
                 log.error(f"npm install failed: stderr={install_res['stderr']}, stdout={install_res['stdout']}")
