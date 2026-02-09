@@ -105,11 +105,17 @@ echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Setting up Playwright for browser autom
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUNDLED_LIBS_DIR=""
 
-if [ -d "$SCRIPT_DIR/../playwright_libs" ]; then
+if [ -d "$SCRIPT_DIR/playwright_libs" ]; then
+    BUNDLED_LIBS_DIR="$SCRIPT_DIR/playwright_libs"
+elif [ -d "$SCRIPT_DIR/../playwright_libs" ]; then
     BUNDLED_LIBS_DIR="$SCRIPT_DIR/../playwright_libs"
-elif [ -d "/tmp/8de*/playwright_libs" ]; then
-    BUNDLED_LIBS_DIR=$(find /tmp -maxdepth 2 -type d -name "playwright_libs" 2>/dev/null | head -1)
-elif [ -d "../playwright_libs" ]; then
+else
+    TMP_PW=$(find /tmp -maxdepth 2 -type d -name "playwright_libs" 2>/dev/null | head -1)
+    if [ -n "$TMP_PW" ] && [ -d "$TMP_PW" ]; then
+        BUNDLED_LIBS_DIR="$TMP_PW"
+    fi
+fi
+if [ -z "$BUNDLED_LIBS_DIR" ] && [ -d "../playwright_libs" ]; then
     BUNDLED_LIBS_DIR="../playwright_libs"
 fi
 
@@ -132,11 +138,15 @@ if [ -n "$BUNDLED_LIBS_DIR" ] && [ -d "$BUNDLED_LIBS_DIR" ]; then
     if [ -d "$BUNDLED_LIBS_DIR/usr/share/fonts" ]; then
         export FONTCONFIG_PATH="$BUNDLED_LIBS_DIR/usr/share/fonts"
     fi
-else
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - No bundled libraries found, attempting apt-get install..."
+fi
+
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright system dependencies (install-deps)..."
+python -m playwright install-deps 2>&1 || true
+
+if [ -z "$BUNDLED_LIBS_DIR" ] || [ ! -d "$BUNDLED_LIBS_DIR" ]; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - No bundled libs; attempting apt-get for Chromium deps..."
     export DEBIAN_FRONTEND=noninteractive
     apt-get update 2>/dev/null || true
-    
     (apt-get install -y --no-install-recommends \
         libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 \
         libcups2 libdrm2 libxcb1 libx11-xcb1 libxcursor1 libxkbcommon0 \
@@ -167,11 +177,11 @@ else
         2>/dev/null) || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: apt-get install failed (may need root)"
 fi
 
-echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright browsers..."
-python -m playwright install chromium 2>/dev/null || npx playwright install chromium 2>/dev/null || {
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Browser install failed, trying with deps..."
-    python -m playwright install --with-deps chromium 2>/dev/null || true
-}
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright Chromium (with-deps first for Azure)..."
+if ! python -m playwright install --with-deps chromium 2>&1; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - install --with-deps failed, trying chromium only..."
+    python -m playwright install chromium 2>&1 || npx playwright install chromium 2>/dev/null || true
+fi
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright setup complete"
 
 # Start Parivartak services in background AFTER Gunicorn starts
