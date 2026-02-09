@@ -490,64 +490,62 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           const isRunning = agentStatus === 'running'
 
           return (
-            <div key={agentKey} className="relative h-32">
-              <div
-                className={`${config.color} rounded-lg p-4 border-2 transition-all duration-300 ease-in-out ${isRunning
-                  ? 'absolute -inset-x-32 -inset-y-16 z-50 shadow-2xl scale-110 bg-white border-blue-500 h-auto min-h-[calc(100%+8rem)] flex flex-col justify-center transform origin-center'
-                  : `absolute inset-0 z-0 ${agentStatus === 'completed'
-                    ? 'border-green-500'
+            <div
+              key={agentKey}
+              className={`rounded-lg p-4 border-2 transition-all duration-300 ${isRunning
+                  ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-300 ring-opacity-50 animate-pulse'
+                  : agentStatus === 'completed'
+                    ? `${config.color} border-green-500`
                     : agentStatus === 'failed'
-                      ? 'border-red-500'
-                      : 'border-gray-300'
-                  }`
-                  }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">{config.icon}</span>
-                    <div>
-                      <div className="font-semibold text-gray-800">{config.name}</div>
-                      <div className="text-xs text-gray-600">{config.description}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {getStatusIcon(agentStatus)}
-                    <span className="text-sm font-medium text-gray-700">
-                      {getStatusText(agentStatus)}
-                    </span>
+                      ? `${config.color} border-red-500 bg-red-50`
+                      : `${config.color} border-gray-300`
+                }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">{config.icon}</span>
+                  <div>
+                    <div className="font-semibold text-gray-800">{config.name}</div>
+                    <div className="text-xs text-gray-600">{config.description}</div>
                   </div>
                 </div>
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(agentStatus)}
+                  <span className="text-sm font-medium text-gray-700">
+                    {getStatusText(agentStatus)}
+                  </span>
+                </div>
+              </div>
 
-                <div className="transition-all duration-500">
-                  {isRunning ? (
-                    <div className="mt-3 p-3 bg-blue-50 bg-opacity-80 rounded border border-blue-100">
-                      <div className="flex items-center gap-3 text-blue-800 font-mono text-sm mb-2">
-                        <div className="relative flex h-3 w-3 flex-shrink-0">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
-                        </div>
-                        <span className="font-bold truncate">{agentDetails || 'Processing...'}</span>
+              <div className="transition-all duration-500">
+                {isRunning ? (
+                  <div className="mt-3 p-3 bg-blue-100 rounded border border-blue-200">
+                    <div className="flex items-center gap-3 text-blue-800 font-mono text-sm mb-2">
+                      <div className="relative flex h-3 w-3 flex-shrink-0">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
                       </div>
-                      <div className="w-full bg-blue-200 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className="bg-blue-600 h-full rounded-full"
-                          style={{
-                            animation: 'indeterminate 1.5s infinite linear',
-                            width: '30%',
-                            transformOrigin: '0% 50%',
-                          }}
-                        >
-                        </div>
+                      <span className="font-bold truncate">{agentDetails || 'Processing...'}</span>
+                    </div>
+                    <div className="w-full bg-blue-200 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className="bg-blue-600 h-full rounded-full"
+                        style={{
+                          animation: 'indeterminate 1.5s infinite linear',
+                          width: '30%',
+                          transformOrigin: '0% 50%',
+                        }}
+                      >
                       </div>
                     </div>
-                  ) : (
-                    agentDetails && (
-                      <div className="text-xs text-gray-600 mt-2 transition-opacity duration-300 line-clamp-3">
-                        {agentDetails}
-                      </div>
-                    )
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  agentDetails && (
+                    <div className="text-xs text-gray-600 mt-2 transition-opacity duration-300 line-clamp-3">
+                      {agentDetails}
+                    </div>
+                  )
+                )}
               </div>
             </div>
           )
