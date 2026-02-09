@@ -36,7 +36,33 @@ definitions:
             source antenv/bin/activate
             pip install --upgrade pip
             pip install -r ../requirements.txt
+            pip install playwright
+            playwright install chromium
             deactivate
+            cd ..
+          - |
+            echo "=== BUNDLE PLAYWRIGHT SYSTEM DEPENDENCIES ==="
+            mkdir -p playwright_libs
+            cd playwright_libs
+            apt-get download \
+              libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 \
+              libcups2 libdrm2 libxcb1 libx11-xcb1 libxcursor1 libxkbcommon0 \
+              libx11-6 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 \
+              libxshmfence1 libgbm1 libpango-1.0-0 libpangocairo-1.0-0 libcairo2 \
+              libcairo-gobject2 libasound2 libatspi2.0-0 libdbus-1-3 libgtk-3-0 \
+              libgtk-4-1 libgdk-pixbuf-2.0-0 libenchant-2-2 libsecret-1-0 \
+              libhyphen0 libgles2 libvpx7 libxslt1.1 libgstreamer1.0-0 \
+              libgstreamer-plugins-base1.0-0 libgstreamer-plugins-bad1.0-0 \
+              libgraphene-1.0-0 libevent-2.1-7 libopus0 libharfbuzz-icu0 \
+              libwebpdemux2 libwebpmux3 libmanette-0.2-0 \
+              libwayland-client0 libwayland-server0 libxrender1 libxi6 libxtst6 \
+              fonts-liberation 2>/dev/null || true
+            for deb in *.deb; do
+              [ -f "$deb" ] && dpkg-deb -x "$deb" . 2>/dev/null || true
+            done
+            rm -f *.deb 2>/dev/null || true
+            echo "Bundled libraries:"
+            find . -name "*.so*" | head -20
             cd ..
           - |
             echo "=== MERGE FRONTEND INTO BACKEND STATIC FOLDER ==="
@@ -102,6 +128,8 @@ definitions:
             unzip -l deploy.zip | grep "app.setting.json" || echo "WARNING: app.setting.json not found in zip!"
             echo "Checking for credential files:"
             unzip -l deploy.zip | grep "encrypted_credentials.json" || echo "INFO: No encrypted_credentials.json (will be created on first run)"
+            echo "Checking for bundled Playwright libraries:"
+            unzip -l deploy.zip | grep "playwright_libs" | head -10 || echo "WARNING: playwright_libs not found in zip!"
             unzip -l deploy.zip | grep "encryption_key.key" || echo "INFO: No encryption_key.key (will be created on first run)"
         artifacts:
           - deploy.zip
@@ -496,14 +524,14 @@ definitions:
               echo "Please set this repository variable in Bitbucket"
               exit 1
             fi
-            
+
             mkdir -p ~/.ssh
-            
+
             # Decode base64 encoded SSH key (required format for Bitbucket)
             echo "$AWS_EC2_SSH_KEY" | base64 -d > ~/.ssh/ec2_key.pem
-            
+
             chmod 600 ~/.ssh/ec2_key.pem
-            
+
             # Verify key format
             echo "Verifying SSH key..."
             echo "First line: $(head -1 ~/.ssh/ec2_key.pem)"
@@ -515,21 +543,21 @@ definitions:
               echo "To encode your key, run: base64 -w 0 your-key.pem"
               exit 1
             fi
-            
+
             EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
             EC2_USER="${AWS_EC2_USER:-ubuntu}"
             APP_DIR="${AWS_EC2_APP_DIR:-/home/ubuntu/AssureAlpha-Agentic}"
-            
+
             echo "EC2 Host: $EC2_HOST"
             echo "EC2 User: $EC2_USER"
             echo "App Directory: $APP_DIR"
-            
+
             ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           - |
             echo "=== TEST SSH CONNECTION ==="
             EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
             EC2_USER="${AWS_EC2_USER:-ubuntu}"
-            
+
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no -o ConnectTimeout=30 \
               "${EC2_USER}@${EC2_HOST}" "echo 'SSH connection successful'" || {
               echo "ERROR: SSH connection failed"
@@ -540,11 +568,11 @@ definitions:
             EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
             EC2_USER="${AWS_EC2_USER:-ubuntu}"
             APP_DIR="${AWS_EC2_APP_DIR:-/home/ubuntu/AssureAlpha-Agentic}"
-            
+
             echo "Creating app directory on EC2..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "mkdir -p ${APP_DIR}"
-            
+
             echo "Syncing files to EC2 (this may take a few minutes)..."
             rsync -avz --progress \
               --exclude 'node_modules' \
@@ -559,18 +587,18 @@ definitions:
               --exclude '.vscode' \
               -e "ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no" \
               ./ "${EC2_USER}@${EC2_HOST}:${APP_DIR}/"
-            
+
             echo "Files synced successfully"
           - |
             echo "=== RUN DEPLOYMENT SCRIPT ON EC2 ==="
             EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
             EC2_USER="${AWS_EC2_USER:-ubuntu}"
             APP_DIR="${AWS_EC2_APP_DIR:-/home/ubuntu/AssureAlpha-Agentic}"
-            
+
             echo "Making deployment script executable..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "chmod +x ${APP_DIR}/deploy_aws_ec2.sh"
-            
+
             echo "Running deployment script on EC2..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "cd ${APP_DIR} && bash deploy_aws_ec2.sh" || {
@@ -581,7 +609,7 @@ definitions:
             echo "=== VERIFY DEPLOYMENT ==="
             EC2_HOST="${AWS_EC2_HOST:-43.205.118.130}"
             EC2_USER="${AWS_EC2_USER:-ubuntu}"
-            
+
             echo "Checking service status on EC2..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "
@@ -644,14 +672,14 @@ definitions:
               echo "Please set this repository variable in Bitbucket"
               exit 1
             fi
-            
+
             mkdir -p ~/.ssh
-            
+
             # Decode base64 encoded SSH key (required format for Bitbucket)
             echo "$AWS_EC2_SSH_KEY_UAT" | base64 -d > ~/.ssh/ec2_key.pem
-            
+
             chmod 600 ~/.ssh/ec2_key.pem
-            
+
             # Verify key format
             echo "Verifying SSH key..."
             echo "First line: $(head -1 ~/.ssh/ec2_key.pem)"
@@ -664,21 +692,21 @@ definitions:
               exit 1
             fi
             chmod 600 ~/.ssh/ec2_key.pem
-            
+
             EC2_HOST="${AWS_EC2_HOST_UAT}"
             EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
             APP_DIR="${AWS_EC2_APP_DIR_UAT:-/home/ubuntu/AssureAlpha-Agentic}"
-            
+
             echo "EC2 Host: $EC2_HOST"
             echo "EC2 User: $EC2_USER"
             echo "App Directory: $APP_DIR"
-            
+
             ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           - |
             echo "=== TEST SSH CONNECTION ==="
             EC2_HOST="${AWS_EC2_HOST_UAT}"
             EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
-            
+
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no -o ConnectTimeout=30 \
               "${EC2_USER}@${EC2_HOST}" "echo 'SSH connection successful'" || {
               echo "ERROR: SSH connection failed"
@@ -689,11 +717,11 @@ definitions:
             EC2_HOST="${AWS_EC2_HOST_UAT}"
             EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
             APP_DIR="${AWS_EC2_APP_DIR_UAT:-/home/ubuntu/AssureAlpha-Agentic}"
-            
+
             echo "Creating app directory on EC2..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "mkdir -p ${APP_DIR}"
-            
+
             echo "Syncing files to EC2 (this may take a few minutes)..."
             rsync -avz --progress \
               --exclude 'node_modules' \
@@ -708,18 +736,18 @@ definitions:
               --exclude '.vscode' \
               -e "ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no" \
               ./ "${EC2_USER}@${EC2_HOST}:${APP_DIR}/"
-            
+
             echo "Files synced successfully"
           - |
             echo "=== RUN DEPLOYMENT SCRIPT ON EC2 ==="
             EC2_HOST="${AWS_EC2_HOST_UAT}"
             EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
             APP_DIR="${AWS_EC2_APP_DIR_UAT:-/home/ubuntu/AssureAlpha-Agentic}"
-            
+
             echo "Making deployment script executable..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "chmod +x ${APP_DIR}/deploy_aws_ec2.sh"
-            
+
             echo "Running deployment script on EC2..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "cd ${APP_DIR} && bash deploy_aws_ec2.sh" || {
@@ -730,7 +758,7 @@ definitions:
             echo "=== VERIFY DEPLOYMENT ==="
             EC2_HOST="${AWS_EC2_HOST_UAT}"
             EC2_USER="${AWS_EC2_USER_UAT:-ubuntu}"
-            
+
             echo "Checking service status on EC2..."
             ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no \
               "${EC2_USER}@${EC2_HOST}" "
@@ -773,10 +801,10 @@ pipelines:
       - step: *build-step
       - parallel:
           - step: *deploy-step
-          - step: *deploy-aws-step  # AWS: Remove this line for Azure-only deployment
+          - step: *deploy-aws-step # AWS: Remove this line for Azure-only deployment
 
     assurealpha_uat:
       - step: *build-step
       - parallel:
           - step: *deploy-uat-step
-          - step: *deploy-aws-uat-step  # AWS: Remove this line for Azure-only deployment
+          - step: *deploy-aws-uat-step # AWS: Remove this line for Azure-only deployment
