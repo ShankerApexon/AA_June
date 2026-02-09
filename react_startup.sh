@@ -134,6 +134,7 @@ apt-get update 2>/dev/null || true
     libatspi2.0-0 \
     libdbus-1-3 \
     libgtk-3-0 \
+    libgtk-4-1 \
     libgdk-pixbuf2.0-0 \
     libenchant-2-2 \
     libsecret-1-0 \
@@ -141,6 +142,26 @@ apt-get update 2>/dev/null || true
     libgles2 \
     libvpx7 \
     libxslt1.1 \
+    libgstreamer1.0-0 \
+    libgstreamer-plugins-base1.0-0 \
+    libgstreamer-plugins-bad1.0-0 \
+    gstreamer1.0-plugins-good \
+    libgraphene-1.0-0 \
+    libevent-2.1-7 \
+    libopus0 \
+    libharfbuzz-icu0 \
+    libwebpdemux2 \
+    libwebpmux3 \
+    libavif15 \
+    libmanette-0.2-0 \
+    libwoff2dec1.0.2 \
+    libx264-164 \
+    flite1-dev \
+    libwayland-client0 \
+    libwayland-server0 \
+    libxrender1 \
+    libxi6 \
+    libxtst6 \
     fonts-liberation \
     2>/dev/null) || \
 (apt-get install -y --no-install-recommends \
@@ -171,6 +192,7 @@ apt-get update 2>/dev/null || true
     libatspi2.0-0t64 \
     libdbus-1-3 \
     libgtk-3-0 \
+    libgtk-4-1 \
     libgdk-pixbuf-2.0-0 \
     libenchant-2-2 \
     libsecret-1-0 \
@@ -178,6 +200,26 @@ apt-get update 2>/dev/null || true
     libgles2 \
     libvpx7 \
     libxslt1.1 \
+    libgstreamer1.0-0 \
+    libgstreamer-plugins-base1.0-0 \
+    libgstreamer-plugins-bad1.0-0 \
+    gstreamer1.0-plugins-good \
+    libgraphene-1.0-0 \
+    libevent-2.1-7 \
+    libopus0 \
+    libharfbuzz-icu0 \
+    libwebpdemux2 \
+    libwebpmux3 \
+    libavif15 \
+    libmanette-0.2-0 \
+    libwoff2dec1.0.2 \
+    libx264-164 \
+    flite1-dev \
+    libwayland-client0 \
+    libwayland-server0 \
+    libxrender1 \
+    libxi6 \
+    libxtst6 \
     fonts-liberation \
     2>/dev/null) || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: apt-get install failed (may need root)"
 
