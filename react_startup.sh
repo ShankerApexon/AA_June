@@ -101,22 +101,13 @@ echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Gunicorn version: $(python -c 'import g
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Uvicorn version: $(python -c 'import uvicorn; print(uvicorn.__version__)' 2>/dev/null || echo 'unknown')"
 
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Setting up Playwright for browser automation..."
-PLAYWRIGHT_CACHE_DIR="${HOME}/.cache/ms-playwright"
-if [ -d "$PLAYWRIGHT_CACHE_DIR/chromium-1140" ] && [ -f "$PLAYWRIGHT_CACHE_DIR/chromium-1140/chrome-linux/chrome" ]; then
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright Chromium already installed, skipping"
-else
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright system dependencies..."
-    playwright install-deps chromium 2>/dev/null || python -m playwright install-deps chromium 2>/dev/null || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: playwright install-deps failed"
-    
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright Chromium browser..."
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright browsers (this ensures correct version match)..."
+npx playwright install chromium --with-deps 2>/dev/null || python -m playwright install chromium 2>/dev/null || {
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - First attempt failed, trying with install-deps..."
+    playwright install-deps chromium 2>/dev/null || python -m playwright install-deps chromium 2>/dev/null || true
     playwright install chromium 2>/dev/null || python -m playwright install chromium 2>/dev/null || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: playwright install chromium failed"
-    
-    if [ -f "$PLAYWRIGHT_CACHE_DIR/chromium-1140/chrome-linux/chrome" ]; then
-        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright Chromium installed successfully"
-    else
-        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: Playwright Chromium browser not found after installation"
-    fi
-fi
+}
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright setup complete"
 
 # Start Parivartak services in background AFTER Gunicorn starts
 start_parivartak() {
