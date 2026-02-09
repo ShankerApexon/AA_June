@@ -101,11 +101,64 @@ echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Gunicorn version: $(python -c 'import g
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Uvicorn version: $(python -c 'import uvicorn; print(uvicorn.__version__)' 2>/dev/null || echo 'unknown')"
 
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Setting up Playwright for browser automation..."
-echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright browsers (this ensures correct version match)..."
-npx playwright install chromium --with-deps 2>/dev/null || python -m playwright install chromium 2>/dev/null || {
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - First attempt failed, trying with install-deps..."
-    playwright install-deps chromium 2>/dev/null || python -m playwright install-deps chromium 2>/dev/null || true
-    playwright install chromium 2>/dev/null || python -m playwright install chromium 2>/dev/null || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: playwright install chromium failed"
+
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright system dependencies via apt-get..."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update 2>/dev/null || true
+
+(apt-get install -y --no-install-recommends \
+    libglib2.0-0 \
+    libnss3 \
+    libnspr4 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libxcb1 \
+    libxkbcommon0 \
+    libx11-6 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxext6 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libpango-1.0-0 \
+    libcairo2 \
+    libasound2 \
+    libatspi2.0-0 \
+    libdbus-1-3 \
+    fonts-liberation \
+    2>/dev/null) || \
+(apt-get install -y --no-install-recommends \
+    libglib2.0-0t64 \
+    libnss3 \
+    libnspr4 \
+    libatk1.0-0t64 \
+    libatk-bridge2.0-0t64 \
+    libcups2t64 \
+    libdrm2 \
+    libxcb1 \
+    libxkbcommon0 \
+    libx11-6 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxext6 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libpango-1.0-0 \
+    libcairo2 \
+    libasound2t64 \
+    libatspi2.0-0t64 \
+    libdbus-1-3 \
+    fonts-liberation \
+    2>/dev/null) || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: apt-get install failed (may need root)"
+
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright browsers..."
+python -m playwright install chromium 2>/dev/null || npx playwright install chromium 2>/dev/null || {
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Browser install failed, trying with deps..."
+    python -m playwright install --with-deps chromium 2>/dev/null || true
 }
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright setup complete"
 
