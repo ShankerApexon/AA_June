@@ -16,7 +16,7 @@
     "appium": 0,
     "qaf": 0,
     "manual": 0,
-    "existing_artifacts": 4
+    "existing_artifacts": 8
   },
   "by_domain": {
     "Hospitality": 40,
@@ -72,8 +72,16 @@
       "jira": 0,
       "amplify": 0,
       "scripts": 0
+    },
+    "2026-02-09": {
+      "test_cases": 0,
+      "paste": 0,
+      "upload": 0,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 4
     }
   },
   "first_activity_date": "2026-01-30",
-  "last_updated": "2026-02-06T14:35:11.021139"
+  "last_updated": "2026-02-09T16:07:34.787233"
 }

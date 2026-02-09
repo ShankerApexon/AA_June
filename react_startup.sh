@@ -115,6 +115,8 @@ apt-get update 2>/dev/null || true
     libcups2 \
     libdrm2 \
     libxcb1 \
+    libx11-xcb1 \
+    libxcursor1 \
     libxkbcommon0 \
     libx11-6 \
     libxcomposite1 \
@@ -122,12 +124,23 @@ apt-get update 2>/dev/null || true
     libxext6 \
     libxfixes3 \
     libxrandr2 \
+    libxshmfence1 \
     libgbm1 \
     libpango-1.0-0 \
+    libpangocairo-1.0-0 \
     libcairo2 \
+    libcairo-gobject2 \
     libasound2 \
     libatspi2.0-0 \
     libdbus-1-3 \
+    libgtk-3-0 \
+    libgdk-pixbuf2.0-0 \
+    libenchant-2-2 \
+    libsecret-1-0 \
+    libhyphen0 \
+    libgles2 \
+    libvpx7 \
+    libxslt1.1 \
     fonts-liberation \
     2>/dev/null) || \
 (apt-get install -y --no-install-recommends \
@@ -139,6 +152,8 @@ apt-get update 2>/dev/null || true
     libcups2t64 \
     libdrm2 \
     libxcb1 \
+    libx11-xcb1 \
+    libxcursor1 \
     libxkbcommon0 \
     libx11-6 \
     libxcomposite1 \
@@ -146,12 +161,23 @@ apt-get update 2>/dev/null || true
     libxext6 \
     libxfixes3 \
     libxrandr2 \
+    libxshmfence1 \
     libgbm1 \
     libpango-1.0-0 \
+    libpangocairo-1.0-0 \
     libcairo2 \
+    libcairo-gobject2 \
     libasound2t64 \
     libatspi2.0-0t64 \
     libdbus-1-3 \
+    libgtk-3-0 \
+    libgdk-pixbuf-2.0-0 \
+    libenchant-2-2 \
+    libsecret-1-0 \
+    libhyphen0 \
+    libgles2 \
+    libvpx7 \
+    libxslt1.1 \
     fonts-liberation \
     2>/dev/null) || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: apt-get install failed (may need root)"
 
