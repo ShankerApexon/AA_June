@@ -13,7 +13,7 @@
     "appium": 0,
     "qaf": 0,
     "manual": 0,
-    "existing_artifacts": 8
+    "existing_artifacts": 12
   },
   "by_domain": {},
   "by_test_type": {},
@@ -32,9 +32,9 @@
       "upload": 0,
       "jira": 0,
       "amplify": 0,
-      "scripts": 4
+      "scripts": 8
     }
   },
   "first_activity_date": null,
-  "last_updated": "2026-02-09T10:41:37.449867"
+  "last_updated": "2026-02-09T12:33:13.506236"
 }
