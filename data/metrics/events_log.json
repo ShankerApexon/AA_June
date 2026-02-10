@@ -1368,21 +1368,5 @@
     "sub_types": [],
     "username": "Admin",
     "timestamp": "2026-02-06T14:35:11.021126"
-  },
-  {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
-    "user_story_id": "Unknown",
-    "username": "Admin",
-    "timestamp": "2026-02-09T16:06:53.393119"
-  },
-  {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
-    "user_story_id": "Unknown",
-    "username": "Admin",
-    "timestamp": "2026-02-09T16:07:34.787220"
   }
 ]
