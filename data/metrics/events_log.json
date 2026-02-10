@@ -46,5 +46,37 @@
     "user_story_id": "Unknown",
     "username": "admin",
     "timestamp": "2026-02-09T12:33:13.506236"
+  },
+  {
+    "type": "script_generation",
+    "framework": "existing_artifacts",
+    "count": 2,
+    "user_story_id": "Unknown",
+    "username": "admin",
+    "timestamp": "2026-02-10T12:14:40.271017"
+  },
+  {
+    "type": "script_generation",
+    "framework": "existing_artifacts",
+    "count": 2,
+    "user_story_id": "Unknown",
+    "username": "admin",
+    "timestamp": "2026-02-10T12:15:29.881295"
+  },
+  {
+    "type": "script_generation",
+    "framework": "existing_artifacts",
+    "count": 2,
+    "user_story_id": "Unknown",
+    "username": "admin",
+    "timestamp": "2026-02-10T13:29:51.977120"
+  },
+  {
+    "type": "script_generation",
+    "framework": "existing_artifacts",
+    "count": 2,
+    "user_story_id": "Unknown",
+    "username": "admin",
+    "timestamp": "2026-02-10T13:30:23.678458"
   }
 ]

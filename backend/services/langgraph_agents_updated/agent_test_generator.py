@@ -1,12 +1,8 @@
 import os
 import json
-import re
-import shutil
-import asyncio
-from typing import Dict, Any, List, Optional
-from contextlib import asynccontextmanager
+from typing import Dict, Any, List
 from logger import putlog
-from utilities.script_generation_utils import extract_information_from_document, create_folder, generate_script_folder, zip_and_send_folder
+from utilities.script_generation_utils import create_folder, generate_script_folder, zip_and_send_folder
 from services.langgraph_agents_updated.agent_utils import convert_word_to_testcases
 from services.langgraph_agents_updated.agent_config import get_llm_config, get_config_content, get_page_prompt, get_test_prompt
 from langchain_core.prompts import ChatPromptTemplate
