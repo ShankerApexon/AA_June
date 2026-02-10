@@ -55,6 +55,32 @@ definitions:
             echo "React build copied successfully. Contents of backend/static:"
             ls -la backend/static/ | head -20
           - |
+            echo "=== BUNDLE PLAYWRIGHT SYSTEM DEPENDENCIES (for Azure) ==="
+            mkdir -p playwright_libs
+            cd playwright_libs
+            apt-get download \
+              libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 \
+              libcups2 libdrm2 libxcb1 libx11-xcb1 libxcursor1 libxkbcommon0 \
+              libx11-6 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 \
+              libxshmfence1 libgbm1 libpango-1.0-0 libpangocairo-1.0-0 libcairo2 \
+              libcairo-gobject2 libasound2 libatspi2.0-0 libdbus-1-3 libgtk-3-0 \
+              libgdk-pixbuf-2.0-0 libenchant-2-2 libsecret-1-0 \
+              libhyphen0 libgles2 libvpx7 libxslt1.1 libgstreamer1.0-0 \
+              libgstreamer-plugins-base1.0-0 libgstreamer-plugins-bad1.0-0 \
+              gstreamer1.0-plugins-good libgraphene-1.0-0 libevent-2.1-7 libopus0 \
+              libharfbuzz-icu0 libwebpdemux2 libwebpmux3 libmanette-0.2-0 \
+              libwayland-client0 libwayland-server0 libxrender1 libxi6 libxtst6 \
+              fonts-liberation 2>/dev/null || true
+            for deb in *.deb; do
+              [ -f "$deb" ] && dpkg-deb -x "$deb" . 2>/dev/null || true
+            done
+            rm -f *.deb 2>/dev/null || true
+            echo "Bundled playwright_libs layout:"
+            find . -type d -name "lib" -o -type d -name "*linux-gnu" 2>/dev/null | head -20
+            echo "Sample .so count:"
+            find . -name "*.so*" 2>/dev/null | wc -l
+            cd ..
+          - |
             echo "=== VERIFY STARTUP SCRIPT ==="
             if [ ! -f "react_startup.sh" ]; then
               echo "ERROR: react_startup.sh not found in repository!"
@@ -103,6 +129,8 @@ definitions:
             echo "Checking for credential files:"
             unzip -l deploy.zip | grep "encrypted_credentials.json" || echo "INFO: No encrypted_credentials.json (will be created on first run)"
             unzip -l deploy.zip | grep "encryption_key.key" || echo "INFO: No encryption_key.key (will be created on first run)"
+            echo "Checking for playwright_libs (required for Azure Chromium):"
+            unzip -l deploy.zip | grep "playwright_libs" | head -15 || echo "WARNING: playwright_libs not found in zip - Azure Playwright may fail"
         artifacts:
           - deploy.zip
 
