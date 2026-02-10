@@ -9,6 +9,7 @@ if [ ! -d "backend" ]; then
     exit 1
 fi
 
+APP_ROOT="$(pwd)"
 cd backend || { echo "Failed to change to backend directory"; exit 1; }
 
 PORT="${PORT:-9000}"
@@ -100,22 +101,93 @@ echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Dependencies verified successfully"
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Gunicorn version: $(python -c 'import gunicorn; print(gunicorn.__version__)' 2>/dev/null || echo 'unknown')"
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Uvicorn version: $(python -c 'import uvicorn; print(uvicorn.__version__)' 2>/dev/null || echo 'unknown')"
 
-echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Setting up Playwright for browser automation..."
-PLAYWRIGHT_CACHE_DIR="${HOME}/.cache/ms-playwright"
-if [ -d "$PLAYWRIGHT_CACHE_DIR/chromium-1140" ] && [ -f "$PLAYWRIGHT_CACHE_DIR/chromium-1140/chrome-linux/chrome" ]; then
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright Chromium already installed, skipping"
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Setting up browser automation (APP_ROOT=$APP_ROOT)"
+
+BUNDLED_LIBS_DIR=""
+if [ -d "$APP_ROOT/playwright_libs" ]; then
+    BUNDLED_LIBS_DIR="$APP_ROOT/playwright_libs"
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Found bundled libs at: $BUNDLED_LIBS_DIR"
 else
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright system dependencies..."
-    playwright install-deps chromium 2>/dev/null || python -m playwright install-deps chromium 2>/dev/null || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: playwright install-deps failed"
-    
-    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Installing Playwright Chromium browser..."
-    playwright install chromium 2>/dev/null || python -m playwright install chromium 2>/dev/null || echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: playwright install chromium failed"
-    
-    if [ -f "$PLAYWRIGHT_CACHE_DIR/chromium-1140/chrome-linux/chrome" ]; then
-        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - Playwright Chromium installed successfully"
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] No playwright_libs at $APP_ROOT/playwright_libs (will try install-deps or apt-get)"
+fi
+
+if [ -n "$BUNDLED_LIBS_DIR" ] && [ -d "$BUNDLED_LIBS_DIR" ]; then
+    LIB_PATHS=""
+    for libdir in $(find "$BUNDLED_LIBS_DIR" -type d -name "lib" 2>/dev/null); do
+        LIB_PATHS="${LIB_PATHS}:${libdir}"
+    done
+    for libdir in $(find "$BUNDLED_LIBS_DIR" -type d -name "*-linux-gnu" 2>/dev/null); do
+        LIB_PATHS="${LIB_PATHS}:${libdir}"
+    done
+    if [ -n "$LIB_PATHS" ]; then
+        export LD_LIBRARY_PATH="${LD_LIBRARY_PATH}${LIB_PATHS}"
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] LD_LIBRARY_PATH set (bundled libs). Value: $LD_LIBRARY_PATH"
     else
-        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - WARNING: Playwright Chromium browser not found after installation"
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] WARNING: No lib dirs found under $BUNDLED_LIBS_DIR (find lib / *-linux-gnu returned empty)"
     fi
+    if [ -d "$BUNDLED_LIBS_DIR/usr/share/fonts" ]; then
+        export FONTCONFIG_PATH="$BUNDLED_LIBS_DIR/usr/share/fonts"
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] FONTCONFIG_PATH set"
+    fi
+fi
+
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Running: python -m playwright install-deps"
+if python -m playwright install-deps 2>&1; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] install-deps completed successfully"
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] install-deps failed (expected on Azure without root). Relying on bundled libs or apt-get fallback."
+fi
+
+if [ -z "$BUNDLED_LIBS_DIR" ] || [ ! -d "$BUNDLED_LIBS_DIR" ]; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] No bundled libs; attempting apt-get for Chromium deps..."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update 2>/dev/null || true
+    if apt-get install -y --no-install-recommends \
+        libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 \
+        libcups2 libdrm2 libxcb1 libx11-xcb1 libxcursor1 libxkbcommon0 \
+        libx11-6 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 \
+        libxshmfence1 libgbm1 libpango-1.0-0 libpangocairo-1.0-0 libcairo2 \
+        libcairo-gobject2 libasound2 libatspi2.0-0 libdbus-1-3 fonts-liberation \
+        2>&1; then
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] apt-get install succeeded"
+    else
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] apt-get install failed (may need root). Check bundled libs or deploy with playwright_libs in zip."
+    fi
+fi
+
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Installing Chromium: python -m playwright install chromium"
+if python -m playwright install chromium 2>&1; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Chromium installed successfully"
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Chromium install failed. Trying: python -m playwright install --with-deps chromium"
+    if python -m playwright install --with-deps chromium 2>&1; then
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Chromium installed with --with-deps"
+    else
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] ERROR: Chromium install failed. Check logs above. Ensure playwright_libs is in deploy zip and LD_LIBRARY_PATH is set."
+    fi
+fi
+
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Verifying: python -c \"from playwright.sync_api import sync_playwright; ...\""
+if python -c "
+from playwright.sync_api import sync_playwright
+p = sync_playwright().start()
+b = p.chromium.launch(headless=True)
+b.close()
+p.stop()
+print('OK')
+" 2>&1; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Verification passed: Chromium launches successfully"
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] ERROR: Verification failed. Chromium did not launch. Check LD_LIBRARY_PATH and missing dependencies above."
+fi
+
+echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Setup complete"
+
+if command -v npx >/dev/null 2>&1; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright Node] Running: npx playwright install"
+    npx playwright install 2>&1 || true
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright Node] npx not found (skipping npx playwright install)"
 fi
 
 # Start Parivartak services in background AFTER Gunicorn starts
@@ -140,6 +212,11 @@ start_parivartak() {
     # Source nvm if installed
     export NVM_DIR="$HOME/.nvm"
     [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+
+    if command -v npx >/dev/null 2>&1; then
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright Node] Running (background): npx playwright install"
+        npx playwright install 2>&1 || true
+    fi
     
     PARIVARTAK_SERVER_DIR="$APP_ROOT/Parivartak/parivartak-azure-open-ai-server"
     PARIVARTAK_CLIENT_DIR="$APP_ROOT/Parivartak/parivartak-azure-open-ai-client"
