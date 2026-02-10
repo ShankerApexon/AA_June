@@ -183,6 +183,13 @@ fi
 
 echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright] Setup complete"
 
+if command -v npx >/dev/null 2>&1; then
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright Node] Running: npx playwright install"
+    npx playwright install 2>&1 || true
+else
+    echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright Node] npx not found (skipping npx playwright install)"
+fi
+
 # Start Parivartak services in background AFTER Gunicorn starts
 start_parivartak() {
     sleep 15  # Wait for Gunicorn to fully start
@@ -205,6 +212,11 @@ start_parivartak() {
     # Source nvm if installed
     export NVM_DIR="$HOME/.nvm"
     [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+
+    if command -v npx >/dev/null 2>&1; then
+        echo "$(date -u +'%Y-%m-%dT%H:%M:%SZ') - [Playwright Node] Running (background): npx playwright install"
+        npx playwright install 2>&1 || true
+    fi
     
     PARIVARTAK_SERVER_DIR="$APP_ROOT/Parivartak/parivartak-azure-open-ai-server"
     PARIVARTAK_CLIENT_DIR="$APP_ROOT/Parivartak/parivartak-azure-open-ai-client"
