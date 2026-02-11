@@ -76,15 +76,14 @@ class ChatbotService:
         from pathlib import Path
 
         try:
-            backend_dir = Path(__file__).parent.parent
-            jira_config_path = backend_dir / "config" / "jira_instances.json"
+            jira_config_path = "config" / "jira_instances.json"
             if jira_config_path.exists():
                 with open(jira_config_path, "r") as f:
                     self.jira_config = json.load(f)
                     self.default_index = self.jira_config.get("settings", {}).get(
                         "default_index", ""
                     )
-            app_setting_path = backend_dir.parent / "config" / "app.setting.json"
+            app_setting_path = "config" / "app.setting.json"
             if app_setting_path.exists():
                 with open(app_setting_path, "r") as f:
                     self.app_settings = json.load(f)

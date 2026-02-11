@@ -1,13 +1,10 @@
 {
-  "total_test_cases": 695,
+  "total_test_cases": 0,
   "by_source": {
-    "paste": 457,
-    "upload": 135,
+    "paste": 0,
+    "upload": 0,
     "jira": 0,
-    "amplify": 100,
-    "unit_test": 1,
-    "integration_test": 1,
-    "regression_test": 1
+    "amplify": 0
   },
   "scripts": {
     "selenium": 0,
@@ -16,88 +13,28 @@
     "appium": 0,
     "qaf": 0,
     "manual": 0,
-<<<<<<< HEAD
     "existing_artifacts": 20
-=======
-    "existing_artifacts": 8
   },
-  "by_domain": {
-    "Hospitality": 40,
-    "test": 5,
-    "Healthcare": 10
-  },
-  "by_test_type": {
-    "Functional": 271,
-    "UI/UX": 64,
-    "API": 64,
-    "functional": 10,
-    "integration": 10,
-    "security": 10,
-    "performance": 10
->>>>>>> 1cb0bf022dceb37956bca5eb03a138b907c24c6d
-  },
+  "by_domain": {},
+  "by_test_type": {},
   "daily_counts": {
-    "2026-01-30": {
-      "test_cases": 20,
-      "paste": 10,
-      "upload": 10,
-      "jira": 0,
-      "amplify": 0,
-      "scripts": 0
-    },
-    "2026-02-01": {
-      "test_cases": 372,
-      "paste": 314,
-      "upload": 50,
-      "jira": 0,
-      "amplify": 5,
-      "scripts": 0
-    },
-    "2026-02-02": {
-      "test_cases": 303,
-      "paste": 133,
-      "upload": 75,
-      "jira": 0,
-      "amplify": 95,
-      "scripts": 0
-    },
-    "2026-02-05": {
-      "test_cases": 0,
-      "paste": 0,
-      "upload": 0,
-      "jira": 0,
-      "amplify": 0,
-      "scripts": 4
-    },
-    "2026-02-06": {
-      "test_cases": 0,
-      "paste": 0,
-      "upload": 0,
-      "jira": 0,
-      "amplify": 0,
-<<<<<<< HEAD
-      "scripts": 8
-=======
-      "scripts": 0
->>>>>>> 1cb0bf022dceb37956bca5eb03a138b907c24c6d
-    },
     "2026-02-10": {
       "test_cases": 0,
       "paste": 0,
       "upload": 0,
       "jira": 0,
       "amplify": 0,
-<<<<<<< HEAD
       "scripts": 8
+    },
+    "2026-02-11": {
+      "test_cases": 0,
+      "paste": 0,
+      "upload": 0,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 12
     }
   },
   "first_activity_date": null,
-  "last_updated": "2026-02-10T13:30:23.678458"
-=======
-      "scripts": 4
-    }
-  },
-  "first_activity_date": "2026-01-30",
-  "last_updated": "2026-02-10T09:54:49.604808"
->>>>>>> 1cb0bf022dceb37956bca5eb03a138b907c24c6d
+  "last_updated": "2026-02-11T12:51:21.867021"
 }

@@ -92,10 +92,7 @@ async def process_script_evaluator(state: Dict[str, Any]) -> Dict[str, Any]:
         # playwright_install_res = run_command("npx playwright install", destination_folder)
         if "node_modules" not in os.listdir(destination_folder):
             install_res = await install_dependencies(destination_folder)
-<<<<<<< HEAD
-=======
             # playwright_install_res = run_command("npx playwright install", destination_folder)
->>>>>>> 1cb0bf022dceb37956bca5eb03a138b907c24c6d
 
             # install_res = await subprocess.run("npm install", cwd=destination_folder, shell=True, capture_output=True, text=True, check=True)
             if install_res["returncode"] != 0:
