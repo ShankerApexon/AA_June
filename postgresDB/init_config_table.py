@@ -171,6 +171,64 @@ def create_jira_config_table(conn):
     finally:
         cur.close()
 
+def create_jira_instances_table(conn):
+    """Create the jira_instances table in PostgreSQL."""
+    cur = conn.cursor()
+    
+    try:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS jira_instances (
+                id VARCHAR(255) PRIMARY KEY,
+                name VARCHAR(255) NOT NULL,
+                description TEXT,
+                is_active BOOLEAN DEFAULT FALSE,
+                config JSONB NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_jira_instances_active ON jira_instances(is_active)
+        """)
+        
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_jira_instances_name ON jira_instances(name)
+        """)
+        
+        print("Jira Instances table created successfully.")
+        conn.commit()
+        
+    except Exception as e:
+        print(f"Error creating jira_instances table: {e}")
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+
+def create_jira_settings_table(conn):
+    """Create the jira_settings table in PostgreSQL."""
+    cur = conn.cursor()
+    
+    try:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS jira_settings (
+                id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+                settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        
+        print("Jira Settings table created successfully.")
+        conn.commit()
+        
+    except Exception as e:
+        print(f"Error creating jira_settings table: {e}")
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+
 def create_system_settings_table(conn):
     """Create the system_settings table in PostgreSQL."""
     cur = conn.cursor()
@@ -335,6 +393,84 @@ def insert_jira_config_values(conn, config_dict):
     finally:
         cur.close()
 
+def insert_jira_instances_data(conn, jira_data):
+    """Insert Jira instances data into normalized tables."""
+    cur = conn.cursor()
+    
+    try:
+        instances = jira_data.get("instances", [])
+        active_instance_id = jira_data.get("active_instance_id")
+        settings = jira_data.get("settings", {})
+        
+        if active_instance_id:
+            cur.execute("""
+                UPDATE jira_instances SET is_active = FALSE
+            """)
+        
+        for instance in instances:
+            instance_id = instance.get("id")
+            if not instance_id:
+                print(f"Warning: Skipping instance without ID: {instance.get('name', 'Unknown')}")
+                continue
+            
+            is_active = instance.get("is_active", False)
+            if active_instance_id and instance_id == active_instance_id:
+                is_active = True
+            
+            created_at = None
+            updated_at = None
+            
+            if instance.get("created_at"):
+                try:
+                    from datetime import datetime
+                    created_at = datetime.fromisoformat(instance["created_at"].replace("Z", "+00:00"))
+                except:
+                    pass
+            
+            if instance.get("updated_at"):
+                try:
+                    from datetime import datetime
+                    updated_at = datetime.fromisoformat(instance["updated_at"].replace("Z", "+00:00"))
+                except:
+                    pass
+            
+            cur.execute("""
+                INSERT INTO jira_instances (id, name, description, is_active, config, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s)
+                ON CONFLICT (id) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    description = EXCLUDED.description,
+                    is_active = EXCLUDED.is_active,
+                    config = EXCLUDED.config,
+                    updated_at = EXCLUDED.updated_at
+            """, (
+                instance_id,
+                instance.get("name", ""),
+                instance.get("description"),
+                is_active,
+                json.dumps(instance.get("config", {})),
+                created_at,
+                updated_at
+            ))
+        
+        cur.execute("""
+            INSERT INTO jira_settings (id, settings)
+            VALUES (1, %s::jsonb)
+            ON CONFLICT (id) DO UPDATE SET
+                settings = EXCLUDED.settings,
+                updated_at = CURRENT_TIMESTAMP
+        """, (json.dumps(settings),))
+        
+        conn.commit()
+        print(f"Inserted/Updated {len(instances)} Jira instances successfully.")
+        
+    except Exception as e:
+        print(f"Error inserting Jira instances data: {e}")
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+
 def insert_system_settings_values(conn, config_dict):
     """Insert flattened system settings into the database."""
     cur = conn.cursor()
@@ -389,6 +525,8 @@ def initialize_config_db():
         create_config_table(conn)
         create_aws_config_table(conn)
         create_jira_config_table(conn)
+        create_jira_instances_table(conn)
+        create_jira_settings_table(conn)
         create_system_settings_table(conn)
         
         # Load and insert all configurations
@@ -404,10 +542,10 @@ def initialize_config_db():
         print("Loaded AWS settings from aws_app.setting.json.")
         insert_aws_config_values(conn, aws_settings)
         
-        # Jira Config
+        # Jira Config - New normalized tables
         jira_instances = load_jira_instances()
         print("Loaded Jira instances from jira_instances.json.")
-        insert_jira_config_values(conn, jira_instances)
+        insert_jira_instances_data(conn, jira_instances)
         
         # System Settings
         system_settings = load_system_settings()

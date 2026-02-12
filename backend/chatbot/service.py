@@ -72,23 +72,22 @@ class ChatbotService:
             print(f"[Chatbot] Warning: Could not refresh some modules: {e}")
 
     def _load_latest_configs(self):
-        import json
-        from pathlib import Path
-
         try:
-            jira_config_path = "config" / "jira_instances.json"
-            if jira_config_path.exists():
-                with open(jira_config_path, "r") as f:
-                    self.jira_config = json.load(f)
-                    self.default_index = self.jira_config.get("settings", {}).get(
-                        "default_index", ""
-                    )
-            app_setting_path = "config" / "app.setting.json"
-            if app_setting_path.exists():
-                with open(app_setting_path, "r") as f:
-                    self.app_settings = json.load(f)
+            from postgresDB.fetch_config import fetch_jira_config_from_db, fetch_app_config_from_db
+            
+            self.jira_config = fetch_jira_config_from_db()
+            self.default_index = self.jira_config.get("settings", {}).get(
+                "default_index", ""
+            )
+            self.app_settings = fetch_app_config_from_db()
         except Exception as e:
-            print(f"[Chatbot] Warning: Could not load config files: {e}")
+            print(f"[Chatbot] Warning: Could not load config from database: {e}")
+            self.jira_config = {
+                "instances": [],
+                "active_instance_id": None,
+                "settings": {}
+            }
+            self.app_settings = {}
 
     def process_query(self, request: ChatRequest) -> ChatResponse:
         try:

@@ -1,82 +1,1415 @@
 [
   {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202601301544251",
+    "domain": null,
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": null,
+    "timestamp": "2026-01-30T15:44:40.480528"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 10,
+    "user_story_id": "US_202601301601111",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-01-30T16:02:10.302812"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-154",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-01-30T17:48:20.142394"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-154",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-01-30T17:48:40.492407"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202601302037091",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-01-30T20:37:46.271545"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-165",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-01-30T20:41:26.998839"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 1,
     "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-10T18:47:56.010458"
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "test_deep",
+    "timestamp": "2026-02-01T15:42:30.886610"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 1,
+    "user_story_id": "Unknown",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "test_deep",
+    "timestamp": "2026-02-01T15:43:06.971476"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 20,
+    "user_story_id": "US_202602011610271",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case",
+      "Boundary"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-01T16:11:14.139123"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 20,
+    "user_story_id": "US_202602011622041",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case",
+      "Boundary"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-01T16:22:53.745595"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 40,
+    "user_story_id": "US_202602011624331",
+    "domain": "Hospitality",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-01T16:25:32.745615"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-159",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-01T16:27:03.385030"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-155",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-01T16:31:50.471960"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "SA2-147",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-01T16:36:32.739030"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 35,
+    "user_story_id": "US_202602011702341",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case",
+      "Smoke",
+      "Sanity",
+      "Regression"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-01T17:03:40.791018"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012013231",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:13:39.579297"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012013431",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case",
+      "Boundary"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:14:46.283752"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012014501",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:15:05.427363"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012015101",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:16:10.848618"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 1,
+    "user_story_id": "US_202602012016151",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:16:18.876857"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012016231",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:16:38.136877"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 10,
+    "user_story_id": "US_202602012016411",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:17:55.088677"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 15,
+    "user_story_id": "US_202602012017591",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:19:25.959735"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012019301",
+    "domain": "Not Specified",
+    "test_types": [
+      "functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:20:33.341382"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012020371",
+    "domain": "Not Specified",
+    "test_types": [
+      "integration"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:20:53.200383"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012020571",
+    "domain": "Not Specified",
+    "test_types": [
+      "security"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:22:00.518432"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012022041",
+    "domain": "Not Specified",
+    "test_types": [
+      "performance"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:22:21.383001"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012022251",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "positive"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:23:26.954710"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012023311",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:23:45.192026"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012023491",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "boundary"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:25:03.865781"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012025081",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "edge_case"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:26:11.130892"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 5,
+    "user_story_id": "US_202602012026151",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:26:31.067380"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012027211",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:27:36.469833"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012027401",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:27:55.469859"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012028221",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:28:53.031003"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012028571",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:29:11.816164"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012029231",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:29:55.361001"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012030031",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:30:33.572141"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012030381",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:31:09.491260"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012045151",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:45:31.393042"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012045351",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case",
+      "Boundary"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:46:38.351470"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012046421",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:46:57.702500"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012047011",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:48:05.192442"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 1,
+    "user_story_id": "US_202602012048091",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:48:12.937276"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012048171",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:48:32.269254"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 10,
+    "user_story_id": "US_202602012048361",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:49:54.325745"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 15,
+    "user_story_id": "US_202602012049581",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:51:22.114650"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012051271",
+    "domain": "Not Specified",
+    "test_types": [
+      "functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:52:29.833994"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012052341",
+    "domain": "Not Specified",
+    "test_types": [
+      "integration"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:52:49.813353"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012052541",
+    "domain": "Not Specified",
+    "test_types": [
+      "security"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:54:07.093322"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012054111",
+    "domain": "Not Specified",
+    "test_types": [
+      "performance"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:55:15.191322"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012055191",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "positive"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:55:35.443189"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012055391",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:56:41.074606"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012056451",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "boundary"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:57:15.459974"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012057191",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "edge_case"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:58:21.933375"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 5,
+    "user_story_id": "US_202602012058261",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:58:41.369762"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012059211",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T20:59:36.303748"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012101121",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T21:01:27.828756"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012101321",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case",
+      "Boundary"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T21:02:35.142919"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "unit_test",
+    "count": 1,
+    "user_story_id": "Unknown",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "test_user",
+    "timestamp": "2026-02-01T21:28:08.339698"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "integration_test",
+    "count": 1,
+    "user_story_id": "Unknown",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "test",
+    "timestamp": "2026-02-01T21:29:23.068801"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "regression_test",
+    "count": 1,
+    "user_story_id": "Unknown",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "test",
+    "timestamp": "2026-02-01T21:30:42.882267"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602012141291",
+    "domain": "test",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-01T21:41:45.052293"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 20,
+    "user_story_id": "US_202602020923441",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case",
+      "Boundary"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-02T09:24:38.674943"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602020942231",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-02T09:42:44.056037"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 10,
+    "user_story_id": "US_202602020949461",
+    "domain": "Healthcare",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T09:50:20.798487"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 10,
+    "user_story_id": "US_202602021005531",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:06:27.978760"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 35,
+    "user_story_id": "US_202602021008131",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:12:57.382716"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602021014361",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T10:14:56.255436"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602021022211",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:22:38.748538"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-161",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:28:51.347517"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091214571",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:33:01.031489"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091222411",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:33:43.565151"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091222411",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:45:48.557214"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091222411",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T10:48:53.955355"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:50:12.643736"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:50:45.934823"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:59:26.123244"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T10:59:52.397877"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T11:04:44.345746"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T11:05:24.099370"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T11:09:17.228820"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T11:09:38.493260"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T11:42:52.676242"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T11:46:02.594932"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T11:56:56.427484"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T11:57:14.777918"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T12:01:00.430924"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T12:12:39.028209"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "amplify",
+    "count": 5,
+    "user_story_id": "US_202601091338501",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-02T12:13:17.948169"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 37,
+    "user_story_id": "US_202602021221181",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T12:22:30.379205"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 61,
+    "user_story_id": "US_202602021238461",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T12:40:46.285278"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 10,
+    "user_story_id": "US_202602021243001",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T12:44:04.606994"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 10,
+    "user_story_id": "US_202602021250241",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T12:51:25.808115"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-162",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-02-02T12:52:11.113592"
   },
   {
     "type": "script_generation",
     "framework": "existing_artifacts",
     "count": 2,
     "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-10T18:48:39.727541"
+    "username": "Admin",
+    "timestamp": "2026-02-05T20:04:01.825455"
   },
   {
     "type": "script_generation",
     "framework": "existing_artifacts",
     "count": 2,
     "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-10T20:11:36.534485"
+    "username": "Admin",
+    "timestamp": "2026-02-05T20:04:52.171157"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-15",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-06T14:35:11.021126"
   },
   {
     "type": "script_generation",
     "framework": "existing_artifacts",
     "count": 2,
     "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-10T20:12:07.186368"
+    "username": "Admin",
+    "timestamp": "2026-02-10T09:54:04.011979"
   },
   {
     "type": "script_generation",
     "framework": "existing_artifacts",
     "count": 2,
     "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-11T10:13:39.592185"
+    "username": "Admin",
+    "timestamp": "2026-02-10T09:54:49.604791"
   },
   {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
-    "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-11T10:14:21.993786"
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-133",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-12T17:27:59.952379"
   },
   {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
-    "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-11T11:52:35.938783"
-  },
-  {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
-    "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-11T11:53:02.783469"
-  },
-  {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
-    "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-11T12:50:47.560298"
-  },
-  {
-    "type": "script_generation",
-    "framework": "existing_artifacts",
-    "count": 2,
-    "user_story_id": "Unknown",
-    "username": "admin",
-    "timestamp": "2026-02-11T12:51:21.867021"
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602121832431",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-12T18:33:00.628455"
   }
 ]

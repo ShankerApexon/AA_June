@@ -226,10 +226,10 @@ def fetch_aws_config_from_db() -> Dict[str, Any]:
 
 def fetch_jira_config_from_db() -> Dict[str, Any]:
     """
-    Fetch all Jira configuration from the jira_config table and reconstruct into nested dict.
+    Fetch all Jira configuration from normalized tables.
     
     Returns:
-        dict: Nested Jira configuration dictionary
+        dict: Nested Jira configuration dictionary with instances and active_instance_id
     """
     conn = None
     cur = None
@@ -239,47 +239,46 @@ def fetch_jira_config_from_db() -> Dict[str, Any]:
         cur = conn.cursor()
         
         cur.execute("""
-            SELECT config_key, config_value, config_type
-            FROM jira_config
-            ORDER BY config_key
+            SELECT id, name, description, is_active, config, created_at, updated_at
+            FROM jira_instances
+            ORDER BY created_at
         """)
         
-        rows = cur.fetchall()
-        
-        if not rows:
-            print("Warning: No Jira configuration found in database.")
-            return {}
-        
-        config_dict = {}
-        
-        for config_key, config_value, config_type in rows:
-            keys = config_key.split('.')
+        instances = []
+        for row in cur.fetchall():
+            instance = {
+                "id": row[0],
+                "name": row[1],
+                "description": row[2],
+                "is_active": row[3],
+                "config": row[4]
+            }
             
-            if config_type == 'json':
-                try:
-                    value = json.loads(config_value)
-                except json.JSONDecodeError:
-                    value = config_value
-            elif config_type == 'integer':
-                value = int(config_value)
-            elif config_type == 'boolean':
-                value = config_value.lower() == 'true'
-            else:
-                value = config_value
+            if row[5]:
+                instance["created_at"] = row[5].isoformat() + "Z"
+            if row[6]:
+                instance["updated_at"] = row[6].isoformat() + "Z"
             
-            current = config_dict
-            for key in keys[:-1]:
-                if key not in current:
-                    current[key] = {}
-                current = current[key]
-            
-            current[keys[-1]] = value
+            instances.append(instance)
         
-        return config_dict
+        cur.execute("""
+            SELECT id FROM jira_instances WHERE is_active = TRUE LIMIT 1
+        """)
+        
+        row = cur.fetchone()
+        active_instance_id = row[0] if row else None
+        
+        return {
+            "instances": instances,
+            "active_instance_id": active_instance_id,
+        }
         
     except Exception as e:
         print(f"Error fetching Jira config from database: {e}")
-        raise
+        return {
+            "instances": [],
+            "active_instance_id": None,
+        }
     finally:
         if cur:
             cur.close()

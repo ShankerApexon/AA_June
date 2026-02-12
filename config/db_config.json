@@ -1,6 +1,6 @@
 {
   "host": "localhost",
-  "database": "AssureAlpha",
+  "database": "AssureAlpha_UAT",
   "user": "postgres",
   "password": "admin123",
   "port": 5432,

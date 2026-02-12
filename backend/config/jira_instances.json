@@ -1,9 +1,0 @@
-{
-  "instances": [],
-  "active_instance_id": null,
-  "settings": {
-    "auto_test_connection": true,
-    "connection_timeout": 30,
-    "max_retry_attempts": 3
-  }
-}

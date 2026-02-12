@@ -187,34 +187,6 @@ def test_instance_connection(instance_id: str):
         )
 
 
-@jira_config_router.get("/settings")
-def get_settings():
-    key = f"{_CACHE_PREFIX}:settings"
-    cached = cache_get(key)
-    if cached is not None:
-        return cached
-    try:
-        settings = config_manager.get_settings()
-        cache_set(key, settings)
-        return settings
-    except Exception as e:
-        log.error(f"Failed to get settings: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to get settings: {str(e)}")
-
-
-@jira_config_router.put("/settings")
-def update_settings(settings: Dict[str, Any] = Body(...)):
-    try:
-        config_manager.update_settings(settings)
-        clear_pattern(_CACHE_PREFIX)
-        return {"success": True, "message": "Settings updated successfully"}
-    except Exception as e:
-        log.error(f"Failed to update settings: {str(e)}")
-        raise HTTPException(
-            status_code=500, detail=f"Failed to update settings: {str(e)}"
-        )
-
-
 @jira_config_router.post("/validate")
 def validate_configuration(config_data: Dict[str, Any] = Body(...)):
     try:
@@ -236,12 +208,10 @@ def get_configuration_status():
     try:
         instances = config_manager.get_all_instances()
         active_instance = config_manager.get_active_instance()
-        settings = config_manager.get_settings()
         result = {
             "total_instances": len(instances),
             "active_instance": active_instance,
             "has_active_instance": active_instance is not None,
-            "settings": settings,
             "status": "healthy" if instances else "no_instances",
         }
         cache_set(key, result)
@@ -260,16 +230,28 @@ def get_available_indexes():
     if cached is not None:
         return cached
     try:
-        from api.app_utils import readJson
+        from postgresDB.fetch_config import fetch_app_config_from_db
         from connectors.aws_opensearch_vector import get_aws_opensearch_vector
 
-        configFile = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-            "config",
-            "app.setting.json",
-        )
-        configuration = readJson(configFile)
+        configuration = fetch_app_config_from_db()
         indexes = []
+        
+        try:
+            from postgresDB.fetch_config import fetch_jira_config_from_db
+            jira_config = fetch_jira_config_from_db()
+            active_instance_id = jira_config.get("active_instance_id")
+            if active_instance_id:
+                instances = jira_config.get("instances", [])
+                for instance in instances:
+                    if instance.get("id") == active_instance_id or instance.get("is_active"):
+                        instance_config = instance.get("config", {})
+                        default_index = instance_config.get("default_index", "")
+                        if default_index and not any(i['name'] == default_index for i in indexes):
+                            indexes.append({"name": default_index, "type": "jira"})
+                        break
+        except Exception as e:
+            log.warning(f"Failed to get default index from Jira instance: {str(e)}")
+        
         try:
             aws_config = configuration.get("AWS", {})
             opensearch_config = configuration.get("AWSOpenSearch", {})
@@ -326,7 +308,7 @@ def get_available_indexes():
         cache_set(key, result)
         return result
     except Exception as e:
-        log.error(f"Failed to get available indexes: {str(e)}")
+        log.error(f"Failed to get available indexes: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500, detail=f"Failed to get available indexes: {str(e)}"
         )
@@ -339,37 +321,64 @@ def get_default_index():
     if cached is not None:
         return cached
     try:
-        settings = config_manager.get_settings()
-        default_index = settings.get("default_index", None)
+        active_instance = config_manager.get_active_instance()
+        if not active_instance:
+            result = {"success": False, "default_index": "", "message": "No active Jira instance"}
+            cache_set(key, result)
+            return result
+        
+        instance_config = active_instance.get("config", {})
+        default_index = instance_config.get("default_index", "")
         result = {"success": True, "default_index": default_index}
         cache_set(key, result)
         return result
     except Exception as e:
-        log.error(f"Failed to get default index: {str(e)}")
+        log.error(f"Failed to get default index: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500, detail=f"Failed to get default index: {str(e)}"
         )
 
 
 @jira_config_router.put("/default-index")
-def update_default_index(index_data: Dict[str, Any] = Body(...)):
+def update_default_index(request: Dict[str, Any] = Body(...)):
     try:
-        default_index = index_data.get("default_index")
+        default_index = request.get("default_index", "")
         if not default_index:
             raise HTTPException(status_code=400, detail="default_index is required")
-        settings = config_manager.get_settings()
-        settings["default_index"] = default_index
-        config_manager.update_settings(settings)
+        
+        active_instance = config_manager.get_active_instance()
+        if not active_instance:
+            raise HTTPException(status_code=404, detail="No active Jira instance found")
+        
+        instance_id = active_instance.get("id")
+        instance_config = active_instance.get("config", {})
+        instance_config["default_index"] = default_index
+        
+        updated_instance = {
+            **active_instance,
+            "config": instance_config
+        }
+        
+        updated = config_manager.update_instance(instance_id, updated_instance)
+        if not updated:
+            raise HTTPException(status_code=500, detail="Failed to update default index")
+        
         clear_pattern(_CACHE_PREFIX)
+        cache_set(f"{_CACHE_PREFIX}:default_index", {
+            "success": True,
+            "default_index": default_index
+        })
         return {
             "success": True,
-            "message": f"Default index set to '{default_index}' successfully",
-            "default_index": default_index,
+            "message": f"Default index updated to '{default_index}'",
+            "default_index": default_index
         }
     except HTTPException:
         raise
     except Exception as e:
-        log.error(f"Failed to update default index: {str(e)}")
+        log.error(f"Failed to update default index: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500, detail=f"Failed to update default index: {str(e)}"
         )
+
+
