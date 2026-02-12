@@ -1,0 +1,8 @@
+{
+  "host": "localhost",
+  "database": "AssureAlpha",
+  "user": "postgres",
+  "password": "admin123",
+  "port": 5432,
+  "schema": "assurealpha"
+}

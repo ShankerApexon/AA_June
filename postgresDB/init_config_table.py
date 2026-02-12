@@ -4,25 +4,33 @@ This script creates a table to store all configuration values from app.setting.j
 and populates it with the necessary configuration entries.
 """
 
-import psycopg2
 import json
 import os
-from pathlib import Path
+
+import psycopg2
+from psycopg2 import sql
+
+
+def get_db_config():
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(script_dir)
+    config_path = os.path.join(project_root, "config", "db_config.json")
+    with open(config_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
 
 def get_db_connection():
-    """Establish connection to PostgreSQL database."""
-    try:
-        conn = psycopg2.connect(
-            host="localhost",
-            database="postgres",
-            user="postgres",
-            password="1234",
-            port=5432
-        )
-        return conn
-    except Exception as e:
-        print(f"Error connecting to PostgreSQL: {e}")
-        raise
+    db_config = get_db_config()
+    schema = db_config.get("schema", "assurealpha")
+    return psycopg2.connect(
+        host=db_config.get("host", "localhost"),
+        database=db_config.get("database", "AssureAlpha"),
+        user=db_config.get("user", "postgres"),
+        password=db_config.get("password", ""),
+        port=int(db_config.get("port", 5432)),
+        options=f"-c search_path={schema}",
+    )
+
 
 def load_app_settings():
     """Load app.setting.json configuration file."""
@@ -69,6 +77,20 @@ def load_system_settings():
     except Exception as e:
         print(f"Error loading system_settings.json: {e}")
         raise
+
+def create_assurealpha_schema(conn):
+    schema = get_db_config().get("schema", "assurealpha")
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(schema))
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
 
 def create_config_table(conn):
     """Create the config table in PostgreSQL."""
@@ -179,6 +201,7 @@ def flatten_config(config_dict, parent_key=''):
     """
     Flatten nested configuration dictionary into key-value pairs.
     Example: {"Openai": {"API_Type": "azure"}} -> {"Openai.API_Type": "azure"}
+    Arrays of objects are flattened with index: instances.0.id, instances.0.name, etc.
     """
     items = []
     
@@ -187,9 +210,12 @@ def flatten_config(config_dict, parent_key=''):
         
         if isinstance(value, dict):
             items.extend(flatten_config(value, new_key).items())
-        elif isinstance(value, (list, dict)):
-            # Store complex types as JSON strings
-            items.append((new_key, json.dumps(value)))
+        elif isinstance(value, list):
+            if value and isinstance(value[0], dict):
+                for idx, item in enumerate(value):
+                    items.extend(flatten_config(item, f"{new_key}.{idx}").items())
+            else:
+                items.append((new_key, json.dumps(value)))
         else:
             items.append((new_key, str(value)))
     
@@ -357,10 +383,10 @@ def initialize_config_db():
         # Connect to database
         conn = get_db_connection()
         print("Connected to PostgreSQL.")
-        
-        # Create all tables
+        print("\n--- Creating schema if not exists ---")
+        create_assurealpha_schema(conn)
         print("\n--- Creating tables ---")
-        # create_config_table(conn)
+        create_config_table(conn)
         create_aws_config_table(conn)
         create_jira_config_table(conn)
         create_system_settings_table(conn)
@@ -369,9 +395,9 @@ def initialize_config_db():
         print("\n--- Loading and inserting configurations ---")
         
         # App Config
-        # app_settings = load_app_settings()
-        # print("Loaded app settings from app.setting.json.")
-        # insert_config_values(conn, app_settings)
+        app_settings = load_app_settings()
+        print("Loaded app settings from app.setting.json.")
+        insert_config_values(conn, app_settings)
         
         # AWS Config
         aws_settings = load_aws_settings()
