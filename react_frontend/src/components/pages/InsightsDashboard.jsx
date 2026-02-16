@@ -117,68 +117,45 @@ function MiniBarChart({ data, maxHeight = 100 }) {
     )
 }
 
-function HistoricalTrendLine({ data, height = 120 }) {
-    if (!data || data.length < 2) {
+function HistoricalTrendBar({ data, height = 120 }) {
+    if (!data || data.length === 0) {
         return (
             <div className="flex items-center justify-center text-gray-300 text-sm" style={{ height }}>
-                Not enough data
+                No data available
             </div>
         )
     }
 
     const sliced = data.slice(-14)
     const maxVal = Math.max(...sliced.map(d => d.test_cases || 0), 1)
-    const w = 280
-    const h = height
-    const padding = 10
-
-    const points = sliced.map((d, i) => {
-        const x = padding + (i / (sliced.length - 1)) * (w - padding * 2)
-        const y = h - padding - ((d.test_cases || 0) / maxVal) * (h - padding * 2)
-        return `${x},${y}`
-    })
-
-    const areaPoints = [
-        `${padding},${h - padding}`,
-        ...points,
-        `${padding + ((sliced.length - 1) / (sliced.length - 1)) * (w - padding * 2)},${h - padding}`
-    ]
+    const barWidth = 12
+    const barGap = 4
+    const totalBarWidth = barWidth + barGap
+    const padding = 20
 
     return (
-        <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ height }}>
-            <defs>
-                <linearGradient id="trendGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ef4444" stopOpacity="0.3" />
-                    <stop offset="100%" stopColor="#ef4444" stopOpacity="0.02" />
-                </linearGradient>
-            </defs>
-            <polygon
-                points={areaPoints.join(' ')}
-                fill="url(#trendGradient)"
-            />
-            <polyline
-                points={points.join(' ')}
-                fill="none"
-                stroke="#ef4444"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ filter: 'drop-shadow(0 1px 2px rgba(239, 68, 68, 0.3))' }}
-            />
-            {sliced.map((d, i) => {
-                const x = padding + (i / (sliced.length - 1)) * (w - padding * 2)
-                const y = h - padding - ((d.test_cases || 0) / maxVal) * (h - padding * 2)
+        <div className="flex items-end justify-center gap-1" style={{ height: `${height}px` }}>
+            {sliced.map((item, index) => {
+                const barHeight = ((item.test_cases || 0) / maxVal) * (height - padding)
+                const date = new Date(item.date)
+                const dayLabel = date.toLocaleDateString('en-US', { day: 'numeric' })
+                
                 return (
-                    <circle key={i} cx={x} cy={y} r="3" fill="#ef4444" stroke="white" strokeWidth="1.5" />
+                    <div key={index} className="flex flex-col items-center flex-1 max-w-[20px] group">
+                        <div className="flex-1 flex items-end w-full" style={{ minHeight: `${height - padding}px` }}>
+                            <div
+                                className="w-full bg-red-400 rounded-t transition-all duration-500 hover:bg-red-500 group-hover:bg-red-500"
+                                style={{ height: `${Math.max(barHeight, 2)}px` }}
+                                title={`${item.test_cases || 0} scripts - ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
+                            ></div>
+                        </div>
+                        <span className="text-[8px] text-gray-400 mt-1 text-center">
+                            {dayLabel}
+                        </span>
+                    </div>
                 )
             })}
-            <text x={padding} y={h - 1} className="fill-gray-400 text-[8px]">
-                {sliced[0]?.date ? new Date(sliced[0].date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}
-            </text>
-            <text x={w - padding} y={h - 1} textAnchor="end" className="fill-gray-400 text-[8px]">
-                {sliced[sliced.length - 1]?.date ? new Date(sliced[sliced.length - 1].date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}
-            </text>
-        </svg>
+        </div>
     )
 }
 
@@ -221,6 +198,16 @@ function InsightsDashboard() {
         if (!dateStr) return 'N/A'
         const date = new Date(dateStr)
         return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    }
+
+    const getPeriodLabel = (days) => {
+        switch (days) {
+            case 7: return 'Last 7 days'
+            case 30: return 'Last 30 days'
+            case 90: return 'Last 90 days'
+            case 365: return 'Last year'
+            default: return `Last ${days} days`
+        }
     }
 
     const testingTypeColors = useMemo(() => ['#6366f1', '#f59e0b', '#10b981'], [])
@@ -294,10 +281,7 @@ function InsightsDashboard() {
         existing_artifacts: 'bg-pink-500'
     }
 
-    const weekDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-    const today = new Date().getDay()
-    const adjustedToday = today === 0 ? 6 : today - 1
-
+    
     return (
         <div className="min-h-screen bg-gray-50 overflow-auto">
             <div className="p-6 max-w-7xl mx-auto">
@@ -308,20 +292,6 @@ function InsightsDashboard() {
                     </div>
 
                     <div className="flex items-center gap-3 mt-4 sm:mt-0">
-                        <div className="flex gap-1 bg-white rounded-lg px-2 py-1.5 shadow-sm border border-gray-200">
-                            {weekDays.map((day, i) => (
-                                <span
-                                    key={i}
-                                    className={`w-6 h-6 flex items-center justify-center rounded text-[10px] font-medium transition-colors ${i === adjustedToday
-                                            ? 'bg-red-500 text-white'
-                                            : 'text-gray-400'
-                                        }`}
-                                >
-                                    {day}
-                                </span>
-                            ))}
-                        </div>
-
                         <div className="flex items-center gap-2 bg-white rounded-lg px-3 py-1.5 shadow-sm border border-gray-200">
                             <Filter className="w-4 h-4 text-gray-400" />
                             <select
@@ -361,7 +331,7 @@ function InsightsDashboard() {
                                         <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">Testcases</div>
                                         <div className="text-3xl font-bold text-gray-800 mt-1">{formatNumber(adoption_trends?.total_test_cases || summary?.total_test_cases || 0)}</div>
                                         <div className="flex items-center gap-1.5 mt-1.5">
-                                            <span className="text-xs text-gray-400">Last period:</span>
+                                            <span className="text-xs text-gray-400">{getPeriodLabel(periodDays)}:</span>
                                             <span className="text-xs font-medium text-gray-600">{formatNumber(adoption_trends?.prev_period_test_cases || 0)}</span>
                                             <DeltaBadge current={adoption_trends?.period_test_cases || 0} previous={adoption_trends?.prev_period_test_cases || 0} />
                                         </div>
@@ -378,7 +348,7 @@ function InsightsDashboard() {
                                         <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">Scripts</div>
                                         <div className="text-3xl font-bold text-gray-800 mt-1">{formatNumber(adoption_trends?.total_scripts || totalScripts)}</div>
                                         <div className="flex items-center gap-1.5 mt-1.5">
-                                            <span className="text-xs text-gray-400">Last period:</span>
+                                            <span className="text-xs text-gray-400">{getPeriodLabel(periodDays)}:</span>
                                             <span className="text-xs font-medium text-gray-600">{formatNumber(adoption_trends?.prev_period_scripts || 0)}</span>
                                             <DeltaBadge current={adoption_trends?.period_scripts || 0} previous={adoption_trends?.prev_period_scripts || 0} />
                                         </div>
@@ -398,16 +368,16 @@ function InsightsDashboard() {
                                     <span className="text-[10px] text-gray-400">No of Scripts</span>
                                 </div>
                             </div>
-                            <HistoricalTrendLine data={trends} height={110} />
+                            <HistoricalTrendBar data={trends} height={110} />
                         </div>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-                    <div className="lg:col-span-1 bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
                         <div className="flex items-center gap-2 mb-4">
                             <BarChart3 className="w-4 h-4 text-indigo-500" />
-                            <h2 className="text-sm font-semibold text-gray-700">TC/Scripts Gen vs Fit for Purpose</h2>
+                            <h2 className="text-sm font-semibold text-gray-700">TC Gen vs Fit for Purpose</h2>
                         </div>
                         <div className="flex items-center gap-3 mb-3">
                             <div className="flex items-center gap-1">
@@ -422,6 +392,26 @@ function InsightsDashboard() {
                         <MiniBarChart data={tc_gen_vs_fit} maxHeight={100} />
                     </div>
 
+                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                        <div className="flex items-center gap-2 mb-4">
+                            <Code className="w-4 h-4 text-teal-500" />
+                            <h2 className="text-sm font-semibold text-gray-700">Scripts Gen vs Fit for Purpose</h2>
+                        </div>
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="flex items-center gap-1">
+                                <div className="w-2.5 h-2.5 rounded-sm bg-indigo-400"></div>
+                                <span className="text-[10px] text-gray-500">Generated</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                                <div className="w-2.5 h-2.5 rounded-sm bg-emerald-400"></div>
+                                <span className="text-[10px] text-gray-500">Fit for Purpose</span>
+                            </div>
+                        </div>
+                        <MiniBarChart data={tc_gen_vs_fit} maxHeight={100} />
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
                     <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
                         <div className="flex items-center gap-2 mb-4">
                             <PieChart className="w-4 h-4 text-indigo-500" />
@@ -483,7 +473,7 @@ function InsightsDashboard() {
                                     <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">Duplicates Detected</div>
                                     <div className="text-3xl font-bold text-gray-800 mt-1">{formatNumber(optimization_stats?.duplicates?.total || 0)}</div>
                                     <div className="flex items-center gap-1.5 mt-1.5">
-                                        <span className="text-xs text-gray-400">Last period:</span>
+                                            <span className="text-xs text-gray-400">{getPeriodLabel(periodDays)}:</span>
                                         <span className="text-xs font-medium text-gray-600">{formatNumber(optimization_stats?.duplicates?.prev_period || 0)}</span>
                                     </div>
                                 </div>
@@ -498,7 +488,7 @@ function InsightsDashboard() {
                                     <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">Amplification</div>
                                     <div className="text-3xl font-bold text-gray-800 mt-1">{formatNumber(optimization_stats?.amplification?.total || 0)}</div>
                                     <div className="flex items-center gap-1.5 mt-1.5">
-                                        <span className="text-xs text-gray-400">Last period:</span>
+                                            <span className="text-xs text-gray-400">{getPeriodLabel(periodDays)}:</span>
                                         <span className="text-xs font-medium text-gray-600">{formatNumber(optimization_stats?.amplification?.prev_period || 0)}</span>
                                     </div>
                                 </div>
@@ -551,68 +541,7 @@ function InsightsDashboard() {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="flex items-center gap-2">
-                                <Target className="w-4 h-4 text-gray-400" />
-                                <h2 className="text-sm font-semibold text-gray-700">Generation by Source</h2>
-                            </div>
-                        </div>
-
-                        <div className="space-y-3">
-                            {['paste', 'upload', 'jira', 'amplified'].map((source) => {
-                                const count = sourceData[source] || 0
-                                const total = Object.values(sourceData).reduce((a, b) => a + b, 0)
-                                const percentage = total > 0 ? Math.round((count / total) * 100) : 0
-                                const colors = sourceColors[source]
-
-                                return (
-                                    <div key={source} className="flex items-center gap-3">
-                                        <div className={`w-2 h-2 rounded-full ${colors.icon}`}></div>
-                                        <span className="text-sm text-gray-600 capitalize w-20">{source}</span>
-                                        <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                                            <div
-                                                className={`h-full ${colors.bar} transition-all duration-500 rounded-full`}
-                                                style={{ width: `${percentage}%` }}
-                                            ></div>
-                                        </div>
-                                        <span className="text-sm font-medium text-gray-700 w-12 text-right">{formatNumber(count)}</span>
-                                        <span className="text-xs text-gray-400 w-10">({percentage}%)</span>
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="flex items-center gap-2">
-                                <GitBranch className="w-4 h-4 text-gray-400" />
-                                <h2 className="text-sm font-semibold text-gray-700">Scripts by Framework</h2>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-3">
-                            {['selenium', 'playwright', 'cypress', 'appium', 'qaf', 'manual', 'existing_artifacts'].map((framework) => {
-                                const count = scriptsData[framework] || 0
-                                return (
-                                    <div
-                                        key={framework}
-                                        className="bg-gray-50 rounded-lg p-3 text-center hover:bg-gray-100 transition-colors"
-                                    >
-                                        <div className={`w-2 h-2 rounded-full ${frameworkColors[framework]} mx-auto mb-2`}></div>
-                                        <div className="text-lg font-bold text-gray-800">{formatNumber(count)}</div>
-                                        <div className="text-xs text-gray-500 capitalize">
-                                            {framework === 'existing_artifacts' ? 'Existing Artifacts' : framework}
-                                        </div>
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    </div>
-                </div>
-
+                
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
                     <div className="lg:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-gray-100">
                         <div className="flex items-center justify-between mb-4">
@@ -620,29 +549,47 @@ function InsightsDashboard() {
                                 <BarChart3 className="w-4 h-4 text-gray-400" />
                                 <h2 className="text-sm font-semibold text-gray-700">Daily Trends</h2>
                             </div>
+                            <div className="flex items-center gap-4">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-3 h-3 bg-red-400 rounded"></div>
+                                    <span className="text-xs text-gray-600">Manual Test Cases</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <div className="w-3 h-3 bg-blue-400 rounded"></div>
+                                    <span className="text-xs text-gray-600">Automation Scripts</span>
+                                </div>
+                            </div>
                         </div>
 
                         {trends.length > 0 ? (
-                            <div className="h-48 flex items-end gap-1 pt-4">
+                            <div className="h-48 flex items-end gap-2 pt-4">
                                 {trends.slice(-14).map((day) => {
-                                    const maxCount = Math.max(...trends.map(t => t.test_cases), 1)
-                                    const height = (day.test_cases / maxCount) * 100
+                                    const maxCount = Math.max(...trends.flatMap(t => [t.test_cases || 0, t.scripts || 0]), 1)
+                                    const manualHeight = (day.test_cases / maxCount) * 100
+                                    const automationHeight = (day.scripts / maxCount) * 100
 
                                     return (
                                         <div
                                             key={day.date}
-                                            className="flex-1 flex flex-col items-center group"
+                                            className="flex-1 flex flex-col items-center group max-w-[40px]"
                                         >
                                             <div className="relative w-full mb-2" style={{ height: '140px' }}>
                                                 <div
-                                                    className="absolute bottom-0 w-full bg-red-400 hover:bg-red-500 rounded-t transition-all duration-300"
-                                                    style={{ height: `${Math.max(height, 3)}%`, minHeight: '3px' }}
+                                                    className="absolute bottom-0 left-0 w-5 bg-red-400 hover:bg-red-500 rounded-t transition-all duration-300"
+                                                    style={{ height: `${Math.max(manualHeight, 3)}%`, minHeight: '3px' }}
+                                                    title={`${day.test_cases || 0} Manual Test Cases`}
                                                 ></div>
-                                                <div className="absolute -top-6 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
-                                                    {day.test_cases} tests
+                                                <div
+                                                    className="absolute bottom-0 right-0 w-5 bg-blue-400 hover:bg-blue-500 rounded-t transition-all duration-300"
+                                                    style={{ height: `${Math.max(automationHeight, 3)}%`, minHeight: '3px' }}
+                                                    title={`${day.scripts || 0} Automation Scripts`}
+                                                ></div>
+                                                <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
+                                                    <div>Manual: {day.test_cases || 0}</div>
+                                                    <div>Automation: {day.scripts || 0}</div>
                                                 </div>
                                             </div>
-                                            <span className="text-[10px] text-gray-400 mt-1">
+                                            <span className="text-[10px] text-gray-400 mt-1 text-center">
                                                 {new Date(day.date).toLocaleDateString('en-US', { day: 'numeric' })}
                                             </span>
                                         </div>
@@ -669,7 +616,10 @@ function InsightsDashboard() {
 
                         <div className="space-y-3 max-h-48 overflow-y-auto">
                             {recent_activities.length > 0 ? (
-                                recent_activities.slice(0, 6).map((activity, index) => (
+                                recent_activities
+                                    .filter(activity => activity.count > 0)
+                                    .slice(0, 6)
+                                    .map((activity, index) => (
                                     <div
                                         key={index}
                                         className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 transition-colors"
