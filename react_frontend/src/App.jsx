@@ -10,6 +10,7 @@ import { apiService } from './services/api'
 function App() {
   const [authenticated, setAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [userRole, setUserRole] = useState('user')
   const [activeSection, setActiveSection] = useState('Generate Test Cases')
   const [selectedOption, setSelectedOption] = useState({
     generate: 'Select',
@@ -41,14 +42,20 @@ function App() {
         if (response.username) {
           localStorage.setItem('username', response.username)
         }
+        if (response.role) {
+          setUserRole(response.role)
+          localStorage.setItem('userRole', response.role)
+        }
       } else {
         setAuthenticated(false)
         localStorage.removeItem('username')
+        localStorage.removeItem('userRole')
       }
     } catch (error) {
       console.error('Auth check failed:', error)
       setAuthenticated(false)
       localStorage.removeItem('username')
+      localStorage.removeItem('userRole')
     } finally {
       setLoading(false)
     }
@@ -60,6 +67,10 @@ function App() {
       if (response.success) {
         setAuthenticated(true)
         localStorage.setItem('username', response.username)
+        if (response.role) {
+          setUserRole(response.role)
+          localStorage.setItem('userRole', response.role)
+        }
         return { success: true }
       }
       return { success: false, message: response.message }
@@ -73,7 +84,9 @@ function App() {
       await apiService.logout()
       setAuthenticated(false)
       setActiveSection('Generate Test Cases')
+      setUserRole('user')
       localStorage.removeItem('username')
+      localStorage.removeItem('userRole')
     } catch (error) {
       console.error('Logout failed:', error)
     }
@@ -113,6 +126,7 @@ function App() {
             selectedOption={selectedOption}
             setSelectedOption={setSelectedOption}
             onLogout={handleLogout}
+            userRole={userRole}
           />
         </div>
         <div className="flex flex-col flex-1 ml-80 overflow-y-auto">

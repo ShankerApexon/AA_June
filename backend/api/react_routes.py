@@ -646,9 +646,14 @@ async def react_login(request: ReactLoginRequest, response: Response):
             )
             log.warning(f"Failed login attempt for user: {request.username}")
             raise HTTPException(status_code=401, detail=error_message)
+        
+        user_role = auth_result.get("role", "user") if isinstance(auth_result, dict) else "user"
+        user_email = auth_result.get("email", "") if isinstance(auth_result, dict) else ""
+        
         session_id = str(uuid4())
         sessions[session_id] = {
             "username": request.username,
+            "role": user_role,
             "authenticated": True,
             "login_time": datetime.now().isoformat(),
         }
@@ -665,6 +670,8 @@ async def react_login(request: ReactLoginRequest, response: Response):
             "message": "Login successful",
             "session_id": session_id,
             "username": request.username,
+            "role": user_role,
+            "email": user_email,
         }
     except HTTPException:
         raise
@@ -719,6 +726,7 @@ async def react_check_auth(request: Request):
                 return {
                     "authenticated": True,
                     "username": session.get("username"),
+                    "role": session.get("role", "user"),
                     "session_id": session_id,
                 }
         return {"authenticated": False}
@@ -726,6 +734,160 @@ async def react_check_auth(request: Request):
         log = putlog("ReactAuth")
         log.error(f"Auth check error: {e}")
         return {"authenticated": False}
+
+
+class CreateUserRequest(BaseModel):
+    username: str
+    password: str
+    email: Optional[str] = ""
+    role: Optional[str] = "user"
+
+
+class UpdateUserRequest(BaseModel):
+    password: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[str] = None
+
+
+def get_current_user(request: Request):
+    session_id = request.cookies.get("session_id") or request.headers.get("X-Session-ID")
+    if session_id and session_id in sessions:
+        session = sessions[session_id]
+        if session.get("authenticated"):
+            return session.get("username")
+    return None
+
+
+def require_auth(request: Request):
+    username = get_current_user(request)
+    if not username:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return username
+
+
+def require_admin(request: Request):
+    username = get_current_user(request)
+    if not username:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    try:
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        users = auth_system.list_users()
+        current_user = next((u for u in users if u['username'] == username), None)
+        
+        if not current_user or current_user.get('role') != 'admin':
+            raise HTTPException(status_code=403, detail="Admin privileges required")
+        
+        return username
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error checking admin role: {e}")
+        raise HTTPException(status_code=500, detail="Failed to verify admin privileges")
+
+
+@router.get("/auth/users")
+async def list_auth_users(request: Request):
+    try:
+        require_auth(request)
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        users = auth_system.list_users()
+        return {"success": True, "users": users}
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error listing users: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to list users: {str(e)}")
+
+
+@router.post("/auth/users")
+async def create_auth_user(user_data: CreateUserRequest, request: Request):
+    try:
+        require_admin(request)
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        success, message = auth_system.add_user(
+            username=user_data.username,
+            password=user_data.password,
+            email=user_data.email,
+            role=user_data.role
+        )
+        
+        if success:
+            return {"success": True, "message": message}
+        else:
+            raise HTTPException(status_code=400, detail=message)
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error creating user: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to create user: {str(e)}")
+
+
+@router.put("/auth/users/{username}")
+async def update_auth_user(username: str, user_data: UpdateUserRequest, request: Request):
+    try:
+        require_admin(request)
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        success, message = auth_system.update_user(
+            username=username,
+            password=user_data.password,
+            email=user_data.email,
+            role=user_data.role
+        )
+        
+        if success:
+            return {"success": True, "message": message}
+        else:
+            raise HTTPException(status_code=400, detail=message)
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error updating user: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to update user: {str(e)}")
+
+
+@router.delete("/auth/users/{username}")
+async def delete_auth_user(username: str, request: Request):
+    try:
+        current_user = require_admin(request)
+        
+        if current_user == username:
+            raise HTTPException(status_code=400, detail="Cannot delete your own account")
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        success, message = auth_system.delete_user(username)
+        
+        if success:
+            return {"success": True, "message": message}
+        else:
+            raise HTTPException(status_code=400, detail=message)
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error deleting user: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to delete user: {str(e)}")
 
 
 @router.post("/generate-from-paste")

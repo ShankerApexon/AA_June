@@ -30,6 +30,43 @@ except ImportError:
     BCRYPT_AVAILABLE = False
     logger.warning("bcrypt not available, using SHA256 hashing")
 
+try:
+    import psycopg2
+    DB_AVAILABLE = True
+except ImportError:
+    DB_AVAILABLE = False
+    logger.warning("psycopg2 not available, using .env file only")
+
+
+def get_db_config():
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    config_path = os.path.join(script_dir, "..", "config", "db_config.json")
+    if os.path.exists(config_path):
+        with open(config_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
+def get_db_connection():
+    if not DB_AVAILABLE:
+        return None
+    try:
+        db_config = get_db_config()
+        if not db_config:
+            return None
+        schema = db_config.get("schema", "assurealpha")
+        return psycopg2.connect(
+            host=db_config.get("host", "localhost"),
+            database=db_config.get("database", "AssureAlpha"),
+            user=db_config.get("user", "postgres"),
+            password=db_config.get("password", ""),
+            port=int(db_config.get("port", 5432)),
+            options=f"-c search_path={schema}",
+        )
+    except Exception as e:
+        logger.warning(f"Failed to connect to database: {e}")
+        return None
+
 
 class AuthSystem:
 
@@ -109,10 +146,96 @@ class AuthSystem:
             
         return credentials
 
+    def _get_db_credentials(self) -> Dict[str, Dict]:
+        conn = None
+        try:
+            conn = get_db_connection()
+            if not conn:
+                return {}
+            
+            cur = conn.cursor()
+            cur.execute("""
+                SELECT username, password_hash, email, role, is_active
+                FROM auth_users
+                WHERE is_active = TRUE
+            """)
+            
+            credentials = {}
+            for row in cur.fetchall():
+                username, password_hash, email, role, is_active = row
+                credentials[username] = {
+                    "username": username,
+                    "password_hash": password_hash,
+                    "email": email or "",
+                    "role": role or "user",
+                    "is_active": is_active,
+                    "source": "database"
+                }
+            
+            cur.close()
+            return credentials
+            
+        except Exception as e:
+            logger.warning(f"Error loading credentials from database: {e}")
+            return {}
+        finally:
+            if conn:
+                conn.close()
+
     def _load_credentials(self) -> Dict[str, Dict]:
-        return self._get_env_credentials()
+        db_creds = self._get_db_credentials()
+        if db_creds:
+            logger.info(f"Loaded {len(db_creds)} credentials from database")
+            return db_creds
+        
+        env_creds = self._get_env_credentials()
+        logger.info(f"Loaded {len(env_creds)} credentials from .env file")
+        return env_creds
     
     def _save_credentials(self, credentials: Dict[str, Dict]) -> bool:
+        conn = get_db_connection()
+        if conn:
+            return self._save_to_db(conn, credentials)
+        else:
+            return self._save_to_env(credentials)
+    
+    def _save_to_db(self, conn, credentials: Dict[str, Dict]) -> bool:
+        try:
+            cur = conn.cursor()
+            
+            for username, data in credentials.items():
+                if data.get("source") == "database" or data.get("source") == "json_env":
+                    cur.execute("""
+                        INSERT INTO auth_users (username, password_hash, email, role, is_active)
+                        VALUES (%s, %s, %s, %s, %s)
+                        ON CONFLICT (username) DO UPDATE SET
+                            password_hash = EXCLUDED.password_hash,
+                            email = EXCLUDED.email,
+                            role = EXCLUDED.role,
+                            updated_at = CURRENT_TIMESTAMP
+                    """, (
+                        username,
+                        data.get("password_hash", ""),
+                        data.get("email", ""),
+                        data.get("role", "user"),
+                        data.get("is_active", True)
+                    ))
+            
+            conn.commit()
+            cur.close()
+            logger.info("Credentials saved to database successfully")
+            return True
+            
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            logger.error(f"Error saving to database: {e}")
+            return False
+        finally:
+            if conn:
+                conn.close()
+    
+    def _save_to_env(self, credentials: Dict[str, Dict]) -> bool:
         if not LOADED_ENV_PATH:
             logger.error("No .env file found to write to")
             return False
@@ -190,83 +313,200 @@ class AuthSystem:
             return (False, f"Authentication error: {str(e)}")
     
     def add_user(self, username: str, password: str, role: str = "user", email: str = "") -> Tuple[bool, str]:
+        conn = None
         try:
-            credentials = self._load_credentials()
-            
-            if username in credentials:
-                return (False, "User already exists")
-            
-            password_hash = self._hash_password(password)
-            
-            new_user = {
-                "username": username,
-                "password_hash": password_hash,
-                "role": role,
-                "email": email,
-                "source": "json_env"
-            }
-            
-            credentials[username] = new_user
-            
-            if self._save_credentials(credentials):
+            conn = get_db_connection()
+            if conn:
+                cur = conn.cursor()
+                
+                cur.execute(f"SELECT username FROM auth_users WHERE username = %s", (username,))
+                if cur.fetchone():
+                    cur.close()
+                    conn.close()
+                    return (False, "User already exists")
+                
+                password_hash = self._hash_password(password)
+                
+                cur.execute("""
+                    INSERT INTO auth_users (username, password_hash, email, role, is_active)
+                    VALUES (%s, %s, %s, %s, %s)
+                """, (username, password_hash, email, role, True))
+                
+                conn.commit()
+                cur.close()
+                conn.close()
                 return (True, "User added successfully")
             else:
-                return (False, "Failed to save credentials")
+                credentials = self._load_credentials()
+                
+                if username in credentials:
+                    return (False, "User already exists")
+                
+                password_hash = self._hash_password(password)
+                
+                new_user = {
+                    "username": username,
+                    "password_hash": password_hash,
+                    "role": role,
+                    "email": email,
+                    "source": "json_env"
+                }
+                
+                credentials[username] = new_user
+                
+                if self._save_credentials(credentials):
+                    return (True, "User added successfully")
+                else:
+                    return (False, "Failed to save credentials")
                 
         except Exception as e:
+            if conn:
+                conn.rollback()
+                conn.close()
             logger.error(f"Error adding user: {e}")
             return (False, f"Error adding user: {str(e)}")
             
     def update_user(self, username: str, password: str = None, role: str = None, email: str = None) -> Tuple[bool, str]:
+        conn = None
         try:
-            credentials = self._load_credentials()
-            
-            if username not in credentials:
-                return (False, "User not found")
-
-            if credentials[username].get("source") == "static_env":
-                 return (False, "Cannot update environment-defined users via API")
-            
-            if password:
-                credentials[username]["password_hash"] = self._hash_password(password)
-            
-            if role:
-                credentials[username]["role"] = role
-            
-            if email is not None:
-                credentials[username]["email"] = email
-            
-            if self._save_credentials(credentials):
+            conn = get_db_connection()
+            if conn:
+                cur = conn.cursor()
+                
+                cur.execute(f"SELECT username FROM auth_users WHERE username = %s", (username,))
+                if not cur.fetchone():
+                    cur.close()
+                    conn.close()
+                    return (False, "User not found")
+                
+                updates = []
+                params = []
+                
+                if password:
+                    updates.append("password_hash = %s")
+                    params.append(self._hash_password(password))
+                
+                if role:
+                    updates.append("role = %s")
+                    params.append(role)
+                
+                if email is not None:
+                    updates.append("email = %s")
+                    params.append(email)
+                
+                if updates:
+                    updates.append("updated_at = CURRENT_TIMESTAMP")
+                    params.append(username)
+                    
+                    query = f"UPDATE auth_users SET {', '.join(updates)} WHERE username = %s"
+                    cur.execute(query, params)
+                    conn.commit()
+                
+                cur.close()
+                conn.close()
                 return (True, "User updated successfully")
             else:
-                return (False, "Failed to save credentials")
+                credentials = self._load_credentials()
+                
+                if username not in credentials:
+                    return (False, "User not found")
+
+                if credentials[username].get("source") == "static_env":
+                     return (False, "Cannot update environment-defined users via API")
+                
+                if password:
+                    credentials[username]["password_hash"] = self._hash_password(password)
+                
+                if role:
+                    credentials[username]["role"] = role
+                
+                if email is not None:
+                    credentials[username]["email"] = email
+                
+                if self._save_credentials(credentials):
+                    return (True, "User updated successfully")
+                else:
+                    return (False, "Failed to save credentials")
                 
         except Exception as e:
+            if conn:
+                conn.rollback()
+                conn.close()
             logger.error(f"Error updating user: {e}")
             return (False, f"Error updating user: {str(e)}")
     
     def delete_user(self, username: str) -> Tuple[bool, str]:
+        conn = None
         try:
-            credentials = self._load_credentials()
-            
-            if username not in credentials:
-                return (False, "User not found")
+            conn = get_db_connection()
+            if conn:
+                cur = conn.cursor()
                 
-            if credentials[username].get("source") == "static_env":
-                 return (False, "Cannot delete environment-defined users")
-            
-            del credentials[username]
-            
-            if self._save_credentials(credentials):
+                cur.execute(f"SELECT username FROM auth_users WHERE username = %s", (username,))
+                if not cur.fetchone():
+                    cur.close()
+                    conn.close()
+                    return (False, "User not found")
+                
+                cur.execute("DELETE FROM auth_users WHERE username = %s", (username,))
+                conn.commit()
+                cur.close()
+                conn.close()
                 return (True, "User deleted successfully")
             else:
-                return (False, "Failed to save credentials")
+                credentials = self._load_credentials()
+                
+                if username not in credentials:
+                    return (False, "User not found")
+                    
+                if credentials[username].get("source") == "static_env":
+                     return (False, "Cannot delete environment-defined users")
+                
+                del credentials[username]
+                
+                if self._save_credentials(credentials):
+                    return (True, "User deleted successfully")
+                else:
+                    return (False, "Failed to save credentials")
                 
         except Exception as e:
+            if conn:
+                conn.rollback()
+                conn.close()
             logger.error(f"Error deleting user: {e}")
             return (False, f"Error deleting user: {str(e)}")
     
     def list_users(self):
+        conn = get_db_connection()
+        if conn:
+            try:
+                cur = conn.cursor()
+                cur.execute("""
+                    SELECT username, email, role, is_active, created_at, updated_at
+                    FROM auth_users
+                    ORDER BY created_at DESC
+                """)
+                
+                users = []
+                for row in cur.fetchall():
+                    username, email, role, is_active, created_at, updated_at = row
+                    users.append({
+                        "username": username,
+                        "email": email or "",
+                        "role": role or "user",
+                        "is_active": is_active,
+                        "created_at": created_at.isoformat() if created_at else None,
+                        "updated_at": updated_at.isoformat() if updated_at else None,
+                    })
+                
+                cur.close()
+                return users
+            except Exception as e:
+                logger.error(f"Error listing users from database: {e}")
+            finally:
+                if conn:
+                    conn.close()
+        
         try:
             credentials = self._load_credentials()
             users = []

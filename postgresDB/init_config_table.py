@@ -204,6 +204,116 @@ def create_system_settings_table(conn):
     finally:
         cur.close()
 
+def create_auth_table(conn):
+    cur = conn.cursor()
+    
+    try:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS auth_users (
+                id SERIAL PRIMARY KEY,
+                username VARCHAR(255) NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                email VARCHAR(255),
+                role VARCHAR(50) DEFAULT 'user',
+                is_active BOOLEAN DEFAULT TRUE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_auth_users_username ON auth_users(username)
+        """)
+        
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_auth_users_active ON auth_users(is_active)
+        """)
+        
+        print("Auth Users table created successfully.")
+        conn.commit()
+        
+    except Exception as e:
+        print(f"Error creating auth_users table: {e}")
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+
+def migrate_auth_from_env(conn):
+    from dotenv import load_dotenv
+    import os
+    
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(script_dir)
+    env_path = os.path.join(project_root, ".env")
+    
+    if not os.path.exists(env_path):
+        print(f"Warning: .env file not found at {env_path}")
+        return
+    
+    load_dotenv(env_path, override=True)
+    
+    credentials = {}
+    
+    admin_username = os.getenv("ASSUREALPHA_AUTH_ADMIN_USERNAME")
+    admin_password_hash = os.getenv("ASSUREALPHA_AUTH_ADMIN_PASSWORD_HASH")
+    admin_email = os.getenv("ASSUREALPHA_AUTH_ADMIN_EMAIL", "")
+    admin_role = os.getenv("ASSUREALPHA_AUTH_ADMIN_ROLE", "admin")
+    
+    if admin_username and admin_password_hash:
+        credentials[admin_username] = {
+            "username": admin_username,
+            "password_hash": admin_password_hash,
+            "role": admin_role,
+            "email": admin_email
+        }
+    
+    json_users_str = os.getenv("ASSUREALPHA_AUTH_USERS_JSON", "{}")
+    try:
+        if json_users_str:
+            json_users = json.loads(json_users_str)
+            for username, data in json_users.items():
+                if username not in credentials:
+                    credentials[username] = data
+    except json.JSONDecodeError as e:
+        print(f"Failed to parse users JSON from env: {e}")
+    
+    if not credentials:
+        print("No credentials found in .env file to migrate.")
+        return
+    
+    cur = conn.cursor()
+    
+    try:
+        migrated_count = 0
+        for username, data in credentials.items():
+            cur.execute("""
+                INSERT INTO auth_users (username, password_hash, email, role, is_active)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (username) DO UPDATE SET
+                    password_hash = EXCLUDED.password_hash,
+                    email = EXCLUDED.email,
+                    role = EXCLUDED.role,
+                    updated_at = CURRENT_TIMESTAMP
+            """, (
+                username,
+                data.get("password_hash", ""),
+                data.get("email", ""),
+                data.get("role", "user"),
+                True
+            ))
+            migrated_count += 1
+        
+        conn.commit()
+        print(f"Successfully migrated {migrated_count} user(s) to PostgreSQL.")
+        
+    except Exception as e:
+        print(f"Error migrating credentials: {e}")
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+
 def flatten_config(config_dict, parent_key=''):
     """
     Flatten nested configuration dictionary into key-value pairs.
@@ -450,6 +560,10 @@ def initialize_config_db():
         system_settings = load_system_settings()
         print("Loaded system settings from system_settings.json.")
         insert_system_settings_values(conn, system_settings)
+        
+        print("\n--- Creating auth table and migrating credentials ---")
+        create_auth_table(conn)
+        migrate_auth_from_env(conn)
         
         print("\nPostgreSQL config initialization completed successfully!")
         

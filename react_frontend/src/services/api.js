@@ -343,17 +343,22 @@ export const apiService = {
 
   // Admin Management
   getAdmins: async () => {
-    const response = await api.get('/api/admins')
+    const response = await api.get('/api/auth/users')
     return response.data
   },
 
   addAdmin: async (data) => {
-    const response = await api.post('/api/admins', data)
+    const response = await api.post('/api/auth/users', data)
+    return response.data
+  },
+
+  updateAdmin: async (username, data) => {
+    const response = await api.put(`/api/auth/users/${username}`, data)
     return response.data
   },
 
   deleteAdmin: async (username) => {
-    const response = await api.delete(`/api/admins/${username}`)
+    const response = await api.delete(`/api/auth/users/${username}`)
     return response.data
   },
 
