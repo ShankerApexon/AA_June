@@ -1427,5 +1427,21 @@
     "user_story_id": "Unknown",
     "username": "Admin",
     "timestamp": "2026-02-16T12:04:02.254789"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602162036161",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-16T20:37:27.140716"
   }
 ]
