@@ -122,11 +122,6 @@ class JiraConfigManager:
             if instance.get("id") == instance_id:
                 instance["updated_at"] = datetime.utcnow().isoformat() + "Z"
         self._save_config(config)
-        try:
-            from utils.cache import clear_pattern
-            clear_pattern("enhanced_jira")
-        except:
-            pass
         return True
 
     def test_connection(self, instance_id: str) -> Dict[str, Any]:
