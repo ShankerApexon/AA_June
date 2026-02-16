@@ -1,7 +1,7 @@
 {
-  "total_test_cases": 695,
+  "total_test_cases": 700,
   "by_source": {
-    "paste": 457,
+    "paste": 462,
     "upload": 135,
     "jira": 0,
     "amplify": 100,
@@ -16,7 +16,7 @@
     "appium": 0,
     "qaf": 0,
     "manual": 0,
-    "existing_artifacts": 8
+    "existing_artifacts": 16
   },
   "by_domain": {
     "Hospitality": 40,
@@ -24,7 +24,7 @@
     "Healthcare": 10
   },
   "by_test_type": {
-    "Functional": 271,
+    "Functional": 276,
     "UI/UX": 64,
     "API": 64,
     "functional": 10,
@@ -80,8 +80,24 @@
       "jira": 0,
       "amplify": 0,
       "scripts": 4
+    },
+    "2026-02-12": {
+      "test_cases": 5,
+      "paste": 5,
+      "upload": 0,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 0
+    },
+    "2026-02-16": {
+      "test_cases": 0,
+      "paste": 0,
+      "upload": 0,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 8
     }
   },
   "first_activity_date": "2026-01-30",
-  "last_updated": "2026-02-10T09:54:49.604808"
+  "last_updated": "2026-02-16T12:04:02.254802"
 }

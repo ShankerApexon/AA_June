@@ -1,6 +1,6 @@
 import { Edit3, FileCode, LayoutDashboard, LogOut, Settings, TestTube, Upload, Zap } from 'lucide-react'
 
-function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedOption, onLogout }) {
+function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedOption, onLogout, userRole = 'user' }) {
   const updateOption = (section, option) => {
     setSelectedOption(prev => ({ ...prev, [section]: option }))
     setActiveSection(section === 'generate' ? 'Generate Test Cases' :
@@ -10,6 +10,8 @@ function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedO
             section === 'synthetic' ? 'Synthetic Test Data' :
               'System Settings')
   }
+
+  const isAdmin = userRole === 'admin'
 
   return (
     <div className="w-80 h-full bg-white shadow-lg border-r border-gray-200 flex flex-col overflow-hidden">
@@ -139,7 +141,7 @@ function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedO
             <option className="text-gray-800">Model Configuration</option>
             <option className="text-gray-800">General Settings</option>
             <option className="text-gray-800">Jira Configuration</option>
-            <option className="text-gray-800">Admin Management</option>
+            {isAdmin && <option className="text-gray-800">Admin Management</option>}
             <option className="text-gray-800">Domain Management</option>
           </select>
         </div>

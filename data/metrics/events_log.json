@@ -1384,5 +1384,48 @@
     "user_story_id": "Unknown",
     "username": "Admin",
     "timestamp": "2026-02-10T09:54:49.604791"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "SA2-133",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Admin",
+    "timestamp": "2026-02-12T17:27:59.952379"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602121832431",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-12T18:33:00.628455"
+  },
+  {
+    "type": "script_generation",
+    "framework": "existing_artifacts",
+    "count": 4,
+    "user_story_id": "Unknown",
+    "username": "Admin",
+    "timestamp": "2026-02-16T12:03:18.382508"
+  },
+  {
+    "type": "script_generation",
+    "framework": "existing_artifacts",
+    "count": 4,
+    "user_story_id": "Unknown",
+    "username": "Admin",
+    "timestamp": "2026-02-16T12:04:02.254789"
   }
 ]

@@ -389,7 +389,148 @@ def test_model_connection(request: Dict[str, Any]):
                     }
         elif model_type == "openai":
             try:
-                return {"status": "success", "message": "OpenAI configuration valid"}
+                from postgresDB.fetch_config import fetch_app_config_from_db
+                from openai import AzureOpenAI, OpenAI
+                import os
+                
+                config = fetch_app_config_from_db()
+                openai_config = config.get("Openai", {})
+                azure_config = config.get("Azure", {})
+                
+                api_type = openai_config.get("API_Type", "").lower()
+                model_name = model_params.get("model") or openai_config.get("Engine", "gpt-4")
+                
+                if api_type == "azure":
+                    api_key = (
+                        azure_config.get("AzureApiKey") 
+                        or openai_config.get("API_Key")
+                        or os.getenv("AZURE_OPENAI_API_KEY")
+                        or os.getenv("OPENAI_API_KEY")
+                    )
+                    api_base = (
+                        azure_config.get("AzureEndpoint")
+                        or openai_config.get("API_Base")
+                        or os.getenv("AZURE_OPENAI_ENDPOINT")
+                    )
+                    api_version = (
+                        openai_config.get("API_Version")
+                        or os.getenv("AZURE_OPENAI_API_VERSION")
+                    )
+                    
+                    if not api_key:
+                        return {
+                            "status": "error",
+                            "message": "Azure OpenAI API key not configured",
+                        }
+                    if not api_base:
+                        return {
+                            "status": "error",
+                            "message": "Azure OpenAI endpoint not configured",
+                        }
+                    if not api_version:
+                        return {
+                            "status": "error",
+                            "message": "Azure OpenAI API version not configured",
+                        }
+                    if not model_name:
+                        return {
+                            "status": "error",
+                            "message": "Model/Deployment name not configured",
+                        }
+                    
+                    api_base = api_base.rstrip("/")
+                    client = AzureOpenAI(
+                        api_key=api_key,
+                        api_version=api_version,
+                        azure_endpoint=api_base,
+                    )
+                    
+                    try:
+                        response = client.chat.completions.create(
+                            model=model_name,
+                            messages=[
+                                {"role": "user", "content": "Say 'Hi' if you can hear me."}
+                            ],
+                            max_tokens=10,
+                            temperature=0.3
+                        )
+                        if response and response.choices:
+                            return {
+                                "status": "success",
+                                "message": f"Azure OpenAI connection successful. Model: {model_name}",
+                            }
+                        else:
+                            return {
+                                "status": "error",
+                                "message": "Azure OpenAI connection test failed - no response received",
+                            }
+                    except Exception as api_error:
+                        error_msg = str(api_error)
+                        if "DeploymentNotFound" in error_msg or "404" in error_msg:
+                            return {
+                                "status": "error",
+                                "message": f"Deployment '{model_name}' not found. Please verify the deployment name in Azure OpenAI.",
+                            }
+                        elif "401" in error_msg or "Unauthorized" in error_msg:
+                            return {
+                                "status": "error",
+                                "message": "Authentication failed. Please check your API key.",
+                            }
+                        else:
+                            return {
+                                "status": "error",
+                                "message": f"Azure OpenAI connection test failed: {error_msg}",
+                            }
+                else:
+                    api_key = (
+                        openai_config.get("API_Key")
+                        or os.getenv("OPENAI_API_KEY")
+                    )
+                    
+                    if not api_key:
+                        return {
+                            "status": "error",
+                            "message": "OpenAI API key not configured",
+                        }
+                    
+                    client = OpenAI(api_key=api_key)
+                    
+                    try:
+                        response = client.chat.completions.create(
+                            model=model_name,
+                            messages=[
+                                {"role": "user", "content": "Say 'Hi' if you can hear me."}
+                            ],
+                            max_tokens=10,
+                            temperature=0.3
+                        )
+                        if response and response.choices:
+                            return {
+                                "status": "success",
+                                "message": f"OpenAI connection successful. Model: {model_name}",
+                            }
+                        else:
+                            return {
+                                "status": "error",
+                                "message": "OpenAI connection test failed - no response received",
+                            }
+                    except Exception as api_error:
+                        error_msg = str(api_error)
+                        if "401" in error_msg or "Unauthorized" in error_msg:
+                            return {
+                                "status": "error",
+                                "message": "Authentication failed. Please check your API key.",
+                            }
+                        elif "404" in error_msg or "model_not_found" in error_msg.lower():
+                            return {
+                                "status": "error",
+                                "message": f"Model '{model_name}' not found. Please verify the model name.",
+                            }
+                        else:
+                            return {
+                                "status": "error",
+                                "message": f"OpenAI connection test failed: {error_msg}",
+                            }
             except Exception as e:
                 return {
                     "status": "error",

@@ -73,7 +73,7 @@ class CodebaseEmbedder:
         ts_files += glob.glob(os.path.join(root_dir, "**", "*.tsx"), recursive=True)
         md_files = glob.glob(os.path.join(root_dir, "**", "*.md"), recursive=True)
         config_jsons = []
-        for base in ("config", "backend/config", "react_frontend/src"):
+        for base in ("config", "config", "react_frontend/src"):
             path = os.path.join(root_dir, base)
             if os.path.isdir(path):
                 config_jsons.extend(glob.glob(os.path.join(path, "**", "*.json"), recursive=True))

@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle, Loader, Trash2, UserPlus } from 'lucide-react'
+import { AlertCircle, CheckCircle, Edit, Loader, Trash2, UserPlus } from 'lucide-react'
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
@@ -6,38 +6,63 @@ import { apiService } from '../../services/api'
 function AdminManagement() {
   const queryClient = useQueryClient()
   const [showAddForm, setShowAddForm] = useState(false)
+  const [editingUser, setEditingUser] = useState(null)
   const [newAdmin, setNewAdmin] = useState({
     username: '',
     password: '',
-    email: ''
+    email: '',
+    role: 'user'
   })
   const [message, setMessage] = useState({ type: '', text: '' })
 
-  const { data, isLoading: loading } = useQuery({
+  const { data, isLoading: loading, error } = useQuery({
     queryKey: ['admins'],
     queryFn: () => apiService.getAdmins(),
-    select: (response) => response.admins || [],
+    select: (response) => response.users || [],
+    retry: false,
   })
   const admins = data ?? []
+
+  const currentUserRole = localStorage.getItem('userRole') || 'user'
+  const isAdmin = currentUserRole === 'admin'
 
   const addMutation = useMutation({
     mutationFn: (payload) => apiService.addAdmin(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admins'] })
-      setMessage({ type: 'success', text: 'Admin added successfully!' })
-      setNewAdmin({ username: '', password: '', email: '' })
+      setMessage({ type: 'success', text: 'User added successfully!' })
+      setNewAdmin({ username: '', password: '', email: '', role: 'user' })
       setShowAddForm(false)
     },
-    onError: () => setMessage({ type: 'error', text: 'Failed to add admin' }),
+    onError: (error) => {
+      const errorMessage = error.response?.data?.detail || 'Failed to add user'
+      setMessage({ type: 'error', text: errorMessage })
+    },
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: ({ username, data }) => apiService.updateAdmin(username, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admins'] })
+      setMessage({ type: 'success', text: 'User updated successfully!' })
+      setEditingUser(null)
+    },
+    onError: (error) => {
+      const errorMessage = error.response?.data?.detail || 'Failed to update user'
+      setMessage({ type: 'error', text: errorMessage })
+    },
   })
 
   const deleteMutation = useMutation({
     mutationFn: (username) => apiService.deleteAdmin(username),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admins'] })
-      setMessage({ type: 'success', text: 'Admin deleted successfully!' })
+      setMessage({ type: 'success', text: 'User deleted successfully!' })
     },
-    onError: () => setMessage({ type: 'error', text: 'Failed to delete admin' }),
+    onError: (error) => {
+      const errorMessage = error.response?.data?.detail || 'Failed to delete user'
+      setMessage({ type: 'error', text: errorMessage })
+    },
   })
 
   const handleAddAdmin = (e) => {
@@ -46,10 +71,53 @@ function AdminManagement() {
     addMutation.mutate(newAdmin)
   }
 
+  const handleUpdateAdmin = (e) => {
+    e.preventDefault()
+    setMessage({ type: '', text: '' })
+    const updateData = {
+      email: editingUser.email,
+      role: editingUser.role
+    }
+    if (editingUser.password) {
+      updateData.password = editingUser.password
+    }
+    updateMutation.mutate({ username: editingUser.username, data: updateData })
+  }
+
   const handleDelete = (username) => {
-    if (!confirm(`Are you sure you want to delete admin: ${username}?`)) return
+    if (!confirm(`Are you sure you want to delete user: ${username}?`)) return
     setMessage({ type: '', text: '' })
     deleteMutation.mutate(username)
+  }
+
+  const startEdit = (admin) => {
+    setEditingUser({ ...admin, password: '' })
+    setShowAddForm(false)
+  }
+
+  if (error) {
+    const is403 = error?.response?.status === 403
+    return (
+      <div className="max-w-6xl mx-auto">
+        <h2 className="text-3xl font-bold text-gray-800 mb-2">User Management</h2>
+        <p className="text-gray-600 mb-6">Manage authentication users</p>
+        <div className="bg-red-50 border-l-4 border-red-400 p-6 rounded-lg">
+          <div className="flex items-start">
+            <AlertCircle className="h-6 w-6 text-red-400 mt-0.5" />
+            <div className="ml-3">
+              <h3 className="text-lg font-semibold text-red-800">
+                {is403 ? 'Access Denied' : 'Error Loading Users'}
+              </h3>
+              <p className="mt-2 text-sm text-red-700">
+                {is403
+                  ? 'You do not have permission to access this page. Only administrators can manage users.'
+                  : error?.response?.data?.detail || 'Failed to load user data. Please try again later.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   if (loading) {
@@ -64,8 +132,8 @@ function AdminManagement() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <h2 className="text-3xl font-bold text-gray-800 mb-2">Admin Management</h2>
-      <p className="text-gray-600 mb-6">Manage system administration:</p>
+      <h2 className="text-3xl font-bold text-gray-800 mb-2">User Management</h2>
+      <p className="text-gray-600 mb-6">Manage authentication users</p>
 
       {message.text && (
         <div className={`mb-6 border-l-4 p-4 ${message.type === 'success' ? 'bg-green-50 border-green-400' : 'bg-red-50 border-red-400'}`}>
@@ -84,19 +152,24 @@ function AdminManagement() {
 
       <div className="bg-white rounded-lg shadow-md p-6">
         <div className="flex justify-between items-center mb-6">
-          <h3 className="text-lg font-semibold text-gray-800">Admin Users</h3>
-          <button
-            onClick={() => setShowAddForm(!showAddForm)}
-            className="bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-4 py-2 rounded-lg font-medium transition-colors flex items-center"
-          >
-            <UserPlus className="w-4 h-4 mr-2" />
-            Add Admin
-          </button>
+          <h3 className="text-lg font-semibold text-gray-800">Users</h3>
+          {isAdmin && (
+            <button
+              onClick={() => {
+                setShowAddForm(!showAddForm)
+                setEditingUser(null)
+              }}
+              className="bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-4 py-2 rounded-lg font-medium transition-colors flex items-center"
+            >
+              <UserPlus className="w-4 h-4 mr-2" />
+              Add User
+            </button>
+          )}
         </div>
 
         {showAddForm && (
           <form onSubmit={handleAddAdmin} className="mb-6 p-4 bg-gray-50 rounded-lg">
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <input
                 type="text"
                 placeholder="Username"
@@ -119,19 +192,71 @@ function AdminManagement() {
                 className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-gray-900 bg-white placeholder-gray-400"
                 value={newAdmin.email}
                 onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
-                required
               />
+              <select
+                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-gray-900 bg-white"
+                value={newAdmin.role}
+                onChange={(e) => setNewAdmin({ ...newAdmin, role: e.target.value })}
+              >
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+              </select>
             </div>
             <div className="mt-4 flex gap-4">
               <button
                 type="submit"
                 className="flex-1 bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg font-medium transition-colors"
               >
-                Add Admin
+                Add User
               </button>
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
+                className="flex-1 bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg font-medium transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {editingUser && (
+          <form onSubmit={handleUpdateAdmin} className="mb-6 p-4 bg-blue-50 rounded-lg">
+            <h4 className="text-md font-semibold text-gray-700 mb-3">Edit User: {editingUser.username}</h4>
+            <div className="grid grid-cols-2 gap-4">
+              <input
+                type="password"
+                placeholder="New Password (leave blank to keep current)"
+                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-gray-900 bg-white placeholder-gray-400"
+                value={editingUser.password}
+                onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })}
+              />
+              <input
+                type="email"
+                placeholder="Email"
+                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-gray-900 bg-white placeholder-gray-400"
+                value={editingUser.email}
+                onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+              />
+              <select
+                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-gray-900 bg-white"
+                value={editingUser.role}
+                onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })}
+              >
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div className="mt-4 flex gap-4">
+              <button
+                type="submit"
+                className="flex-1 bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg font-medium transition-colors"
+              >
+                Update User
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
                 className="flex-1 bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg font-medium transition-colors"
               >
                 Cancel
@@ -162,7 +287,7 @@ function AdminManagement() {
               {admins.length === 0 ? (
                 <tr>
                   <td colSpan="4" className="px-6 py-8 text-center text-gray-500">
-                    No admin users found
+                    No users found
                   </td>
                 </tr>
               ) : (
@@ -175,15 +300,28 @@ function AdminManagement() {
                       {admin.email || 'N/A'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      Administrator
+                      <span className={`px-2 py-1 rounded-full text-xs ${admin.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800'}`}>
+                        {admin.role}
+                      </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <button
-                        onClick={() => handleDelete(admin.username)}
-                        className="text-blue-600 hover:text-blue-900 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4 inline" />
-                      </button>
+                      {isAdmin && (
+                        <>
+                          <button
+                            onClick={() => startEdit(admin)}
+                            className="text-blue-600 hover:text-blue-900 transition-colors mr-3"
+                          >
+                            <Edit className="w-4 h-4 inline" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(admin.username)}
+                            className="text-red-600 hover:text-red-900 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4 inline" />
+                          </button>
+                        </>
+                      )}
+                      {!isAdmin && <span className="text-gray-400 text-xs">View only</span>}
                     </td>
                   </tr>
                 ))

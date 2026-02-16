@@ -426,6 +426,11 @@ def get_available_projects():
             raise HTTPException(
                 status_code=400, detail="No active Jira instance configured"
             )
+        instance_id = active_instance.get("id", "")
+        key = f"{_CACHE_PREFIX}:available_projects:{instance_id}"
+        cached = cache_get(key)
+        if cached is not None:
+            return cached
         jira_config = active_instance.get("config", {})
         jira = JIRA(
             server=jira_config["JiraUrl"],
@@ -451,13 +456,15 @@ def get_available_projects():
                     ),
                 }
             )
-        return {
+        result = {
             "success": True,
             "projects": project_list,
             "total_count": len(project_list),
             "instance_name": active_instance.get("name"),
             "default_project": jira_config.get("DefaultProject"),
         }
+        cache_set(key, result)
+        return result
     except Exception as e:
         log.error(f"Failed to get available projects: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to get projects: {str(e)}")
@@ -1708,16 +1715,17 @@ def update_jira_with_test_cases_enhanced(request: Dict[str, Any]):
 
 @enhanced_jira_router.get("/projects")
 def get_jira_projects():
-    key = f"{_CACHE_PREFIX}:projects"
+    active_instance = config_manager.get_active_instance()
+    if not active_instance:
+        raise HTTPException(
+            status_code=400, detail="No active Jira instance configured"
+        )
+    instance_id = active_instance.get("id", "")
+    key = f"{_CACHE_PREFIX}:projects:{instance_id}"
     cached = cache_get(key)
     if cached is not None:
         return cached
     try:
-        active_instance = config_manager.get_active_instance()
-        if not active_instance:
-            raise HTTPException(
-                status_code=400, detail="No active Jira instance configured"
-            )
         jira_config = active_instance.get("config", {})
         jira = JIRA(
             server=jira_config["JiraUrl"],

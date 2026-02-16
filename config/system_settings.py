@@ -1,47 +1,30 @@
 import json
 import os
-from pathlib import Path
 from typing import Any, Dict
+
+from postgresDB.fetch_config import fetch_system_settings_from_db
+from postgresDB.write_config import upsert_system_settings
 
 
 class SystemSettingsManager:
-
     def __init__(self, config_file: str = None):
         if config_file is None:
-            base_dir = Path(__file__).parent.parent
-            config_file = os.path.join(base_dir, "config", "system_settings.json")
+            config_file = os.path.join("config", "system_settings.json")
         self.config_file = config_file
         self.settings = self.load_settings()
 
     def load_settings(self) -> Dict[str, Any]:
-        try:
-            if os.path.exists(self.config_file):
-                with open(self.config_file, "r") as f:
-                    return json.load(f)
-            else:
-                return self.get_default_settings()
-        except Exception as e:
-            print(f"Error loading settings: {e}")
-            return self.get_default_settings()
+        cfg = fetch_system_settings_from_db()
+        if not isinstance(cfg, dict) or not cfg:
+            raise RuntimeError("Failed to load system settings from database")
+        return cfg
 
     def get_default_settings(self) -> Dict[str, Any]:
-        if os.path.exists(self.config_file):
-            with open(self.config_file, "r") as f:
-                return json.load(f)
-        else:
-            raise FileNotFoundError(
-                f"Configuration file not found: {self.config_file}. Please ensure system_settings.json exists in the config directory."
-            )
+        return self.load_settings()
 
     def save_settings(self) -> bool:
-        try:
-            os.makedirs(os.path.dirname(self.config_file), exist_ok=True)
-            with open(self.config_file, "w") as f:
-                json.dump(self.settings, f, indent=2)
-            return True
-        except Exception as e:
-            print(f"Error saving settings: {e}")
-            return False
+        # Persist settings to PostgreSQL
+        return upsert_system_settings(self.settings)
 
     def get_default_model(self) -> Dict[str, Any]:
         return self.settings.get(
@@ -49,47 +32,24 @@ class SystemSettingsManager:
         )
 
     def set_default_model(self, model_type: str, model_params: Dict[str, Any]) -> bool:
-        try:
-            self.settings["default_model"] = {
-                "type": model_type,
-                "params": model_params,
-            }
-            return self.save_settings()
-        except Exception as e:
-            print(f"Error setting default model: {e}")
-            return False
+        self.settings["default_model"] = {"type": model_type, "params": model_params}
+        return self.save_settings()
 
     def get_module_model(self, module: str) -> Dict[str, Any]:
         module_models = self.settings.get("module_models", {})
-        if module in module_models:
-            return module_models[module]
-        else:
-            return self.get_default_model()
+        return module_models.get(module, self.get_default_model())
 
-    def set_module_model(
-        self, module: str, model_type: str, model_params: Dict[str, Any]
-    ) -> bool:
-        try:
-            if "module_models" not in self.settings:
-                self.settings["module_models"] = {}
-            self.settings["module_models"][module] = {
-                "type": model_type,
-                "params": model_params,
-            }
-            return self.save_settings()
-        except Exception as e:
-            print(f"Error setting module model: {e}")
-            return False
+    def set_module_model(self, module: str, model_type: str, model_params: Dict[str, Any]) -> bool:
+        if "module_models" not in self.settings:
+            self.settings["module_models"] = {}
+        self.settings["module_models"][module] = {"type": model_type, "params": model_params}
+        return self.save_settings()
 
     def get_available_models(self) -> Dict[str, Any]:
-        return self.settings.get(
-            "available_models", self.get_default_settings()["available_models"]
-        )
+        return self.settings.get("available_models", self.get_default_settings()["available_models"])
 
     def get_claude_config(self) -> Dict[str, Any]:
-        return self.settings.get(
-            "claude_config", self.get_default_settings()["claude_config"]
-        )
+        return self.settings.get("claude_config", self.get_default_settings()["claude_config"])
 
     def get_all_modules(self) -> list:
         return [
@@ -101,36 +61,21 @@ class SystemSettingsManager:
         ]
 
     def reset_module_to_default(self, module: str) -> bool:
-        try:
-            if (
-                "module_models" in self.settings
-                and module in self.settings["module_models"]
-            ):
-                del self.settings["module_models"][module]
-                return self.save_settings()
-            return True
-        except Exception as e:
-            print(f"Error resetting module to default: {e}")
-            return False
+        if "module_models" in self.settings and module in self.settings["module_models"]:
+            del self.settings["module_models"][module]
+            return self.save_settings()
+        return True
 
     def reset_to_defaults(self) -> bool:
-        try:
-            self.settings = self.get_default_settings()
-            return self.save_settings()
-        except Exception as e:
-            print(f"Error resetting to defaults: {e}")
-            return False
+        self.settings = self.get_default_settings()
+        return self.save_settings()
 
     def export_settings(self) -> Dict[str, Any]:
         return self.settings.copy()
 
     def import_settings(self, settings: Dict[str, Any]) -> bool:
-        try:
-            self.settings = settings
-            return self.save_settings()
-        except Exception as e:
-            print(f"Error importing settings: {e}")
-            return False
+        self.settings = settings
+        return self.save_settings()
 
 
 settings_manager = SystemSettingsManager()

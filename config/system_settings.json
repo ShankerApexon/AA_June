@@ -1,14 +1,5 @@
 {
-  "default_model": {
-    "type": "openai",
-    "params": {
-      "model": "gpt-4-32k",
-      "max_tokens": 3000,
-      "temperature": 0.5
-    }
-  },
-  "module_models": {
-    "test_case_generation": {
+    "default_model": {
       "type": "openai",
       "params": {
         "model": "gpt-4-32k",
@@ -16,100 +7,109 @@
         "temperature": 0.5
       }
     },
-    "user_story_generation": {
-      "type": "openai",
-      "params": {
-        "model": "gpt-4-32k",
-        "max_tokens": 2000,
-        "temperature": 0.3
+    "module_models": {
+      "test_case_generation": {
+        "type": "openai",
+        "params": {
+          "model": "gpt-4-32k",
+          "max_tokens": 3000,
+          "temperature": 0.5
+        }
+      },
+      "user_story_generation": {
+        "type": "openai",
+        "params": {
+          "model": "gpt-4-32k",
+          "max_tokens": 2000,
+          "temperature": 0.3
+        }
+      },
+      "jira_integration": {
+        "type": "openai",
+        "params": {
+          "model": "gpt-4-32k",
+          "max_tokens": 2500,
+          "temperature": 0.4
+        }
+      },
+      "similarity_analysis": {
+        "type": "openai",
+        "params": {
+          "model": "gpt-3.5-turbo",
+          "max_tokens": 1000,
+          "temperature": 0.2
+        }
+      },
+      "accessibility_testing": {
+        "type": "openai",
+        "params": {
+          "model": "gpt-4",
+          "max_tokens": 2000,
+          "temperature": 0.3
+        }
       }
     },
-    "jira_integration": {
-      "type": "openai",
-      "params": {
-        "model": "gpt-4-32k",
-        "max_tokens": 2500,
-        "temperature": 0.4
-      }
+    "available_models": {
+      "openai": [
+        {
+          "name": "GPT-4-32K",
+          "model": "gpt-4-32k",
+          "description": "Most capable, large context (32K tokens)",
+          "best_for": "Complex test case generation, large documents"
+        },
+        {
+          "name": "GPT-4",
+          "model": "gpt-4",
+          "description": "High capability, standard context (8K tokens)",
+          "best_for": "Standard test case generation, user stories"
+        },
+        {
+          "name": "GPT-3.5 Turbo",
+          "model": "gpt-3.5-turbo",
+          "description": "Fast and cost effective",
+          "best_for": "Simple tasks, similarity analysis, quick responses"
+        }
+      ],
+      "claude": [
+        {
+          "name": "Claude Opus 4.5",
+          "model": "arn:aws:bedrock:ap-south-1:840648909882:inference-profile/global.anthropic.claude-opus-4-5-20251101-v1:0",
+          "description": "Most advanced Claude model - 200K context, extended thinking, hybrid reasoning (Cross-region)",
+          "best_for": "Complex reasoning, extended thinking, efficient code generation, agentic tasks"
+        },
+        {
+          "name": "Claude Sonnet 4.5",
+          "model": "arn:aws:bedrock:ap-south-1:840648909882:inference-profile/global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+          "description": "Highly capable Claude model",
+          "best_for": "Complex reasoning, detailed test cases"
+        },
+        {
+          "name": "Claude Haiku (APAC)",
+          "model": "arn:aws:bedrock:ap-south-1:840648909882:inference-profile/apac.anthropic.claude-3-haiku-20240307-v1:0",
+          "description": "Fast and cost-effective",
+          "best_for": "Quick responses, simple tasks"
+        },
+        {
+          "name": "Claude Haiku (v1.0)",
+          "model": "anthropic.claude-3-haiku-20240307-v1.0",
+          "description": "Fast and cost-effective",
+          "best_for": "Quick responses, simple tasks"
+        },
+        {
+          "name": "Claude Sonnet 3",
+          "model": "anthropic.claude-3-sonnet-20240229-v1:0",
+          "description": "Balanced capability and speed",
+          "best_for": "General purpose, balanced performance"
+        }
+      ]
     },
-    "similarity_analysis": {
-      "type": "openai",
-      "params": {
-        "model": "gpt-3.5-turbo",
-        "max_tokens": 1000,
-        "temperature": 0.2
-      }
-    },
-    "accessibility_testing": {
-      "type": "openai",
-      "params": {
-        "model": "gpt-4",
-        "max_tokens": 2000,
-        "temperature": 0.3
-      }
+    "claude_config": {
+      "default_region": "ap-south-1",
+      "available_regions": [
+        "ap-south-1",
+        "ap-southeast-1",
+        "us-east-1",
+        "us-west-2"
+      ]
     }
-  },
-  "available_models": {
-    "openai": [
-      {
-        "name": "GPT-4-32K",
-        "model": "gpt-4-32k",
-        "description": "Most capable, large context (32K tokens)",
-        "best_for": "Complex test case generation, large documents"
-      },
-      {
-        "name": "GPT-4",
-        "model": "gpt-4",
-        "description": "High capability, standard context (8K tokens)",
-        "best_for": "Standard test case generation, user stories"
-      },
-      {
-        "name": "GPT-3.5 Turbo",
-        "model": "gpt-3.5-turbo",
-        "description": "Fast and cost effective",
-        "best_for": "Simple tasks, similarity analysis, quick responses"
-      }
-    ],
-    "claude": [
-      {
-        "name": "Claude Opus 4.5",
-        "model": "arn:aws:bedrock:ap-south-1:840648909882:inference-profile/global.anthropic.claude-opus-4-5-20251101-v1:0",
-        "description": "Most advanced Claude model - 200K context, extended thinking, hybrid reasoning (Cross-region)",
-        "best_for": "Complex reasoning, extended thinking, efficient code generation, agentic tasks"
-      },
-      {
-        "name": "Claude Sonnet 4.5",
-        "model": "arn:aws:bedrock:ap-south-1:840648909882:inference-profile/global.anthropic.claude-sonnet-4-5-20250929-v1:0",
-        "description": "Highly capable Claude model",
-        "best_for": "Complex reasoning, detailed test cases"
-      },
-      {
-        "name": "Claude Haiku (APAC)",
-        "model": "arn:aws:bedrock:ap-south-1:840648909882:inference-profile/apac.anthropic.claude-3-haiku-20240307-v1:0",
-        "description": "Fast and cost-effective",
-        "best_for": "Quick responses, simple tasks"
-      },
-      {
-        "name": "Claude Haiku (v1.0)",
-        "model": "anthropic.claude-3-haiku-20240307-v1.0",
-        "description": "Fast and cost-effective",
-        "best_for": "Quick responses, simple tasks"
-      },
-      {
-        "name": "Claude Sonnet 3",
-        "model": "anthropic.claude-3-sonnet-20240229-v1:0",
-        "description": "Balanced capability and speed",
-        "best_for": "General purpose, balanced performance"
-      }
-    ]
-  },
-  "claude_config": {
-    "default_region": "ap-south-1",
-    "available_regions": [
-      "ap-south-1",
-      "ap-southeast-1",
-      "us-east-1",
-      "us-west-2"
-    ]
   }
-}

@@ -19,7 +19,6 @@ import pandas as pd
 import requests
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
-from config.system_settings import get_default_model_config, get_model_config_for_module
 from connectors.claude_connector import get_claude_connector
 from docx import Document
 from fastapi import HTTPException
@@ -29,6 +28,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from utilities.jsonHelper import *
 from utilities.prompts import *
+from postgresDB.fetch_config import APP_CONFIG, SYSTEM_SETTINGS
 
 try:
     import pytesseract
@@ -82,9 +82,14 @@ def writeJson(filename, content):
     return status
 
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-configFile = os.path.join(BASE_DIR, "config", "app.setting.json")
-configuration = readJson(configFile)
+# ===== Configuration Loading - PostgreSQL (Primary) =====
+configuration = APP_CONFIG
+log.info("Configuration loaded from PostgreSQL database successfully.")
+
+# BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# configFile = os.path.join(BASE_DIR, "config", "app.setting.json")
+# configuration = readJson(configFile)
+
 openai.api_type = configuration["Openai"]["API_Type"]
 openai.api_base = configuration["Openai"]["API_Base"]
 openai.api_key = configuration["Openai"]["API_Key"]
@@ -1826,13 +1831,13 @@ def get_model_config_for_current_module(
     module_name: str = "test_case_generation",
 ) -> tuple:
     try:
-        module_config = get_model_config_for_module(module_name)
+        module_config = SYSTEM_SETTINGS["module_models"]
         model_type = module_config.get("type", "openai")
         model_params = module_config.get("params", {})
         return (model_type, model_params)
     except Exception as e:
         log.warning(f"Error getting module config for {module_name}: {e}")
-        default_config = get_default_model_config()
+        default_config = SYSTEM_SETTINGS["default_model"]
         fallback_type = default_config.get("type", "openai")
         fallback_params = default_config.get("params", {})
         log.info("[DEBUG] Fallback to Default Model:")

@@ -5,12 +5,20 @@ from pydantic import BaseModel
 
 from logger import putlog
 from services.metrics_service import (
+    get_adoption_trends,
     get_all_time_stats,
     get_daily_trends,
     get_domain_distribution,
     get_insights_summary,
+    get_llm_stats,
+    get_optimization_stats,
     get_recent_activity,
+    get_satisfaction_stats,
+    get_scripts_by_platform,
+    get_scripts_by_testing_type,
+    get_tc_gen_vs_fit,
     get_test_type_distribution,
+    get_user_stats,
 )
 from utils.cache import get as cache_get, set as cache_set
 
@@ -170,6 +178,14 @@ async def get_dashboard_data(days: int = Query(30, description="Number of days t
         domains = get_domain_distribution(days)
         test_types = get_test_type_distribution(days)
         activities = get_recent_activity(10)
+        adoption = get_adoption_trends(days)
+        tc_vs_fit = get_tc_gen_vs_fit(days)
+        by_testing_type = get_scripts_by_testing_type()
+        by_platform = get_scripts_by_platform()
+        optimization = get_optimization_stats(days)
+        user_st = get_user_stats()
+        llm_st = get_llm_stats()
+        satisfaction = get_satisfaction_stats()
         result = {
             "success": True,
             "data": {
@@ -179,6 +195,14 @@ async def get_dashboard_data(days: int = Query(30, description="Number of days t
                 "domains": domains,
                 "test_types": test_types,
                 "recent_activities": activities,
+                "adoption_trends": adoption,
+                "tc_gen_vs_fit": tc_vs_fit,
+                "scripts_by_testing_type": by_testing_type,
+                "scripts_by_platform": by_platform,
+                "optimization_stats": optimization,
+                "user_stats": user_st,
+                "llm_stats": llm_st,
+                "satisfaction_stats": satisfaction,
                 "period_days": days
             }
         }

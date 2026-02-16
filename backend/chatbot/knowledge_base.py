@@ -47,8 +47,7 @@ AssureAlpha (AssureAlpha_Agentic)/
 │   ├── models/                 # Data models
 │   ├── utilities/              # jsonHelper, prompts, parivartak_manager, script_generation_utils
 │   ├── utils/                  # cache, jira_config_manager
-│   ├── deduplication_engine.py # Test case deduplication
-│   └── config/                 # app.setting.json, jira_instances.json
+│   └── deduplication_engine.py # Test case deduplication
 ├── react_frontend/             # React + Vite frontend
 │   ├── src/
 │   │   ├── components/         # Sidebar, Header, ChatbotWidget, Toast, TestCaseTable
@@ -60,7 +59,8 @@ AssureAlpha (AssureAlpha_Agentic)/
 ├── config/                     # Root config (used by backend)
 │   ├── app.setting.json        # OpenAI/Azure, application settings
 │   ├── config_file.py         # Config loader (APP_PORT, BACKEND_URL)
-│   └── system_settings.json   # System settings (available_models, claude_config)
+│   ├── system_settings.json   # System settings (available_models, claude_config)
+│   └── jira_instances.json    # Jira instance configurations
 ├── Parivartak/                 # Parivartak AI services (Node.js)
 │   ├── parivartak-azure-open-ai-server/   # Port 5005
 │   └── parivartak-azure-open-ai-client/  # Port 3005

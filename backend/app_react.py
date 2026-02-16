@@ -6,8 +6,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 import uvicorn
 from api import react_routes
 from api.enhanced_jira_routes import enhanced_jira_router
@@ -29,6 +27,46 @@ from fastapi.staticfiles import StaticFiles
 from logger import get_session_id, putlog, reset_session
 from utilities.parivartak_manager import start_parivartak_async
 import httpx
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def sync_api_keys_from_db():
+    try:
+        from postgresDB.fetch_config import fetch_app_config_from_db
+        config = fetch_app_config_from_db()
+        openai_config = config.get("Openai", {})
+        azure_config = config.get("Azure", {})
+        
+        api_type = openai_config.get("API_Type", "").lower()
+        os.environ["OPENAI_API_TYPE"] = api_type
+        
+        if api_type == "azure":
+            azure_api_key = azure_config.get("AzureApiKey") or openai_config.get("API_Key")
+            azure_endpoint = azure_config.get("AzureEndpoint") or openai_config.get("API_Base")
+            api_version = openai_config.get("API_Version")
+            
+            if azure_api_key:
+                os.environ["AZURE_OPENAI_API_KEY"] = azure_api_key
+                os.environ["OPENAI_API_KEY"] = azure_api_key
+            
+            if azure_endpoint:
+                os.environ["AZURE_OPENAI_ENDPOINT"] = azure_endpoint.rstrip("/")
+            
+            if api_version:
+                os.environ["AZURE_OPENAI_API_VERSION"] = api_version
+        else:
+            api_key = openai_config.get("API_Key")
+            if api_key:
+                os.environ["OPENAI_API_KEY"] = api_key
+        
+        print("[Startup] API keys synced from database to environment variables")
+    except Exception as e:
+        print(f"[Startup] Warning: Failed to sync API keys from database: {e}")
+        import traceback
+        traceback.print_exc()
+
+
+sync_api_keys_from_db()
 
 if sys.platform == "win32":
     print("WIN32 DETECTED - SETTING PROACTOR POLICY at STARTUP")

@@ -30,26 +30,39 @@ class ClaudeConnector:
             secret_key = None
             try:
                 import os
+                from postgresDB.fetch_config import fetch_app_config_from_db
 
-                config_path = os.path.join(
-                    os.path.dirname(
-                        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                    ),
-                    "config",
-                    "app.setting.json",
-                )
-                if os.path.exists(config_path):
-                    with open(config_path, "r") as f:
-                        config = json.load(f)
-                    aws_config = config.get("AWS", {})
-                    access_key = aws_config.get("AccessKey")
-                    secret_key = aws_config.get("SecretKey")
-                    if access_key and secret_key:
-                        self.logger.info("Using AWS credentials from app.setting.json")
+                config = fetch_app_config_from_db()
+                aws_config = config.get("AWS", {})
+                access_key = aws_config.get("AccessKey")
+                secret_key = aws_config.get("SecretKey")
+                if access_key and secret_key:
+                    self.logger.info("Using AWS credentials from database")
             except Exception as config_error:
                 self.logger.warning(
-                    f"Could not load credentials from config: {config_error}"
+                    f"Could not load credentials from database: {config_error}"
                 )
+                try:
+                    import os
+                    config_path = os.path.join(
+                        os.path.dirname(
+                            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                        ),
+                        "config",
+                        "app.setting.json",
+                    )
+                    if os.path.exists(config_path):
+                        with open(config_path, "r") as f:
+                            config = json.load(f)
+                        aws_config = config.get("AWS", {})
+                        access_key = aws_config.get("AccessKey")
+                        secret_key = aws_config.get("SecretKey")
+                        if access_key and secret_key:
+                            self.logger.info("Using AWS credentials from app.setting.json")
+                except Exception as fallback_error:
+                    self.logger.warning(
+                        f"Could not load credentials from config file: {fallback_error}"
+                    )
             if access_key and secret_key:
                 self.client = boto3.client(
                     "bedrock-runtime",

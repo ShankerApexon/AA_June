@@ -41,17 +41,29 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 router = APIRouter(prefix="/api", tags=["React API"])
 react_compat_router = APIRouter(prefix="/api/react", tags=["React Compat API"])
 legacy_router = APIRouter(tags=["Legacy API"])
-configFile = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-    "config",
-    "app.setting.json",
-)
-configuration = readJson(configFile)
-jira_url = configuration["Jira"]["JiraUrl"]
-username = configuration["Jira"]["Username"]
-jira_api_token = configuration["Jira"]["Jira_API_Token"]
 legacy_log = putlog("MainExecutor")
 sessions = {}
+
+
+def get_active_jira_config():
+    try:
+        from utils.jira_config_manager import JiraConfigManager
+        manager = JiraConfigManager()
+        active_instance = manager.get_active_instance()
+        if active_instance:
+            config = active_instance.get("config", {})
+            return {
+                "jira_url": config.get("JiraUrl", ""),
+                "username": config.get("Username", ""),
+                "jira_api_token": config.get("Jira_API_Token", ""),
+            }
+    except Exception as e:
+        legacy_log.warning(f"Failed to get active Jira config: {e}")
+    return {
+        "jira_url": "",
+        "username": "",
+        "jira_api_token": "",
+    }
 
 
 def get_auth_system():
@@ -634,9 +646,14 @@ async def react_login(request: ReactLoginRequest, response: Response):
             )
             log.warning(f"Failed login attempt for user: {request.username}")
             raise HTTPException(status_code=401, detail=error_message)
+        
+        user_role = auth_result.get("role", "user") if isinstance(auth_result, dict) else "user"
+        user_email = auth_result.get("email", "") if isinstance(auth_result, dict) else ""
+        
         session_id = str(uuid4())
         sessions[session_id] = {
             "username": request.username,
+            "role": user_role,
             "authenticated": True,
             "login_time": datetime.now().isoformat(),
         }
@@ -653,6 +670,8 @@ async def react_login(request: ReactLoginRequest, response: Response):
             "message": "Login successful",
             "session_id": session_id,
             "username": request.username,
+            "role": user_role,
+            "email": user_email,
         }
     except HTTPException:
         raise
@@ -707,6 +726,7 @@ async def react_check_auth(request: Request):
                 return {
                     "authenticated": True,
                     "username": session.get("username"),
+                    "role": session.get("role", "user"),
                     "session_id": session_id,
                 }
         return {"authenticated": False}
@@ -714,6 +734,160 @@ async def react_check_auth(request: Request):
         log = putlog("ReactAuth")
         log.error(f"Auth check error: {e}")
         return {"authenticated": False}
+
+
+class CreateUserRequest(BaseModel):
+    username: str
+    password: str
+    email: Optional[str] = ""
+    role: Optional[str] = "user"
+
+
+class UpdateUserRequest(BaseModel):
+    password: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[str] = None
+
+
+def get_current_user(request: Request):
+    session_id = request.cookies.get("session_id") or request.headers.get("X-Session-ID")
+    if session_id and session_id in sessions:
+        session = sessions[session_id]
+        if session.get("authenticated"):
+            return session.get("username")
+    return None
+
+
+def require_auth(request: Request):
+    username = get_current_user(request)
+    if not username:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return username
+
+
+def require_admin(request: Request):
+    username = get_current_user(request)
+    if not username:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    try:
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        users = auth_system.list_users()
+        current_user = next((u for u in users if u['username'] == username), None)
+        
+        if not current_user or current_user.get('role') != 'admin':
+            raise HTTPException(status_code=403, detail="Admin privileges required")
+        
+        return username
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error checking admin role: {e}")
+        raise HTTPException(status_code=500, detail="Failed to verify admin privileges")
+
+
+@router.get("/auth/users")
+async def list_auth_users(request: Request):
+    try:
+        require_auth(request)
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        users = auth_system.list_users()
+        return {"success": True, "users": users}
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error listing users: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to list users: {str(e)}")
+
+
+@router.post("/auth/users")
+async def create_auth_user(user_data: CreateUserRequest, request: Request):
+    try:
+        require_admin(request)
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        success, message = auth_system.add_user(
+            username=user_data.username,
+            password=user_data.password,
+            email=user_data.email,
+            role=user_data.role
+        )
+        
+        if success:
+            return {"success": True, "message": message}
+        else:
+            raise HTTPException(status_code=400, detail=message)
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error creating user: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to create user: {str(e)}")
+
+
+@router.put("/auth/users/{username}")
+async def update_auth_user(username: str, user_data: UpdateUserRequest, request: Request):
+    try:
+        require_admin(request)
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        success, message = auth_system.update_user(
+            username=username,
+            password=user_data.password,
+            email=user_data.email,
+            role=user_data.role
+        )
+        
+        if success:
+            return {"success": True, "message": message}
+        else:
+            raise HTTPException(status_code=400, detail=message)
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error updating user: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to update user: {str(e)}")
+
+
+@router.delete("/auth/users/{username}")
+async def delete_auth_user(username: str, request: Request):
+    try:
+        current_user = require_admin(request)
+        
+        if current_user == username:
+            raise HTTPException(status_code=400, detail="Cannot delete your own account")
+        
+        from auth_system import AuthSystem
+        auth_system = AuthSystem()
+        
+        success, message = auth_system.delete_user(username)
+        
+        if success:
+            return {"success": True, "message": message}
+        else:
+            raise HTTPException(status_code=400, detail=message)
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactAuth")
+        log.error(f"Error deleting user: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to delete user: {str(e)}")
 
 
 @router.post("/generate-from-paste")
@@ -3254,22 +3428,50 @@ async def react_delete_admin_user(username: str, request: Request):
 
 @router.get("/jira-instances")
 async def react_get_jira_instances():
-    return {"instances": [], "active_instance": None}
+    from utils.jira_config_manager import JiraConfigManager
+    manager = JiraConfigManager()
+    instances = manager.get_all_instances()
+    active_instance = manager.get_active_instance()
+    return {"instances": instances, "active_instance": active_instance}
 
 
 @router.post("/jira-instances")
 async def react_save_jira_instance(request: dict):
-    return {"success": True, "message": "Jira instance saved"}
+    from utils.jira_config_manager import JiraConfigManager
+    from utils.cache import clear_pattern
+    manager = JiraConfigManager()
+    try:
+        instance = manager.create_instance(request)
+        clear_pattern("jira_config")
+        clear_pattern("jira-instances")
+        return {"success": True, "message": "Jira instance saved", "instance": instance}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.put("/jira-instances/active")
 async def react_set_active_jira_instance(request: dict):
-    return {"success": True, "message": "Active instance updated"}
+    from utils.jira_config_manager import JiraConfigManager
+    manager = JiraConfigManager()
+    instance_id = request.get("instance_id") or request.get("instance_name")
+    if not instance_id:
+        raise HTTPException(status_code=400, detail="instance_id or instance_name is required")
+    success = manager.set_active_instance(instance_id)
+    if success:
+        return {"success": True, "message": "Active instance updated"}
+    else:
+        raise HTTPException(status_code=404, detail="Instance not found")
 
 
 @router.delete("/jira-instances/{instance_name}")
 async def react_delete_jira_instance(instance_name: str):
-    return {"success": True, "message": f"Jira instance {instance_name} deleted"}
+    from utils.jira_config_manager import JiraConfigManager
+    manager = JiraConfigManager()
+    success = manager.delete_instance(instance_name)
+    if success:
+        return {"success": True, "message": f"Jira instance {instance_name} deleted"}
+    else:
+        raise HTTPException(status_code=404, detail="Instance not found")
 
 
 @router.get("/system-settings")
@@ -3786,77 +3988,40 @@ def health_check():
 @legacy_router.get("/domains")
 def get_domains():
     try:
-        BASE_DIR = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        )
-        config_paths = [
-            os.path.join(BASE_DIR, "config", "app.setting.json"),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r", encoding="utf-8") as f:
-                    config = json.load(f)
-                break
-        if config is None:
-            legacy_log.warning("Configuration file not found, returning empty domains")
-            return JSONResponse({"domains": {}})
+        from postgresDB.fetch_config import fetch_app_config_from_db
+        config = fetch_app_config_from_db()
         domains = config.get("Domains", {})
         return JSONResponse({"domains": domains})
     except Exception as e:
-        legacy_log.error(f"Error getting domains: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=500, detail="Failed to get domains configuration"
-        )
+        legacy_log.error(f"Error getting domains from database: {str(e)}", exc_info=True)
+        return JSONResponse({"domains": {}})
 
 
 @legacy_router.post("/domains")
 def create_domain(request: dict):
     try:
+        from postgresDB.fetch_config import fetch_app_config_from_db
+        from postgresDB.write_config import upsert_app_config
+        from utils.cache import clear_pattern
+        
         domain_name = request.get("domain_name")
         domain_description = request.get("domain_description", "")
         sub_domains = request.get("sub_domains", {})
         if not domain_name:
             raise HTTPException(status_code=400, detail="Domain name is required")
-        BASE_DIR = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        )
-        config_paths = [
-            os.path.join(BASE_DIR, "config", "app.setting.json"),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        config_file_path = None
-        for path in config_paths:
-            if os.path.exists(path):
-                config_file_path = path
-                with open(path, "r", encoding="utf-8") as f:
-                    config = json.load(f)
-                break
-        if config is None:
-            raise HTTPException(status_code=500, detail="Configuration file not found")
+        
+        config = fetch_app_config_from_db()
         if "Domains" not in config:
             config["Domains"] = {}
         config["Domains"][domain_name] = {
             "description": domain_description,
             "sub_domains": sub_domains,
         }
-        if config_file_path:
-            with open(config_file_path, "w", encoding="utf-8") as f:
-                json.dump(config, f, indent=2, ensure_ascii=False)
-            legacy_log.info(
-                f"Domain '{domain_name}' created successfully in {config_file_path}"
-            )
-        else:
-            raise HTTPException(
-                status_code=500,
-                detail="Could not determine config file path for saving",
-            )
+        
+        upsert_app_config({"Domains": config["Domains"]})
+        clear_pattern("api_domains")
+        
+        legacy_log.info(f"Domain '{domain_name}' created successfully in database")
         return JSONResponse(
             {
                 "message": f"Domain '{domain_name}' created successfully",
@@ -3864,7 +4029,7 @@ def create_domain(request: dict):
             }
         )
     except Exception as e:
-        legacy_log.error(f"Error creating domain: {str(e)}")
+        legacy_log.error(f"Error creating domain: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500, detail=f"Failed to create domain: {str(e)}"
         )
@@ -3873,27 +4038,14 @@ def create_domain(request: dict):
 @legacy_router.put("/domains/{domain_name}")
 def update_domain(domain_name: str, request: dict):
     try:
+        from postgresDB.fetch_config import fetch_app_config_from_db
+        from postgresDB.write_config import upsert_app_config
+        from utils.cache import clear_pattern
+        
         domain_description = request.get("domain_description", "")
         sub_domains = request.get("sub_domains", {})
-        BASE_DIR = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        )
-        config_paths = [
-            os.path.join(BASE_DIR, "config", "app.setting.json"),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        config_file_path = None
-        for path in config_paths:
-            if os.path.exists(path):
-                config_file_path = path
-                with open(path, "r", encoding="utf-8") as f:
-                    config = json.load(f)
-                break
-        if config is None:
-            raise HTTPException(status_code=500, detail="Configuration file not found")
+        
+        config = fetch_app_config_from_db()
         if "Domains" not in config or domain_name not in config["Domains"]:
             raise HTTPException(
                 status_code=404, detail=f"Domain '{domain_name}' not found"
@@ -3902,17 +4054,11 @@ def update_domain(domain_name: str, request: dict):
             "description": domain_description,
             "sub_domains": sub_domains,
         }
-        if config_file_path:
-            with open(config_file_path, "w", encoding="utf-8") as f:
-                json.dump(config, f, indent=2, ensure_ascii=False)
-            legacy_log.info(
-                f"Domain '{domain_name}' updated successfully in {config_file_path}"
-            )
-        else:
-            raise HTTPException(
-                status_code=500,
-                detail="Could not determine config file path for saving",
-            )
+        
+        upsert_app_config({"Domains": config["Domains"]})
+        clear_pattern("api_domains")
+        
+        legacy_log.info(f"Domain '{domain_name}' updated successfully in database")
         return JSONResponse(
             {
                 "message": f"Domain '{domain_name}' updated successfully",
@@ -3920,7 +4066,7 @@ def update_domain(domain_name: str, request: dict):
             }
         )
     except Exception as e:
-        legacy_log.error(f"Error updating domain: {str(e)}")
+        legacy_log.error(f"Error updating domain: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500, detail=f"Failed to update domain: {str(e)}"
         )
@@ -3929,41 +4075,46 @@ def update_domain(domain_name: str, request: dict):
 @legacy_router.delete("/domains/{domain_name}")
 def delete_domain(domain_name: str):
     try:
-        BASE_DIR = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        )
-        config_paths = [
-            os.path.join(BASE_DIR, "config", "app.setting.json"),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        config_file_path = None
-        for path in config_paths:
-            if os.path.exists(path):
-                config_file_path = path
-                with open(path, "r", encoding="utf-8") as f:
-                    config = json.load(f)
-                break
-        if config is None:
-            raise HTTPException(status_code=500, detail="Configuration file not found")
+        from postgresDB.fetch_config import fetch_app_config_from_db, get_db_connection
+        from utils.cache import clear_pattern
+        
+        config = fetch_app_config_from_db()
         if "Domains" not in config or domain_name not in config["Domains"]:
             raise HTTPException(
                 status_code=404, detail=f"Domain '{domain_name}' not found"
             )
+        
         del config["Domains"][domain_name]
-        if config_file_path:
-            with open(config_file_path, "w", encoding="utf-8") as f:
-                json.dump(config, f, indent=2, ensure_ascii=False)
-            legacy_log.info(
-                f"Domain '{domain_name}' deleted successfully from {config_file_path}"
-            )
-        else:
-            raise HTTPException(
-                status_code=500,
-                detail="Could not determine config file path for saving",
-            )
+        
+        conn = None
+        cur = None
+        try:
+            conn = get_db_connection()
+            cur = conn.cursor()
+            
+            cur.execute("""
+                DELETE FROM app_config 
+                WHERE config_key LIKE %s
+            """, (f"Domains.{domain_name}.%",))
+            
+            if config["Domains"]:
+                from postgresDB.write_config import upsert_app_config
+                upsert_app_config({"Domains": config["Domains"]})
+            else:
+                cur.execute("""
+                    DELETE FROM app_config 
+                    WHERE config_key = 'Domains'
+                """)
+            
+            conn.commit()
+            clear_pattern("api_domains")
+            legacy_log.info(f"Domain '{domain_name}' deleted successfully from database")
+        finally:
+            if cur:
+                cur.close()
+            if conn:
+                conn.close()
+        
         return JSONResponse({"message": f"Domain '{domain_name}' deleted successfully"})
     except HTTPException:
         raise
@@ -4475,7 +4626,8 @@ def analyze_similarities_across_index_endpoint(request: dict):
 @legacy_router.get("/fetch_jira_stories")
 async def fetch_stories_api(project_key: str):
     print("project key", project_key)
-    jira = connect_to_jira(jira_url, username, jira_api_token)
+    jira_config = get_active_jira_config()
+    jira = connect_to_jira(jira_config["jira_url"], jira_config["username"], jira_config["jira_api_token"])
     if jira:
         return fetch_jira_issues_to_dropdown(jira, project_key)
     raise HTTPException(status_code=400, detail="Failed to connect to Jira")
@@ -4484,7 +4636,8 @@ async def fetch_stories_api(project_key: str):
 @legacy_router.get("/get_jira_story_details")
 async def get_story_details(story_key: str):
     try:
-        jira = connect_to_jira(jira_url, username, jira_api_token)
+        jira_config = get_active_jira_config()
+        jira = connect_to_jira(jira_config["jira_url"], jira_config["username"], jira_config["jira_api_token"])
         if not jira:
             raise HTTPException(status_code=400, detail="Failed to connect to Jira")
         stories = fetch_stories(jira, story_key)
@@ -4655,7 +4808,8 @@ def update_jira_with_test_cases(story_input: StoryInput):
                 status_code=400,
                 detail="Missing required field: test_case. Please ensure test cases have been generated before updating Jira.",
             )
-        jira = connect_to_jira(jira_url, username, jira_api_token)
+        jira_config = get_active_jira_config()
+        jira = connect_to_jira(jira_config["jira_url"], jira_config["username"], jira_config["jira_api_token"])
         if not jira:
             raise HTTPException(
                 status_code=400,

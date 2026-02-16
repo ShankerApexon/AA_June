@@ -69,7 +69,7 @@ def wait_for_domain_ready(domain_name, max_wait=600):
 
 def update_config_file(endpoint):
     try:
-        config_file = "backend/config/app.setting.json"
+        config_file = "config/app.setting.json"
         with open(config_file, "r") as f:
             config = json.load(f)
         if "AWS" in config:

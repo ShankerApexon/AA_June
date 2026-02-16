@@ -1,55 +1,34 @@
-import json
-import os
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+
+from postgresDB.fetch_config import fetch_jira_config_from_db
+from postgresDB.write_config import upsert_jira_config
 
 
 class JiraConfigManager:
 
     def __init__(self, config_file_path: str = None):
-        if config_file_path is None:
-            config_file_path = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "config",
-                "jira_instances.json",
-            )
-        self.config_file_path = config_file_path
-        self._ensure_config_file_exists()
-
-    def _ensure_config_file_exists(self):
-        if not os.path.exists(self.config_file_path):
-            os.makedirs(os.path.dirname(self.config_file_path), exist_ok=True)
-            default_config = {
-                "instances": [],
-                "active_instance_id": None,
-                "settings": {
-                    "auto_test_connection": True,
-                    "connection_timeout": 30,
-                    "max_retry_attempts": 3,
-                },
-            }
-            self._save_config(default_config)
+        pass
 
     def _load_config(self) -> Dict[str, Any]:
         try:
-            with open(self.config_file_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError):
+            config = fetch_jira_config_from_db()
+            if not config:
+                return {
+                    "instances": [],
+                    "active_instance_id": None,
+                }
+            return config
+        except Exception:
             return {
                 "instances": [],
                 "active_instance_id": None,
-                "settings": {
-                    "auto_test_connection": True,
-                    "connection_timeout": 30,
-                    "max_retry_attempts": 3,
-                },
             }
 
     def _save_config(self, config: Dict[str, Any]):
         try:
-            with open(self.config_file_path, "w", encoding="utf-8") as f:
-                json.dump(config, f, indent=2, ensure_ascii=False)
+            upsert_jira_config(config)
         except Exception as e:
             raise Exception(f"Failed to save configuration: {str(e)}")
 
@@ -75,6 +54,7 @@ class JiraConfigManager:
         config = self._load_config()
         if "id" not in instance_data:
             instance_data["id"] = str(uuid.uuid4())
+        instance_id = instance_data["id"]
         now = datetime.utcnow().isoformat() + "Z"
         instance_data["created_at"] = now
         instance_data["updated_at"] = now
@@ -91,7 +71,7 @@ class JiraConfigManager:
             )
         config["instances"].append(instance_data)
         if not config.get("active_instance_id") or instance_data.get("is_active"):
-            config["active_instance_id"] = instance_data["id"]
+            config["active_instance_id"] = instance_id
             instance_data["is_active"] = True
         self._save_config(config)
         return instance_data
@@ -142,6 +122,11 @@ class JiraConfigManager:
             if instance.get("id") == instance_id:
                 instance["updated_at"] = datetime.utcnow().isoformat() + "Z"
         self._save_config(config)
+        try:
+            from utils.cache import clear_pattern
+            clear_pattern("enhanced_jira")
+        except:
+            pass
         return True
 
     def test_connection(self, instance_id: str) -> Dict[str, Any]:
@@ -168,15 +153,6 @@ class JiraConfigManager:
             }
         except Exception as e:
             return {"success": False, "error": str(e), "message": "Connection failed"}
-
-    def get_settings(self) -> Dict[str, Any]:
-        config = self._load_config()
-        return config.get("settings", {})
-
-    def update_settings(self, settings: Dict[str, Any]):
-        config = self._load_config()
-        config["settings"].update(settings)
-        self._save_config(config)
 
     def validate_instance_config(self, config_data: Dict[str, Any]) -> Dict[str, Any]:
         errors = []
