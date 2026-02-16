@@ -16,7 +16,7 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
     try:
         # 1. Get Inputs
         # executor_output = state.get("agent_executor_output", {})
-        destination_folder = state.get("destination_folder")
+        destination_folder = state.get("destination_folder", "backend\\generated_artifacts\\generated_tests\\test-cases-gfg-small")
         results = state.get("results", [])
         stats = state.get("stats", {"total": 0, "passed": 0, "failed": 0, "skipped": 0})
         
@@ -51,7 +51,7 @@ async def process_reporter(state: Dict[str, Any]) -> Dict[str, Any]:
                         zip_file.write(file_path, arcname=f"{rel_path}")
             
             # Add detailed logs for each test
-            for res in results:
+            for res in state.get("evaluation_details", {}):
                 name = res.get("file", "unknown")
                 log_content = f"STDOUT:\n{res.get('stdout')}\n\nSTDERR:\n{res.get('stderr')}"
                 zip_file.writestr(f"logs/{name}.log", log_content)

@@ -128,7 +128,10 @@ function JiraConfiguration() {
       const response = await apiService.updateDefaultIndex(defaultIndex)
       
       if (response.success) {
-        queryClient.invalidateQueries({ queryKey: ['jira-available-indexes', 'jira-default-index', 'jira-config'] })
+        setDefaultIndex(defaultIndex)
+        queryClient.invalidateQueries({ queryKey: ['jira-available-indexes', 'jira-default-index'] })
+        queryClient.invalidateQueries({ queryKey: ['jira-config'] })
+        await queryClient.refetchQueries({ queryKey: ['jira-available-indexes', 'jira-default-index'] })
         const successMessage = response.message || 'Default index saved successfully!'
         setMessage({ type: 'success', text: successMessage })
         setToast({ message: successMessage, type: 'success', show: true })
@@ -279,7 +282,12 @@ function JiraConfiguration() {
       const successMessage = 'Active instance updated!'
       setMessage({ type: 'success', text: successMessage })
       setToast({ message: successMessage, type: 'success', show: true })
-      queryClient.invalidateQueries({ queryKey: ['jira-instances', 'jira-config'] })
+      queryClient.invalidateQueries({ queryKey: ['jira-instances'] })
+      queryClient.invalidateQueries({ queryKey: ['jira-config'] })
+      await Promise.all([
+        refetchInstances(),
+        queryClient.refetchQueries({ queryKey: ['jira-config'] })
+      ])
     } catch (err) {
       const errorMessage = 'Failed to set active instance'
       setMessage({ type: 'error', text: errorMessage })

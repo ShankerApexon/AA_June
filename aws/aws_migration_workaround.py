@@ -30,7 +30,7 @@ def create_aws_config_without_opensearch():
         },
     }
     try:
-        config_path = "backend/config/app.setting.json"
+        config_path = "config/app.setting.json"
         with open(config_path, "r") as f:
             config = json.load(f)
         config.update(config_updates)
