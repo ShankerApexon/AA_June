@@ -1,9 +1,40 @@
-import { AlertCircle, Calendar, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, Cloud, Download, FileText, Folder, Info, Loader, Pencil, RefreshCw, Search, Settings, Star, X, Zap } from 'lucide-react'
+// src/components/pages/ImportFromJira.jsx
+
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Cloud,
+  Download,
+  FileText,
+  Folder,
+  Info,
+  Loader,
+  Pencil,
+  RefreshCw,
+  Search,
+  Settings,
+  Star,
+  X,
+  Zap,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { apiService } from '../../services/api'
 import { sortTestCasesBySubType } from '../../utils/testCaseSorter'
 import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
+
+// === KG imports (3-file setup in the same folder; ensure exact casing) ===
+import { getKnowledgeGraphModel } from './KGApi'
+import {
+  collectCountsFromModel,
+  flattenTestCasesFromModel,
+  collectDefectsWithLinksFromModel,
+} from './KgUtils'
+import { ToggleButtons, Collapsible } from './KGComponents'
 
 const extractTextFromAtlassianDoc = (doc) => {
   if (!doc || typeof doc !== 'object') return ''
@@ -25,15 +56,10 @@ const extractTextFromAtlassianDoc = (doc) => {
       const descriptionMatch = text.match(/\*\*Description:\*\*\s*(.*?)(?:\*\*|$)/s)
       if (descriptionMatch && descriptionMatch[1]) {
         let cleanText = descriptionMatch[1].trim()
-
         cleanText = cleanText.replace(/\\n/g, ' ')
-
         cleanText = cleanText.replace(/\n/g, ' ')
-
         cleanText = cleanText.replace(/\s+/g, ' ').trim()
-
         cleanText = cleanText.split(/\s*(#{1,6}|---+|\*{3,})\s*/)[0].trim()
-
         return cleanText
       }
 
@@ -101,7 +127,21 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const [createdInJiraStoryIds, setCreatedInJiraStoryIds] = useState(new Set())
   const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
 
-  const handleTestCaseEdit = (storyId, index, field, value, testCase) => {
+  // ===== KG-related state =====
+  const [jiraKGQuery, setJiraKGQuery] = useState('')   // Derived from Jira story (Summary + Description)
+  const [kgLoading, setKgLoading] = useState(false)
+  const [kgFetched, setKgFetched] = useState(false)
+  const [kgResult, setKgResult] = useState('')         // raw graph_context
+  const [kgModel, setKgModel] = useState(null)
+  const [kgShow, setKgShow] = useState({
+    epic: false,
+    feature: false,
+    userStory: false,
+    testCase: false,
+    defects: false,
+  })
+
+  const handleTestCaseEdit = (storyId, index, field, value) => {
     const editKey = `table_${storyId}_${index}`
     setEditedTestCases(prev => ({
       ...prev,
@@ -147,6 +187,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
     }
   }, [selectedStory])
 
+  // Restore results only if they belong to this page
   useEffect(() => {
     if (!sessionState.generated_results || sessionState.generated_page !== 'jira_import') {
       setResults(null)
@@ -182,15 +223,10 @@ function ImportFromJira({ sessionState, updateSessionState }) {
     }
 
     try {
-      console.log('Loading story details for:', storyKey)
       const details = await apiService.getJiraStoryDetails(storyKey)
-      console.log('Story details loaded:', details)
-      console.log('Description type:', typeof details.Description, 'Value:', details.Description)
 
       if (details.Description && typeof details.Description === 'object') {
-        const extractedText = extractTextFromAtlassianDoc(details.Description)
-        console.log('Raw description object:', details.Description)
-        console.log('Extracted description text:', extractedText)
+        extractTextFromAtlassianDoc(details.Description) // logs elsewhere
       }
 
       const safeDetails = {
@@ -275,7 +311,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       }
 
       const response = await apiService.getJiraStories(params)
-      console.log('Jira stories response:', response)
       setFetchedIssues(response.issues || [])
       setCurrentPage(1)
 
@@ -283,7 +318,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         const successMessage = `Found ${response.issues.length} issues`
         setSuccess(successMessage)
         setToast({ message: successMessage, type: 'success', show: true })
-        console.log('First issue sample:', response.issues[0])
       } else {
         const errorMessage = 'No issues found for the selected project and filters. Try adjusting your filters or check if the project key is correct.'
         setError(errorMessage)
@@ -321,7 +355,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         }))
       }
 
-      setDomains(Array.isArray(domainsData) ? domainsData : [])
+      setDomains(Array.isArray(domainsData) ? domainsData : [] )
       setDomainSuccess(`Loaded ${domainsData.length} domain${domainsData.length !== 1 ? 's' : ''}`)
     } catch (err) {
       console.error('Failed to load domains:', err)
@@ -337,8 +371,23 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         setError('File size exceeds 200MB limit')
         return
       }
-      const allowedTypes = ['text/plain', 'application/json', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/csv', 'image/png', 'application/pdf']
-      if (!allowedTypes.some(type => file.type.includes(type.split('/')[1]) || file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.json') || file.name.toLowerCase().endsWith('.docx') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.png') || file.name.toLowerCase().endsWith('.pdf'))) {
+      const allowedTypes = [
+        'text/plain',
+        'application/json',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'text/csv',
+        'image/png',
+        'application/pdf'
+      ]
+      if (!allowedTypes.some(type =>
+        file.type.includes(type.split('/')[1]) ||
+        file.name.toLowerCase().endsWith('.txt') ||
+        file.name.toLowerCase().endsWith('.json') ||
+        file.name.toLowerCase().endsWith('.docx') ||
+        file.name.toLowerCase().endsWith('.csv') ||
+        file.name.toLowerCase().endsWith('.png') ||
+        file.name.toLowerCase().endsWith('.pdf')
+      )) {
         setError('Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF')
         return
       }
@@ -416,6 +465,21 @@ function ImportFromJira({ sessionState, updateSessionState }) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // ===== Build the Jira-based KG query whenever storyDetails change =====
+  useEffect(() => {
+    if (!storyDetails) {
+      setJiraKGQuery('')
+      return
+    }
+    const parts = []
+    if (storyDetails.Summary) parts.push(storyDetails.Summary)
+    if (storyDetails.Description) parts.push(storyDetails.Description)
+    // You could add Acceptance Criteria, etc., if desired:
+    // if (Array.isArray(storyDetails.AcceptanceCriteria) && storyDetails.AcceptanceCriteria.length) parts.push(storyDetails.AcceptanceCriteria.join('\n'))
+    const q = parts.join('\n\n').trim()
+    setJiraKGQuery(q || selectedStory || '')
+  }, [storyDetails, selectedStory])
+
   const handleGenerate = async () => {
     try {
       if (!selectedStory) {
@@ -434,7 +498,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         return
       }
 
-      console.log('Starting generation for story:', selectedStory)
       setLoading(true)
       setError('')
       setSuccess('')
@@ -443,7 +506,10 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       const presetDetails = getPresetConfigDetails()
       const testCasesCount = presetDetails.cases.toString()
 
-      let contextContent = contextualData || ''
+      // Collect context parts: manual contextualData, uploaded file text if any, and KG result if fetched
+      const contextParts = []
+      if (contextualData && contextualData.trim()) contextParts.push(contextualData.trim())
+
       if (uploadedFile) {
         const fileText = await new Promise((resolve, reject) => {
           const reader = new FileReader()
@@ -451,10 +517,11 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           reader.onerror = reject
           reader.readAsText(uploadedFile)
         }).catch(() => '')
-        if (fileText) {
-          contextContent = contextContent ? `${contextContent}\n\n${fileText}` : fileText
-        }
+        if (fileText && String(fileText).trim()) contextParts.push(String(fileText).trim())
       }
+
+      if (kgResult && kgResult.trim()) contextParts.push(kgResult.trim())
+      const contextContent = contextParts.length ? contextParts.join('\n\n') : ''
 
       let backendPreset = 'basic'
       if (presetConfig === 'custom') {
@@ -490,42 +557,29 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         requestData.sub_types = Array.isArray(customSubTypes) ? customSubTypes.join(', ') : (presetDetails.subTypes || '')
       }
 
-      console.log('Request data for generation:', requestData)
+      const response = await apiService.generateFromJira(requestData)
 
-      try {
-        const response = await apiService.generateFromJira(requestData)
-
-        console.log('Jira generation response:', response)
-        console.log('Response structure:', JSON.stringify(response, null, 2))
-
-        if (response) {
-          setResults(response)
-          updateSessionState({
-            generated_results: response,
-            has_unsaved_changes: true,
-            generation_timestamp: new Date().toISOString(),
-            generated_page: 'jira_import',
-            jira_story_key: selectedStory,
-          })
-          const successMessage = 'Test cases generated successfully!'
-          setSuccess(successMessage)
-          setToast({ message: successMessage, type: 'success', show: true })
-          setGeneratedStoryIds(prev => new Set([...prev, selectedStory]))
-        } else {
-          const errorMessage = 'No response received from server'
-          setError(errorMessage)
-          setToast({ message: errorMessage, type: 'error', show: true })
-        }
-      } catch (apiErr) {
-        console.error('API call error:', apiErr)
-        const errorMsg = apiErr.response?.data?.detail || apiErr.message || 'API call failed'
-        setError(`Generation failed: ${errorMsg}`)
-        setToast({ message: 'Generation failed', type: 'error', show: true })
-        throw apiErr
+      if (response) {
+        setResults(response)
+        updateSessionState({
+          generated_results: response,
+          has_unsaved_changes: true,
+          generation_timestamp: new Date().toISOString(),
+          generated_page: 'jira_import',
+          jira_story_key: selectedStory,
+        })
+        const successMessage = 'Test cases generated successfully!'
+        setSuccess(successMessage)
+        setToast({ message: successMessage, type: 'success', show: true })
+        setGeneratedStoryIds(prev => new Set([...prev, selectedStory]))
+      } else {
+        const errorMessage = 'No response received from server'
+        setError(errorMessage)
+        setToast({ message: errorMessage, type: 'error', show: true })
       }
-    } catch (err) {
-      console.error('Generation error:', err)
-      const errorMsg = err.response?.data?.detail || err.message || 'Unknown error'
+    } catch (apiErr) {
+      console.error('Generation error:', apiErr)
+      const errorMsg = apiErr.response?.data?.detail || apiErr.message || 'Unknown error'
       setError(`Generation failed: ${errorMsg}`)
       setToast({ message: 'Generation failed', type: 'error', show: true })
     } finally {
@@ -534,8 +588,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   }
 
   const handleCreateInJira = async () => {
-    console.log('handleCreateInJira called', { results, selectedStory })
-
     if (!results) {
       setToast({ message: 'No test cases available. Please generate test cases first.', type: 'error', show: true })
       return
@@ -546,18 +598,15 @@ function ImportFromJira({ sessionState, updateSessionState }) {
     setSuccess('')
 
     try {
-      // Deep copy results to avoid mutating state directly
       let formattedUserStory = JSON.parse(JSON.stringify(results.formatted_user_story || {}))
 
-      // Handle string formatted_user_story
       if (typeof formattedUserStory === 'string') {
         if (formattedUserStory.startsWith('Error:') || !formattedUserStory.startsWith('{')) {
           formattedUserStory = {}
         } else {
           try {
             formattedUserStory = JSON.parse(formattedUserStory)
-          } catch (e) {
-            console.warn('Could not parse formatted_user_story, using empty object')
+          } catch {
             formattedUserStory = {}
           }
         }
@@ -579,7 +628,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         }
       }
 
-      // Merge edits
+      // Merge edits from table
       if (testCasesData) {
         if (testCasesData.user_stories) {
           testCasesData.user_stories.forEach(story => {
@@ -589,15 +638,13 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                 const editKey = `table_${storyId}_${idx}`
                 const edits = editedTestCases[editKey] || {}
 
-                // Apply edits
                 if (edits.test_case_title !== undefined) tc.test_case_title = edits.test_case_title
                 if (edits.test_case_description !== undefined) tc.test_case_description = edits.test_case_description
                 if (edits.preconditions !== undefined) tc.preconditions = edits.preconditions
                 if (edits.expected_result !== undefined) tc.expected_result = edits.expected_result
-                if (edits.test_priority !== undefined) tc.test_priority = edits.test_priority
+                if (Edits.test_priority !== undefined) tc.test_priority = edits.test_priority
                 if (edits.test_type !== undefined) tc.test_type = edits.test_type
 
-                // Handle steps
                 if (edits.test_steps !== undefined) {
                   if (typeof edits.test_steps === 'string') {
                     tc.test_steps = { plain_english: edits.test_steps.split('\n').filter(s => s.trim()) }
@@ -620,11 +667,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         throw new Error('No test case data available. Please generate test cases first.')
       }
 
-      console.log('Sending to Jira:', {
-        formatted_user_story: formattedUserStory,
-        jira_story_key: selectedStory
-      })
-
       const response = await apiService.createJiraTestCases({
         formatted_user_story: formattedUserStory,
         jira_story_key: selectedStory,
@@ -637,14 +679,11 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         },
       })
 
-      console.log('Jira response:', response)
-
       const successCount = response.success_count || response.created_count || 0
       const failureCount = response.failure_count || 0
 
       if (failureCount > 0 && response.failed_issues) {
         const errorMessages = response.failed_issues.map(fi => `${fi.title}: ${fi.error}`).join('; ')
-        console.error('Failed to create test cases:', errorMessages)
         const errorMessage = `${failureCount} test case(s) failed to create. ${successCount} succeeded. Errors: ${errorMessages.substring(0, 200)}`
         setError(errorMessage)
         setToast({ message: 'Some test cases failed to create in Jira', type: 'error', show: true })
@@ -672,8 +711,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   }
 
   const handleSaveToIndex = async () => {
-    console.log('handleSaveToIndex called', { results, selectedStory })
-
     if (!results) {
       setToast({ message: 'No test cases available. Please generate test cases first.', type: 'error', show: true })
       return
@@ -688,7 +725,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       let userStoryTitle = results.formatted_user_story?.title || results.formatted_user_story?.Summary || ''
       let userStoryDescription = results.formatted_user_story?.description || ''
 
-      // Parse test_case_json if available
       if (results.test_case_json) {
         const parsedData = typeof results.test_case_json === 'string'
           ? JSON.parse(results.test_case_json)
@@ -712,7 +748,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           allTestCases = [parsedData]
         }
       } else if (results.test_case) {
-        // Handle test_case which could be in user_stories format or array
         const testCaseData = results.test_case
 
         if (testCaseData.user_stories && Array.isArray(testCaseData.user_stories)) {
@@ -740,13 +775,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
       const userStoryId = results.unique_id || selectedStory
 
-      console.log('Saving to index:', {
-        test_cases: allTestCases,
-        unique_id: userStoryId,
-        index_name: defaultIndexName,
-        total_test_cases: allTestCases.length
-      })
-
       const response = await apiService.saveToIndex({
         test_cases: allTestCases,
         unique_id: userStoryId,
@@ -760,8 +788,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         },
         index_name: defaultIndexName,
       })
-
-      console.log('Save to index response:', response)
 
       const isPartial = response.partial === true
       const toastType = isPartial ? 'warning' : 'success'
@@ -889,6 +915,52 @@ function ImportFromJira({ sessionState, updateSessionState }) {
     }
   }
 
+  // ===== KG: Fetch Additional Context (from Jira) =====
+  const fetchKGDataFromJira = async () => {
+    const query = (jiraKGQuery || '').trim()
+    if (!query) {
+      setToast({
+        message: 'No Jira-derived query available for KG. Select an issue or ensure Summary/Description are present.',
+        type: 'warning',
+        show: true
+      })
+      return
+    }
+
+    try {
+      setKgLoading(true)
+      setKgFetched(true)
+
+      const { rawGraphContext, kgModel: model, counts } = await getKnowledgeGraphModel(query)
+      setKgResult(rawGraphContext || '')
+
+      const hasAny = counts.features > 0 || counts.userStories > 0 || counts.testCases > 0 || counts.defects > 0
+      if (!model || !hasAny) {
+        setKgModel(null)
+        setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
+        return
+      }
+
+      setKgModel(model)
+      setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
+    } catch (error) {
+      console.error('KG Error:', error)
+      setToast({ message: 'Failed to fetch KG data', type: 'error', show: true })
+      setKgModel(null)
+      setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
+    } finally {
+      setKgLoading(false)
+    }
+  }
+
+  // ===== KG: Derived data =====
+  const kgCounts = kgModel ? collectCountsFromModel(kgModel) : { features: 0, userStories: 0, testCases: 0, defects: 0 }
+  const kgHasData = kgModel && (kgCounts.features > 0 || kgCounts.userStories > 0 || kgCounts.testCases > 0 || kgCounts.defects > 0)
+  const anyToggleOn = Object.values(kgShow).some(Boolean)
+  const hasEpic = Boolean(kgModel?.epic?.title) && kgHasData
+  const kgTcRows = kgModel ? flattenTestCasesFromModel(kgModel) : []
+  const kgDefectRows = kgModel ? collectDefectsWithLinksFromModel(kgModel) : []
+
   if (componentError) {
     return (
       <div className="max-w-7xl mx-auto">
@@ -905,62 +977,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                   setError('')
                   setStoryDetails(null)
                   setSelectedStory('')
-                }}
-                className="mt-2 px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 rounded text-sm"
-              >
-                Clear Error & Reload
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (error && error.includes('Failed to load story details')) {
-    return (
-      <div className="max-w-7xl mx-auto">
-        <h2 className="text-3xl font-bold text-gray-800 mb-2">Import from Jira</h2>
-        <div className="bg-red-50 border-l-4 border-red-400 p-4 mb-6">
-          <div className="flex">
-            <AlertCircle className="h-5 w-5 text-red-400 flex-shrink-0" />
-            <div className="ml-3">
-              <p className="text-sm text-red-700 font-medium">Error Loading Story Details</p>
-              <p className="text-sm text-red-600 mt-1">{error}</p>
-              <button
-                onClick={() => {
-                  setError('')
-                  setStoryDetails(null)
-                  setSelectedStory('')
-                }}
-                className="mt-2 px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 rounded text-sm"
-              >
-                Clear Error & Try Again
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (componentError) {
-    return (
-      <div className="max-w-7xl mx-auto">
-        <h2 className="text-3xl font-bold text-gray-800 mb-2">Import from Jira - Error</h2>
-        <div className="bg-red-50 border-l-4 border-red-400 p-4 mb-6">
-          <div className="flex">
-            <AlertCircle className="h-5 w-5 text-red-400 flex-shrink-0" />
-            <div className="ml-3">
-              <p className="text-sm text-red-700 font-medium">Component Error</p>
-              <p className="text-sm text-red-600 mt-1">{componentError}</p>
-              <button
-                onClick={() => {
-                  setComponentError(null)
-                  setError('')
-                  setStoryDetails(null)
-                  setSelectedStory('')
-                  setResults(null)
                 }}
                 className="mt-2 px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 rounded text-sm"
               >
@@ -1241,8 +1257,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                         <tr
                           key={issue.Key}
                           onClick={() => setSelectedStory(issue.Key)}
-                          className={`cursor-pointer hover:bg-gray-50 ${selectedStory === issue.Key ? 'bg-blue-50' : ''
-                            }`}
+                          className={`cursor-pointer hover:bg-gray-50 ${selectedStory === issue.Key ? 'bg-blue-50' : ''}`}
                         >
                           <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                             {issue.Key}
@@ -1379,7 +1394,9 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
         {selectedStory && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            {/* LEFT: Settings + Context + KG */}
             <div className="lg:col-span-2 space-y-6">
+              {/* Settings Card */}
               <div className="bg-white rounded-lg shadow-md p-6">
                 <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
                   <Settings className="h-5 w-5 text-blue-600" />
@@ -1387,6 +1404,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                 </h3>
 
                 <div className="space-y-6">
+                  {/* Domain Configuration */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <h4 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
@@ -1459,6 +1477,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                     )}
                   </div>
 
+                  {/* Quick Config */}
                   <div>
                     <h4 className="text-lg font-semibold text-gray-800 mb-3 flex items-center gap-2">
                       <Zap className="h-5 w-5 text-pink-600" />
@@ -1542,17 +1561,14 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                                 {availableTypes.map((type) => (
                                   <div
                                     key={type}
-                                    className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customTypes.includes(type) ? 'bg-red-50' : ''
-                                      }`}
-                                    onClick={() => {
-                                      handleTypeToggle(type)
-                                    }}
+                                    className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customTypes.includes(type) ? 'bg-red-50' : ''}`}
+                                    onClick={() => { handleTypeToggle(type) }}
                                   >
                                     <div className="flex items-center gap-2">
                                       <input
                                         type="checkbox"
                                         checked={customTypes.includes(type)}
-                                        onChange={() => { }}
+                                        onChange={() => {}}
                                         className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
                                       />
                                       <span className="text-sm text-gray-700">{type}</span>
@@ -1599,17 +1615,14 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                                 {availableSubTypes.map((subType) => (
                                   <div
                                     key={subType}
-                                    className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customSubTypes.includes(subType) ? 'bg-red-50' : ''
-                                      }`}
-                                    onClick={() => {
-                                      handleSubTypeToggle(subType)
-                                    }}
+                                    className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customSubTypes.includes(subType) ? 'bg-red-50' : ''}`}
+                                    onClick={() => { handleSubTypeToggle(subType) }}
                                   >
                                     <div className="flex items-center gap-2">
                                       <input
                                         type="checkbox"
                                         checked={customSubTypes.includes(subType)}
-                                        onChange={() => { }}
+                                        onChange={() => {}}
                                         className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
                                       />
                                       <span className="text-sm text-gray-700">{subType}</span>
@@ -1637,6 +1650,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                     )}
                   </div>
 
+                  {/* Add Contextual Data */}
                   <div>
                     <h4 className="text-lg font-semibold text-gray-800 mb-3 flex items-center gap-2">
                       <Star className="h-5 w-5 text-blue-600" />
@@ -1660,8 +1674,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
                         onDrop={handleDrop}
-                        className={`border-2 border-dashed rounded-lg p-8 text-center ${isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50'
-                          }`}
+                        className={`border-2 border-dashed rounded-lg p-8 text-center ${isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50'}`}
                       >
                         <Cloud className="h-12 w-12 text-gray-400 mx-auto mb-3" />
                         <p className="text-sm text-gray-600 mb-2">
@@ -1695,8 +1708,302 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                   </div>
                 </div>
               </div>
+
+              {/* ===== Knowledge Graph (from Jira story) ===== */}
+              <div className="bg-white rounded-lg shadow-md p-6">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center">
+                  </div>
+                </div>
+
+                <button
+                  onClick={fetchKGDataFromJira}
+                  disabled={kgLoading || !jiraKGQuery}
+                  className="w-full bg-purple-200 hover:bg-purple-300 text-purple-800 px-6 py-3 rounded-lg font-medium transition-all flex items-center justify-center disabled:opacity-50"
+                >
+                  {kgLoading ? (
+                    <>
+                      <Loader className="animate-spin h-5 w-5 mr-2" />
+                      Fetching Additional Context...
+                    </>
+                  ) : (
+                    'Additional Context from Knowledge Graph'
+                  )}
+                </button>
+
+                <div className="mt-4">
+                  {kgFetched && !kgHasData && (
+                    <div className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-4 py-3">
+                      No Additional context present for this Jira story.
+                    </div>
+                  )}
+
+                  {kgHasData && (
+                    <>
+                      <ToggleButtons
+                        show={kgShow}
+                        setShow={setKgShow}
+                        counts={kgCounts}
+                        hasEpic={Boolean(kgModel?.epic?.title)}
+                      />
+
+                      {anyToggleOn && (
+                        <div className="mb-3 text-sm text-gray-700">
+                          {kgCounts.features > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
+                              <span className="font-medium">Features:</span>
+                              <span className="font-bold">{kgCounts.features}</span>
+                            </span>
+                          )}
+                          {kgCounts.userStories > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
+                              <span className="font-medium">User Stories:</span>
+                              <span className="font-bold">{kgCounts.userStories}</span>
+                            </span>
+                          )}
+                          {kgCounts.testCases > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
+                              <span className="font-medium">Test Cases:</span>
+                              <span className="font-bold">{kgCounts.testCases}</span>
+                            </span>
+                          )}
+                          {kgCounts.defects > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded">
+                              <span className="font-medium">Defects:</span>
+                              <span className="font-bold">{kgCounts.defects}</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* EPIC */}
+                      {kgShow.epic && kgModel?.epic?.title && (
+                        <Collapsible
+                          title="Epic"
+                          open={kgShow.epic}
+                          onToggle={() => setKgShow(prev => ({ ...prev, epic: !prev.epic }))}
+                          right={null}
+                        >
+                          <div className="text-gray-800 space-y-1">
+                            <div>
+                              <span className="font-medium">Requirement:</span>{' '}
+                              <span className="text-gray-700">{kgModel.requirement_title}</span>
+                            </div>
+                            <div>
+                              <span className="font-medium">Epic ID:</span> {kgModel.epic.id}
+                            </div>
+                            <div>
+                              <span className="font-medium">Epic Title:</span> {kgModel.epic.title}
+                            </div>
+                            <div>
+                              <span className="font-medium">Description:</span>{' '}
+                              <span className="text-gray-700">{kgModel.epic.description || '—'}</span>
+                            </div>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* FEATURES */}
+                      {kgCounts.features > 0 && kgShow.feature && (
+                        <Collapsible
+                          title="Features"
+                          open={kgShow.feature}
+                          onToggle={() => setKgShow(prev => ({ ...prev, feature: !prev.feature }))}
+                          right={<span className="text-sm text-gray-600">Total: {kgCounts.features}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-28">Feature ID</th>
+                                  <th className="border px-3 py-2 text-left">Feature Title</th>
+                                  <th className="border px-3 py-2 text-left w-36">User Stories</th>
+                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(kgModel.epic.features || []).map((f) => {
+                                  const usCount = (f.user_stories || []).length
+                                  const tcCount = (f.user_stories || []).reduce(
+                                    (acc, us) => acc + (us.test_cases || []).length,
+                                    0
+                                  )
+                                  return (
+                                    <tr key={f.id}>
+                                      <td className="border px-3 py-2">{f.id}</td>
+                                      <td className="border px-3 py-2">{f.title}</td>
+                                      <td className="border px-3 py-2">{usCount}</td>
+                                      <td className="border px-3 py-2">{tcCount}</td>
+                                    </tr>
+                                  )
+                                })}
+                                {kgModel.epic.features?.length === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
+                                      No features found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* USER STORIES */}
+                      {kgCounts.userStories > 0 && kgShow.userStory && (
+                        <Collapsible
+                          title="User Stories"
+                          open={kgShow.userStory}
+                          onToggle={() => setKgShow(prev => ({ ...prev, userStory: !prev.userStory }))}
+                          right={<span className="text-sm text-gray-600">Total: {kgCounts.userStories}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-28">US ID</th>
+                                  <th className="border px-3 py-2 text-left">User Story Title</th>
+                                  <th className="border px-3 py-2 text-left">Feature</th>
+                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(kgModel.epic.features || []).flatMap((f) =>
+                                  (f.user_stories || []).map((us) => (
+                                    <tr key={us.id}>
+                                      <td className="border px-3 py-2">{us.id}</td>
+                                      <td className="border px-3 py-2">{us.title}</td>
+                                      <td className="border px-3 py-2">{f.title}</td>
+                                      <td className="border px-3 py-2">{(us.test_cases || []).length}</td>
+                                    </tr>
+                                  ))
+                                )}
+                                {kgCounts.userStories === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
+                                      No user stories found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* TEST CASES */}
+                      {kgCounts.testCases > 0 && kgShow.testCase && (
+                        <Collapsible
+                          title="Test Cases (with Steps)"
+                          open={kgShow.testCase}
+                          onToggle={() => setKgShow(prev => ({ ...prev, testCase: !prev.testCase }))}
+                          right={<span className="text-sm text-gray-600">Total: {kgTcRows.length}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
+                                  <th className="border px-3 py-2 text-left">Title</th>
+                                  <th className="border px-3 py-2 text-left">Description</th>
+                                  <th className="border px-3 py-2 text-left w-24">Priority</th>
+                                  <th className="border px-3 py-2 text-left w-28">Type</th>
+                                  <th className="border px-3 py-2 text-left w-28">Sub-Type</th>
+                                  <th className="border px-3 py-2 text-left w-28">User Story</th>
+                                  <th className="border px-3 py-2 text-left w-28">Feature</th>
+                                  <th className="border px-3 py-2 text-left w-24">Steps</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {kgTcRows.map((r) => (
+                                  <tr key={r.test_case_id}>
+                                    <td className="border px-3 py-2">{r.test_case_id}</td>
+                                    <td className="border px-3 py-2">{r.test_case_title}</td>
+                                    <td className="border px-3 py-2">{r.test_case_description || '—'}</td>
+                                    <td className="border px-3 py-2">{r.priority || '—'}</td>
+                                    <td className="border px-3 py-2">{r.type || '—'}</td>
+                                    <td className="border px-3 py-2">{r.sub_type || '—'}</td>
+                                    <td className="border px-3 py-2">{r.user_story_title}</td>
+                                    <td className="border px-3 py-2">{r.feature_title}</td>
+                                    <td className="border px-3 py-2">
+                                      {r.steps.length > 0 ? (
+                                        <ol className="list-decimal list-inside space-y-1">
+                                          {r.steps.map((s, idx) => (
+                                            <li key={idx}>{s}</li>
+                                          ))}
+                                        </ol>
+                                      ) : (
+                                        <span className="text-gray-500">No steps</span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ))}
+                                {kgTcRows.length === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={9}>
+                                      No test cases found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* DEFECTS */}
+                      {kgCounts.defects > 0 && kgShow.defects && (
+                        <Collapsible
+                          title="Defects"
+                          open={kgShow.defects}
+                          onToggle={() => setKgShow(prev => ({ ...prev, defects: !prev.defects }))}
+                          right={<span className="text-sm text-gray-600">Total: {kgDefectRows.length}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-28">Defect ID</th>
+                                  <th className="border px-3 py-2 text-left">Title</th>
+                                  <th className="border px-3 py-2 text-left w-24">Severity</th>
+                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
+                                  <th className="border px-3 py-2 text-left w-48">Test Case Title</th>
+                                  <th className="border px-3 py-2 text-left w-48">User Story</th>
+                                  <th className="border px-3 py-2 text-left w-48">Feature</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {kgDefectRows.map((d) => (
+                                  <tr key={d.id}>
+                                    <td className="border px-3 py-2">{d.id}</td>
+                                    <td className="border px-3 py-2">{d.title}</td>
+                                    <td className="border px-3 py-2">{d.severity || '—'}</td>
+                                    <td className="border px-3 py-2">{d.linked_tc_id || '—'}</td>
+                                    <td className="border px-3 py-2">{d.linked_tc_title}</td>
+                                    <td className="border px-3 py-2">{d.linked_us_title}</td>
+                                    <td className="border px-3 py-2">{d.linked_feature_title}</td>
+                                  </tr>
+                                ))}
+                                {kgDefectRows.length === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={7}>
+                                      No defects found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
 
+            {/* RIGHT: Jira Settings panel */}
             <div className="lg:col-span-1">
               <div className="bg-white rounded-lg shadow-md p-6 sticky top-6">
                 <h3 className="text-lg font-semibold text-gray-800 mb-4">Jira Settings</h3>
@@ -1811,15 +2118,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                 </>
               )}
             </button>
-          </div>
-        )}
-
-        {loading && (
-          <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg" style={{ display: 'none' }}>
-            <div className="flex items-center">
-              <Loader className="animate-spin h-5 w-5 text-blue-500 mr-3" />
-              <span className="text-blue-700">Generating test cases from Jira story...</span>
-            </div>
           </div>
         )}
 
