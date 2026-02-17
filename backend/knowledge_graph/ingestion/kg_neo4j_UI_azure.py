@@ -7,7 +7,7 @@ from pathlib import Path
 # ============================================================
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-file_path = BASE_DIR / "data" / "knowledge_graph.json"
+file_path = BASE_DIR / "kg_data" / "knowledge_graph.json"
 
 def get_driver(neo4j_creds):
     print(f"🔗 Connecting to Neo4j at {neo4j_creds['uri']}...")

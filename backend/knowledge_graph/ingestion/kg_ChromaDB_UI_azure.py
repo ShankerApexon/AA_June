@@ -20,7 +20,7 @@ from pathlib import Path
 embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-file_path = BASE_DIR / "data" / "knowledge_graph.json"
+file_path = BASE_DIR / "kg_data" / "knowledge_graph.json"
 
 # ============================================================
 # REMOTE CHROMADB CONNECTION

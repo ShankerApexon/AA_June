@@ -1,0 +1,531 @@
+{
+  "metadata": {
+    "generated_by": "build_knowledge_graph.py",
+    "node_count": 34,
+    "edge_count": 32,
+    "graph_style": "linear_requirement_based"
+  },
+  "nodes": [
+    {
+      "id": "R1",
+      "name": "User Access & Account Management",
+      "type": "Requirement",
+      "description": "The system shall provide secure user authentication, password recovery, and administrative user account management.",
+      "attributes": {
+        "mapped_user_stories": [
+          "AD-1",
+          "AD-2",
+          "AD-5"
+        ]
+      }
+    },
+    {
+      "id": "R2",
+      "name": "E-Commerce User Experience",
+      "type": "Requirement",
+      "description": "The system shall allow customers to search for products efficiently and track their orders in real time.",
+      "attributes": {
+        "mapped_user_stories": [
+          "AD-3",
+          "AD-4"
+        ]
+      }
+    },
+    {
+      "id": "AD-5",
+      "name": "Admin - User Management",
+      "type": "UserStory",
+      "description": "Story:\nAs an admin, I want to view and manage user accounts so that I can support users and maintain system security.\nAcceptance Criteria:\nAdmin can view all users\nAdmin can deactivate or reactivate accounts\nAdmin can reset user passwords\nAll actions are logged for audit",
+      "attributes": {
+        "status": "Open",
+        "type": "Task",
+        "created": "2026-02-03T12:40:21.109+0530"
+      }
+    },
+    {
+      "id": "AD-4",
+      "name": "Order Tracking",
+      "type": "UserStory",
+      "description": "Story:\nAs a customer, I want to track my order status so that I know when my order will be delivered.\nAcceptance Criteria:\nOrder status is visible in order history\nStatus updates in real time\nUser can see expected delivery date\nTracking link opens carrier page",
+      "attributes": {
+        "status": "Open",
+        "type": "Task",
+        "created": "2026-02-03T12:39:40.185+0530"
+      }
+    },
+    {
+      "id": "AD-3",
+      "name": "Product Search with Filters",
+      "type": "UserStory",
+      "description": "Story:\nAs a shopper, I want to search for products using filters so that I can quickly find items that match my preferences.\nAcceptance Criteria:\nUser can search by keyword\nFilters include price, category, and rating\nSearch results update in real time\nNo-results state is handled gracefully",
+      "attributes": {
+        "status": "Open",
+        "type": "Task",
+        "created": "2026-02-03T12:38:58.944+0530"
+      }
+    },
+    {
+      "id": "AD-2",
+      "name": "Password Reset via Email OTP",
+      "type": "UserStory",
+      "description": "Story:\nAs a user who forgot my password, I want to reset it using an OTP sent to my email so that I can regain access to my account.\nAcceptance Criteria:\nUser can request OTP using registered email\nOTP expires after a configurable time\nUser can set a new password after OTP verification\nConfirmation message is shown after reset",
+      "attributes": {
+        "status": "Open",
+        "type": "Task",
+        "created": "2026-02-03T12:37:22.138+0530"
+      }
+    },
+    {
+      "id": "AD-1",
+      "name": "User Authentication - Login",
+      "type": "UserStory",
+      "description": "Story:\nAs a registered user, I want to log into the application so that I can access my personal dashboard.\nAcceptance Criteria:\nUser can log in using email and password\nIncorrect credentials show an error message\nSuccessful login redirects to dashboard\nSession expires after inactivity",
+      "attributes": {
+        "status": "Open",
+        "type": "Task",
+        "created": "2026-02-03T12:31:17.188+0530"
+      }
+    },
+    {
+      "id": "TC-1.1",
+      "name": "Successful Login",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-1"
+      }
+    },
+    {
+      "id": "TC-1.2",
+      "name": "Login with Invalid Password",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-1"
+      }
+    },
+    {
+      "id": "TC-1.3",
+      "name": "Login with Unregistered Email",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-1"
+      }
+    },
+    {
+      "id": "TC-1.4",
+      "name": "Empty Fields Validation",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-1"
+      }
+    },
+    {
+      "id": "TC-1.5",
+      "name": "Session Timeout",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-1"
+      }
+    },
+    {
+      "id": "TC-2.1",
+      "name": "Successful Password Reset",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-2"
+      }
+    },
+    {
+      "id": "TC-2.2",
+      "name": "Invalid OTP Entry",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-2"
+      }
+    },
+    {
+      "id": "TC-2.3",
+      "name": "Expired OTP",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-2"
+      }
+    },
+    {
+      "id": "TC-2.4",
+      "name": "Password Mismatch",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-2"
+      }
+    },
+    {
+      "id": "TC-2.5",
+      "name": "Unregistered Email",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-2"
+      }
+    },
+    {
+      "id": "TC-3.1",
+      "name": "Search by Keyword",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-3"
+      }
+    },
+    {
+      "id": "TC-3.2",
+      "name": "Filter by Price Range",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-3"
+      }
+    },
+    {
+      "id": "TC-3.3",
+      "name": "Filter by Category",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-3"
+      }
+    },
+    {
+      "id": "TC-3.4",
+      "name": "Filter by Rating",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-3"
+      }
+    },
+    {
+      "id": "TC-3.5",
+      "name": "No Results Found",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-3"
+      }
+    },
+    {
+      "id": "TC-4.1",
+      "name": "View Order Status",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-4"
+      }
+    },
+    {
+      "id": "TC-4.2",
+      "name": "Order Status Update",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-4"
+      }
+    },
+    {
+      "id": "TC-4.3",
+      "name": "View Expected Delivery Date",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-4"
+      }
+    },
+    {
+      "id": "TC-4.4",
+      "name": "Open Carrier Tracking Link",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-4"
+      }
+    },
+    {
+      "id": "TC-4.5",
+      "name": "No Orders Found",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-4"
+      }
+    },
+    {
+      "id": "TC-5.1",
+      "name": "View User List",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-5"
+      }
+    },
+    {
+      "id": "TC-5.2",
+      "name": "Deactivate User Account",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-5"
+      }
+    },
+    {
+      "id": "TC-5.3",
+      "name": "Reactivate User Account",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-5"
+      }
+    },
+    {
+      "id": "TC-5.4",
+      "name": "Reset User Password",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-5"
+      }
+    },
+    {
+      "id": "TC-5.5",
+      "name": "Audit Log Entry",
+      "type": "TestCase",
+      "description": "",
+      "attributes": {
+        "belongs_to_user_story": "AD-5"
+      }
+    },
+    {
+      "id": "AD-7",
+      "name": "Expired OTP is accepted during password reset",
+      "type": "Defect",
+      "description": "Title:\n Expired OTP is accepted during password reset\nRelated Test Case:\n TC-2.3 \u2013 Expired OTP\nSeverity:\n Critical\nStatus:\n Open\nSteps to Reproduce:\nNavigate to Login page\nClick Forgot Password\nEnter registered email\nClick Send OTP\nWait until OTP expires\nEnter expired OTP\nClick Verify OTP\nExpected Result:\nSystem should reject expired OTP and display an expiration error message.\nActual Result:\nSystem incorrectly accepts expired OTP and allows password reset.",
+      "attributes": {
+        "status": "Open",
+        "type": "Sub-task",
+        "created": "2026-02-03T17:42:39.288+0530"
+      }
+    },
+    {
+      "id": "AD-6",
+      "name": "Error message not displayed for unregistered email login",
+      "type": "Defect",
+      "description": "Title:\n Error message not displayed for unregistered email login\nRelated Test Case:\n TC-1.3 \u2013 Login with Unregistered Email\nSeverity:\n High\nStatus:\n Open\nSteps to Reproduce:\nNavigate to Login page\nEnter an unregistered email\nEnter any password\nClick Login button\nExpected Result:\nSystem should display an error message indicating invalid credentials.\nActual Result:\nNo error message is displayed, and the system remains on the login page without feedback.",
+      "attributes": {
+        "status": "Open",
+        "type": "Sub-task",
+        "created": "2026-02-03T17:39:05.548+0530"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "AD-1",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-1.1",
+      "attributes": {}
+    },
+    {
+      "source": "AD-1",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-1.2",
+      "attributes": {}
+    },
+    {
+      "source": "AD-1",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-1.3",
+      "attributes": {}
+    },
+    {
+      "source": "AD-1",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-1.4",
+      "attributes": {}
+    },
+    {
+      "source": "AD-1",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-1.5",
+      "attributes": {}
+    },
+    {
+      "source": "AD-2",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-2.1",
+      "attributes": {}
+    },
+    {
+      "source": "AD-2",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-2.2",
+      "attributes": {}
+    },
+    {
+      "source": "AD-2",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-2.3",
+      "attributes": {}
+    },
+    {
+      "source": "AD-2",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-2.4",
+      "attributes": {}
+    },
+    {
+      "source": "AD-2",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-2.5",
+      "attributes": {}
+    },
+    {
+      "source": "AD-3",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-3.1",
+      "attributes": {}
+    },
+    {
+      "source": "AD-3",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-3.2",
+      "attributes": {}
+    },
+    {
+      "source": "AD-3",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-3.3",
+      "attributes": {}
+    },
+    {
+      "source": "AD-3",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-3.4",
+      "attributes": {}
+    },
+    {
+      "source": "AD-3",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-3.5",
+      "attributes": {}
+    },
+    {
+      "source": "AD-4",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-4.1",
+      "attributes": {}
+    },
+    {
+      "source": "AD-4",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-4.2",
+      "attributes": {}
+    },
+    {
+      "source": "AD-4",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-4.3",
+      "attributes": {}
+    },
+    {
+      "source": "AD-4",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-4.4",
+      "attributes": {}
+    },
+    {
+      "source": "AD-4",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-4.5",
+      "attributes": {}
+    },
+    {
+      "source": "AD-5",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-5.1",
+      "attributes": {}
+    },
+    {
+      "source": "AD-5",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-5.2",
+      "attributes": {}
+    },
+    {
+      "source": "AD-5",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-5.3",
+      "attributes": {}
+    },
+    {
+      "source": "AD-5",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-5.4",
+      "attributes": {}
+    },
+    {
+      "source": "AD-5",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC-5.5",
+      "attributes": {}
+    },
+    {
+      "source": "TC-2.3",
+      "relationship": "HAS_DEFECT",
+      "target": "AD-7",
+      "attributes": {}
+    },
+    {
+      "source": "TC-1.3",
+      "relationship": "HAS_DEFECT",
+      "target": "AD-6",
+      "attributes": {}
+    },
+    {
+      "source": "R1",
+      "relationship": "HAS_USER_STORY",
+      "target": "AD-1",
+      "attributes": {}
+    },
+    {
+      "source": "R1",
+      "relationship": "HAS_USER_STORY",
+      "target": "AD-2",
+      "attributes": {}
+    },
+    {
+      "source": "R1",
+      "relationship": "HAS_USER_STORY",
+      "target": "AD-5",
+      "attributes": {}
+    },
+    {
+      "source": "R2",
+      "relationship": "HAS_USER_STORY",
+      "target": "AD-3",
+      "attributes": {}
+    },
+    {
+      "source": "R2",
+      "relationship": "HAS_USER_STORY",
+      "target": "AD-4",
+      "attributes": {}
+    }
+  ]
+}
