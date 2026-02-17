@@ -2,6 +2,8 @@ import json
 import os
 import sys
 from typing import Any, Dict
+import requests
+from requests.auth import HTTPBasicAuth
 
 _project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _project_root not in sys.path:
@@ -10,6 +12,8 @@ if _project_root not in sys.path:
 from config.system_settings import settings_manager
 from fastapi import APIRouter, HTTPException
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
+
+from knowledge_graph.ingestion.jira_fetch import fetch_jira_issues
 
 system_settings_router = APIRouter(prefix="/system-settings", tags=["System Settings"])
 
@@ -1011,3 +1015,73 @@ def update_general_settings(request: Dict[str, Any]):
         raise HTTPException(
             status_code=500, detail=f"Error updating general settings: {str(e)}"
         )
+
+
+@system_settings_router.post("/jira/fetch")
+def fetch_jira_from_ui(request: Dict[str, Any]):
+    print('inside /jira/fetch', request.get("projects"),request.get("fieldconfig"))
+    nodes = fetch_jira_issues(
+        base_url=request.get("base_url"),
+        EMAIL=request.get("email"),
+        API_TOKEN=request.get("api_token"),
+        PROJECT_KEY=request.get("projects"),
+        field_config=request.get("field_config"),
+        pull_from_date=request.get("pull_from_date")
+    )
+
+    return nodes
+
+
+
+@system_settings_router.post("/jira/test-connection")
+def test_jira_connection(request: Dict[str, Any]):
+
+    base_url = request.get("base_url")
+    email = request.get("email")
+    api_token = request.get("api_token")
+    print(base_url,email,api_token)
+    if not base_url or not email or not api_token:
+        return {
+            "status": "failed",
+            "message": "Missing required fields"
+        }
+
+
+    auth = HTTPBasicAuth(email, api_token)
+    headers = {"Accept": "application/json"}
+
+    # Step 1 — Test credentials
+    auth_url = f"{base_url}/rest/api/3/myself"
+    auth_response = requests.get(auth_url, headers=headers, auth=auth)
+
+    if auth_response.status_code != 200:
+        return {
+            "status": "error",
+            "message": "Invalid credentials or Jira URL"
+        }
+
+    # Step 2 — Fetch all projects
+    project_url = f"{base_url}/rest/api/3/project/search"
+    project_response = requests.get(project_url, headers=headers, auth=auth)
+
+    if project_response.status_code != 200:
+        return {
+            "status": "error",
+            "message": "Connected but failed to fetch projects"
+        }
+
+    projects_data = project_response.json().get("values", [])
+
+    projects = [
+        {
+            "key": p["key"],
+            "name": p["name"]
+        }
+        for p in projects_data
+    ]
+
+    return {
+        "status": "success",
+        "message": "Connection successful",
+        "projects": projects
+    }
