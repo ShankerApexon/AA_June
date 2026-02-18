@@ -1,286 +1,218 @@
 {
-  "metadata": {
-    "generated_by": "dummy_two_per_type_with_steps",
-    "node_count": 18,
-    "edge_count": 16,
-    "graph_style": "epic_feature_story_tc_defect_minimal"
-  },
   "nodes": [
     {
       "id": "EPIC-1",
-      "name": "User Account Management",
+      "name": "User Authentication",
       "type": "Epic",
-      "description": "Enable secure account access and management for end users.",
-      "attributes": {
-        "owner": "Platform",
-        "status": "Planned"
-      }
+      "description": "Manage login, logout, and session handling.",
+      "attributes": { "owner": "Security Team", "status": "Completed" }
     },
-    {
-      "id": "EPIC-2",
-      "name": "Shopping Experience",
-      "type": "Epic",
-      "description": "Provide a seamless shopping experience from discovery to delivery.",
-      "attributes": {
-        "owner": "Commerce",
-        "status": "Planned"
-      }
-    },
-
     {
       "id": "FEAT-1",
-      "name": "Authentication & Security",
+      "name": "Login Module",
       "type": "Feature",
-      "description": "Core login, session, and credential security.",
-      "attributes": {
-        "status": "In Discovery"
-      }
+      "description": "Allow users to login using email and password.",
+      "attributes": { "status": "Completed" }
     },
-    {
-      "id": "FEAT-2",
-      "name": "Order Tracking",
-      "type": "Feature",
-      "description": "Users can view and monitor order status.",
-      "attributes": {
-        "status": "In Discovery"
-      }
-    },
-
     {
       "id": "US-1",
-      "name": "Login Authentication",
+      "name": "User Login",
       "type": "UserStory",
-      "description": "As a registered user, I want to log in so I can access my dashboard.",
+      "description": "User should login with valid credentials.",
       "attributes": {
-        "status": "Open",
+        "status": "Closed",
         "acceptance_criteria": [
-          "Valid credentials authenticate and redirect to dashboard",
-          "Invalid credentials show an error message",
-          "Session expires after configured inactivity"
+          "Valid email and password",
+          "JWT token generated",
+          "Session stored securely"
         ]
       }
     },
-    {
-      "id": "US-2",
-      "name": "Track Orders",
-      "type": "UserStory",
-      "description": "As a customer, I want to see my order status so I know when it will arrive.",
-      "attributes": {
-        "status": "Open",
-        "acceptance_criteria": [
-          "Order status is visible",
-          "Status refreshes periodically or via push",
-          "Expected delivery date is shown when available"
-        ]
-      }
-    },
-
     {
       "id": "TC-1",
-      "name": "Login with Invalid Password",
+      "name": "Valid Login",
       "type": "TestCase",
-      "description": "Verify error appears when password is invalid.",
+      "description": "Verify login with valid credentials.",
       "attributes": {
         "priority": "High",
-        "type": "Validation",
-        "sub_type": "Negative",
+        "type": "Functional",
+        "sub_type": "Positive",
         "belongs_to_user_story": "US-1",
         "test_steps": [
-          "1) Action: Navigate to the Login page | Data:  | Expected: Login form is displayed.",
-          "2) Action: Enter valid username and invalid password | Data: valid.user@example.com / WrongPass! | Expected: Error message is displayed",
-          "3) Action: Click 'Sign In' | Data:  | Expected: User stays on login page; no redirect"
+          "Enter valid email",
+          "Enter valid password",
+          "Click login",
+          "Verify dashboard loads",
+          "Verify token stored"
         ]
       }
     },
     {
       "id": "TC-2",
-      "name": "View Order Status",
+      "name": "Invalid Password",
       "type": "TestCase",
-      "description": "Verify user can see current status of an order.",
+      "description": "Verify login fails with wrong password.",
       "attributes": {
-        "priority": "Medium",
-        "type": "Functional",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-2",
+        "priority": "High",
+        "type": "Validation",
+        "sub_type": "Negative",
+        "belongs_to_user_story": "US-1",
         "test_steps": [
-          "1) Action: Log in and open Order Details page | Data: Order ID: ORD-10001 | Expected: Current status is visible",
-          "2) Action: Verify status timestamp | Data:  | Expected: Timestamp reflects last update",
-          "3) Action: Refresh the page | Data:  | Expected: Status remains accurate and consistent"
+          "Enter valid email",
+          "Enter invalid password",
+          "Click login",
+          "Verify error message displayed"
         ]
       }
     },
-
     {
       "id": "BUG-1",
-      "name": "No error displayed for invalid login",
+      "name": "Login timeout issue",
       "type": "Defect",
-      "description": "When an invalid password is entered, the UI shows no error message.",
-      "attributes": {
-        "severity": "High",
-        "status": "Open"
-      }
+      "description": "Login API times out under heavy load.",
+      "attributes": { "severity": "High", "status": "Closed" }
     },
     {
-      "id": "BUG-2",
-      "name": "Order status not updating",
-      "type": "Defect",
-      "description": "Order status remains stale unless the page is hard-refreshed.",
+      "id": "EPIC-2",
+      "name": "Order Tracking",
+      "type": "Epic",
+      "description": "Track customer orders in real time.",
+      "attributes": { "owner": "Operations", "status": "In Progress" }
+    },
+    {
+      "id": "FEAT-2",
+      "name": "Real-time Order Status",
+      "type": "Feature",
+      "description": "Show real-time order progress.",
+      "attributes": { "status": "In Progress" }
+    },
+    {
+      "id": "US-2",
+      "name": "Track Order Status",
+      "type": "UserStory",
+      "description": "User can track their order.",
       "attributes": {
-        "severity": "Medium",
-        "status": "Open"
+        "status": "Open",
+        "acceptance_criteria": [
+          "Show shipment status",
+          "Show estimated delivery",
+          "Auto refresh status"
+        ]
       }
     },
-
     {
       "id": "TC-3",
-      "name": "Successful Login",
+      "name": "Verify Order Status Display",
       "type": "TestCase",
-      "description": "Verify user can log in with valid credentials and is redirected to the dashboard.",
+      "description": "Verify order tracking page loads correctly.",
       "attributes": {
         "priority": "High",
         "type": "Functional",
         "sub_type": "Positive",
-        "belongs_to_user_story": "US-1",
+        "belongs_to_user_story": "US-2",
         "test_steps": [
-          "1) Action: Navigate to the Login page | Data:  | Expected: Login form is displayed.",
-          "2) Action: Enter a valid username | Data: valid.user@example.com | Expected: Username is accepted.",
-          "3) Action: Enter a valid password | Data: ValidPassword!23 | Expected: Password is masked and accepted.",
-          "4) Action: Click 'Sign In' | Data:  | Expected: User is authenticated and redirected to the dashboard within 2 seconds.",
-          "5) Action: Verify session token/cookie | Data:  | Expected: Secure HttpOnly session cookie is set with correct attributes."
+          "Login user",
+          "Navigate to order page",
+          "Verify status shown",
+          "Verify delivery date displayed"
+        ]
+      }
+    },
+    {
+      "id": "BUG-2",
+      "name": "Tracking delay",
+      "type": "Defect",
+      "description": "Order status updates delayed.",
+      "attributes": { "severity": "Medium", "status": "Open" }
+    },
+    {
+      "id": "EPIC-3",
+      "name": "Payments & Billing",
+      "type": "Epic",
+      "description": "Enable secure payment processing.",
+      "attributes": { "owner": "Finance", "status": "Planned" }
+    },
+    {
+      "id": "FEAT-3",
+      "name": "Credit Card Payments",
+      "type": "Feature",
+      "description": "Process credit card transactions.",
+      "attributes": { "status": "Planned" }
+    },
+    {
+      "id": "US-3",
+      "name": "Pay with Credit Card",
+      "type": "UserStory",
+      "description": "User can pay using credit card.",
+      "attributes": {
+        "status": "Open",
+        "acceptance_criteria": [
+          "Card validated",
+          "Transaction ID generated",
+          "Payment confirmation shown"
         ]
       }
     },
     {
       "id": "TC-4",
-      "name": "Session Timeout Auto-Logout",
+      "name": "Successful Payment",
       "type": "TestCase",
-      "description": "Verify user is logged out after configured inactivity period.",
-      "attributes": {
-        "priority": "High",
-        "type": "Security",
-        "sub_type": "Negative",
-        "belongs_to_user_story": "US-1",
-        "test_steps": [
-          "1) Action: Log in with a valid account | Data: valid.user@example.com / ValidPassword!23 | Expected: User reaches the dashboard.",
-          "2) Action: Remain inactive for the configured timeout | Data: 15 minutes (example) | Expected: No user activity is recorded.",
-          "3) Action: Navigate to another authenticated page | Data:  | Expected: Redirected to login with 'Your session has expired.' message.",
-          "4) Action: Check session cookie and tokens | Data:  | Expected: Previous session is invalidated/expired."
-        ]
-      }
-    },
-    {
-      "id": "TC-5",
-      "name": "Account Lock After Failed Attempts",
-      "type": "TestCase",
-      "description": "Verify account is locked after N consecutive failed login attempts.",
-      "attributes": {
-        "priority": "High",
-        "type": "Security",
-        "sub_type": "Negative",
-        "belongs_to_user_story": "US-1",
-        "test_steps": [
-          "1) Action: Navigate to Login page | Data:  | Expected: Login form is displayed.",
-          "2) Action: Enter valid username with invalid password and submit; repeat N times | Data: Repeat 5 times (configurable) | Expected: Each attempt fails with an error message.",
-          "3) Action: Attempt login with valid password after N failures | Data:  | Expected: Account remains locked; lockout message shown.",
-          "4) Action: Wait for lockout duration and retry with valid credentials | Data: 15 minutes (example) | Expected: Login succeeds after lockout expires."
-        ]
-      }
-    },
-    {
-      "id": "TC-6",
-      "name": "Order Status Auto-Refresh via WebSocket",
-      "type": "TestCase",
-      "description": "Verify order status updates in real time without manual refresh.",
+      "description": "Verify successful credit card payment.",
       "attributes": {
         "priority": "High",
         "type": "Functional",
         "sub_type": "Positive",
-        "belongs_to_user_story": "US-2",
+        "belongs_to_user_story": "US-3",
         "test_steps": [
-          "1) Action: Open Order Details for an active order | Data: Order ID: ORD-12345 | Expected: Current status displayed (e.g., 'Shipped').",
-          "2) Action: Trigger back-end status change | Data: Change to 'Out for delivery' | Expected: Server emits update via WebSocket/push.",
-          "3) Action: Observe UI | Data:  | Expected: Status updates within 5 seconds without reload; timestamp reflects latest.",
-          "4) Action: Disable push and verify polling fallback | Data: Throttle/block WS | Expected: Polling updates within configured interval (30–60s)."
+          "Enter valid card",
+          "Click pay",
+          "Verify success page",
+          "Verify transaction ID saved"
         ]
       }
     },
-    {
-      "id": "TC-7",
-      "name": "Show Expected Delivery Date",
-      "type": "TestCase",
-      "description": "Verify expected delivery date is shown when ETA is available.",
-      "attributes": {
-        "priority": "Medium",
-        "type": "Validation",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-2",
-        "test_steps": [
-          "1) Action: Open Order Details with carrier ETA | Data: Order ID: ORD-67890 | Expected: Order page loads successfully.",
-          "2) Action: Check delivery section | Data:  | Expected: Expected delivery date displayed in local timezone in readable format (e.g., 'Tue, 17 Feb').",
-          "3) Action: Compare with API | Data: GET /orders/{id} eta: 2026-02-18 | Expected: Displayed date matches API with correct formatting/timezone."
-        ]
-      }
-    },
-    {
-      "id": "TC-8",
-      "name": "Unauthorized Order Access",
-      "type": "TestCase",
-      "description": "Verify users cannot access order details that do not belong to them.",
-      "attributes": {
-        "priority": "High",
-        "type": "Security",
-        "sub_type": "Negative",
-        "belongs_to_user_story": "US-2",
-        "test_steps": [
-          "1) Action: Log in as User A | Data: userA@example.com | Expected: User A is authenticated.",
-          "2) Action: Open Order Details for User B by changing order ID | Data: Order ID: ORD-99999 | Expected: Access denied with 403/404 and user-friendly message.",
-          "3) Action: Check network response | Data:  | Expected: API returns proper auth error; no sensitive data leaked."
-        ]
-      }
-    },
-
     {
       "id": "BUG-3",
-      "name": "Session does not expire on inactivity",
+      "name": "Payment page crash",
       "type": "Defect",
-      "description": "After the configured inactivity period, the user remains logged in.",
-      "attributes": {
-        "severity": "High",
-        "status": "Open"
-      }
+      "description": "Payment page crashes on Safari browser.",
+      "attributes": { "severity": "High", "status": "Open" }
     },
     {
-      "id": "BUG-4",
-      "name": "Expected delivery date not shown when ETA exists",
-      "type": "Defect",
-      "description": "UI fails to render ETA despite API providing the value.",
-      "attributes": {
-        "severity": "Medium",
-        "status": "Open"
-      }
+      "id": "EPIC-4",
+      "name": "Notification Management",
+      "type": "Epic",
+      "description": "Send email and push notifications.",
+      "attributes": { "owner": "Platform Team", "status": "In Progress" }
+    },
+    {
+      "id": "EPIC-5",
+      "name": "Reporting & Analytics",
+      "type": "Epic",
+      "description": "Provide business dashboards.",
+      "attributes": { "owner": "Data Team", "status": "Planned" }
+    },
+    {
+      "id": "EPIC-6",
+      "name": "User Profile Management",
+      "type": "Epic",
+      "description": "Manage user profile and preferences.",
+      "attributes": { "owner": "Core Team", "status": "In Progress" }
     }
   ],
   "edges": [
-    { "source": "EPIC-1", "relationship": "HAS_FEATURE", "target": "FEAT-1", "attributes": {} },
-    { "source": "EPIC-2", "relationship": "HAS_FEATURE", "target": "FEAT-2", "attributes": {} },
-
-    { "source": "FEAT-1", "relationship": "HAS_USER_STORY", "target": "US-1", "attributes": {} },
-    { "source": "FEAT-2", "relationship": "HAS_USER_STORY", "target": "US-2", "attributes": {} },
-
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-1", "attributes": {} },
-    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-2", "attributes": {} },
-
-    { "source": "TC-1", "relationship": "HAS_DEFECT", "target": "BUG-1", "attributes": {} },
-    { "source": "TC-2", "relationship": "HAS_DEFECT", "target": "BUG-2", "attributes": {} },
-
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-3", "attributes": {} },
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-4", "attributes": {} },
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-5", "attributes": {} },
-    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-6", "attributes": {} },
-    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-7", "attributes": {} },
-    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-8", "attributes": {} },
-
-    { "source": "TC-4", "relationship": "HAS_DEFECT", "target": "BUG-3", "attributes": {} },
-    { "source": "TC-7", "relationship": "HAS_DEFECT", "target": "BUG-4", "attributes": {} }
+    { "source": "EPIC-1", "relationship": "HAS_FEATURE", "target": "FEAT-1" },
+    { "source": "FEAT-1", "relationship": "HAS_USER_STORY", "target": "US-1" },
+    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-1" },
+    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-2" },
+    { "source": "TC-1", "relationship": "HAS_DEFECT", "target": "BUG-1" },
+    { "source": "EPIC-2", "relationship": "HAS_FEATURE", "target": "FEAT-2" },
+    { "source": "FEAT-2", "relationship": "HAS_USER_STORY", "target": "US-2" },
+    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-3" },
+    { "source": "TC-3", "relationship": "HAS_DEFECT", "target": "BUG-2" },
+    { "source": "EPIC-3", "relationship": "HAS_FEATURE", "target": "FEAT-3" },
+    { "source": "FEAT-3", "relationship": "HAS_USER_STORY", "target": "US-3" },
+    { "source": "US-3", "relationship": "HAS_TEST_CASE", "target": "TC-4" },
+    { "source": "TC-4", "relationship": "HAS_DEFECT", "target": "BUG-3" }
   ]
 }
