@@ -41,7 +41,17 @@ def load_chroma_store(chroma_creds):
         name=chroma_creds['collection_name'],
         metadata={"hnsw:space": "cosine"}
     )
-    
+    # Get all IDs
+    data = collection.get(include=[])
+ 
+    all_ids = data["ids"]
+ 
+    if all_ids:
+        collection.delete(ids=all_ids)
+        print(f"Deleted {len(all_ids)} records from collection.")
+    else:
+        print("Collection already empty.")
+        
     print(f"✓ Connected to remote ChromaDB on Azure")
     print(f"  Host: {chroma_creds['host']}:{chroma_creds['port']}")
     print(f"  Collection: {chroma_creds['collection_name']}")

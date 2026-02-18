@@ -114,6 +114,7 @@ def ingestion_neo4j(neo4j_creds, kg_data):
         print("✅ Total nodes in Neo4j!", len(all_nodes))
         print(all_nodes)
 
+    driver.close()
     return {"total_nodes_kg": len(all_nodes), "all_nodes_kg": all_nodes}
 
 

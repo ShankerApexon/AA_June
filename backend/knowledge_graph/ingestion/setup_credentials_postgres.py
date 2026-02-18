@@ -11,18 +11,6 @@ PG_CONFIG = {
   "schema": "assurealpha"
 }
 
-NEO4J_HOST = "4.240.103.6"
-NEO4J_PORT = 7687
-NEO4J_URI = f"bolt://{NEO4J_HOST}:{NEO4J_PORT}"
-NEO4J_USER = "neo4j"
-NEO4J_PASSWORD = "Assurealpha@123"
-
-# ChromaDB credentials (Azure VM)
-AZURE_HOST = "4.240.103.6"
-AZURE_PORT = 8000
-AZURE_URL = f"http://{AZURE_HOST}:{AZURE_PORT}"
-COLLECTION_NAME = "kg_nodes"
-
 def get_postgres_connection():
     """Establish connection to PostgreSQL"""
     try:

@@ -16,14 +16,6 @@ from knowledge_graph.ingestion.kg_neo4j_UI_azure import ingestion_neo4j
 # from kg_ChromaDB_UI import process_kg_chroma_pipeline
 # from kg_neo4j_UI import ingestion_neo4j
 
-# =============== CONFIG ==================
-# JIRA_DOMAIN = "https://deepak-yadav.atlassian.net"
-# EMAIL = "deepak.yadav@apexon.com"      # replace
-# API_TOKEN = "ATATT3xFfGF0IiAwlj6aOXKKwuMVBk2amB3242JhyG-NSsMGraUKprA6H7DYgn8_PG2jmoQVGCzL40Uiu1fJ3GKcrCiAURGebutNTVWvR_bZ1ZDLYH8yPLUfEJqux_M4aVJjMjCxz2Mmu8lwPF9_WYEUkes_u5Lv_cjo2PkGDs2OoDvPvgF24Cc=A13F2286"     # replace
-# PROJECT_KEY = "AD"
-# USER_STORIES_FILE = "user_stories.json"
-# DEFECTS_FILE = "defects.json"
-
 
 def extract_text_from_adf(adf_content: Dict) -> str:
     """Extract plain text from Atlassian Document Format."""
@@ -311,11 +303,11 @@ def fetch_jira_issues(base_url, EMAIL, API_TOKEN, PROJECT_KEY, field_config,  pu
 
 
 
-if __name__ == "__main__":
-    base_url = "https://deepak-yadav.atlassian.net"
-    EMAIL = "deepak.yadav@apexon.com"      # replace
-    API_TOKEN = "ATATT3xFfGF0IiAwlj6aOXKKwuMVBk2amB3242JhyG-NSsMGraUKprA6H7DYgn8_PG2jmoQVGCzL40Uiu1fJ3GKcrCiAURGebutNTVWvR_bZ1ZDLYH8yPLUfEJqux_M4aVJjMjCxz2Mmu8lwPF9_WYEUkes_u5Lv_cjo2PkGDs2OoDvPvgF24Cc=A13F2286"     # replace
-    PROJECT_KEY = ["AD"]
+# if __name__ == "__main__":
+#     # base_url = ""
+#     # EMAIL = ""      # replace
+#     # API_TOKEN = ""     # replace
+#     # PROJECT_KEY = [""]
 
-    nodes = fetch_jira_issues(base_url, EMAIL, API_TOKEN, PROJECT_KEY)
-    print('kg generated succusfully',nodes )
+#     nodes = fetch_jira_issues(base_url, EMAIL, API_TOKEN, PROJECT_KEY)
+#     print('kg generated succusfully',nodes )
