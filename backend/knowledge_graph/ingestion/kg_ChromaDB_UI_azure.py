@@ -9,6 +9,7 @@ import json
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+
 import chromadb
 from chromadb.config import Settings
 from pathlib import Path
@@ -41,7 +42,18 @@ def load_chroma_store(chroma_creds):
         name=chroma_creds['collection_name'],
         metadata={"hnsw:space": "cosine"}
     )
-    
+    # Get all IDs
+    data = collection.get(include=[])
+
+    all_ids = data["ids"]
+
+    if all_ids:
+        collection.delete(ids=all_ids)
+        print(f"Deleted {len(all_ids)} records from collection.")
+    else:
+        print("Collection already empty.")
+
+
     print(f"✓ Connected to remote ChromaDB on Azure")
     print(f"  Host: {chroma_creds['host']}:{chroma_creds['port']}")
     print(f"  Collection: {chroma_creds['collection_name']}")
@@ -84,7 +96,9 @@ def insert_kg_into_chroma(kg, collection, batch_size=100):
 
     for node in kg["nodes"]:
         doc_id = node["id"]
-        # Skip duplicates if desired (uncomment to enable)
+        print(doc_id)
+        # Skip duplicates if
+        # desired (uncomment to enable)
         # if doc_id in existing_ids:
         #     continue
 
@@ -246,15 +260,15 @@ def process_kg_chroma_pipeline(chroma_creds, KG):
 # ============================================================
 
 if __name__ == "__main__":
+    from setup_credentials_postgres import get_postgres_connection,get_credentials
     print(f"Loading knowledge graph from {file_path}...")
+    conn = get_postgres_connection()
+    chroma_creds = get_credentials(conn, "chromadb")
+    
     
     with open(file_path, "r", encoding="utf-8") as f:
         KG = json.load(f)
-    host = "4.240.103.6"
-    port = 8000
-    url = f"http://{host}:{port}"
-    
-    print(f"✓ Loaded KG with {len(KG.get('nodes', []))} nodes")
-    chroma_creds={'host':host,'port':port,'url':url,'collection_name':'knowledge_graph_UI_testing'}
+        
     total_nodes, all_nodes = process_kg_chroma_pipeline(chroma_creds, KG)
     print(f"\n✅ SUCCESS: Total nodes inserted: {total_nodes}, Total nodes in collection: {all_nodes}")
+

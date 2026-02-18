@@ -113,7 +113,8 @@ def ingestion_neo4j(neo4j_creds, kg_data):
         all_nodes = session.execute_read(get_all_nodes)
         print("✅ Total nodes in Neo4j!", len(all_nodes))
         print(all_nodes)
-
+        
+    driver.close()
     return {"total_nodes_kg": len(all_nodes), "all_nodes_kg": all_nodes}
 
 
@@ -126,11 +127,11 @@ if __name__ == "__main__":
         print(f"⚠️  Knowledge graph file not found at {file_path}")
         kg_data = {"nodes": [], "edges": []}
     
-    # NEO4J_HOST = "4.240.103.6"
-    # NEO4J_PORT = 7687
+    # NEO4J_HOST = ""
+    # NEO4J_PORT = 
     # NEO4J_URI = f"bolt://{NEO4J_HOST}:{NEO4J_PORT}"
-    # NEO4J_USER = "neo4j"
-    # NEO4J_PASSWORD = "Assurealpha@123"
+    # NEO4J_USER = ""
+    # NEO4J_PASSWORD = ""
 
     # neo4j_creds = {
     #     "host":     NEO4J_HOST,
@@ -139,5 +140,11 @@ if __name__ == "__main__":
     #     "user":     NEO4J_USER,
     #     "password": NEO4J_PASSWORD
     # }
-    # resp = ingestion_neo4j(neo4j_creds, kg_data)
-    # print(resp)
+    
+    from setup_credentials_postgres import get_postgres_connection,get_credentials
+    print(f"Loading knowledge graph from {file_path}...")
+    conn = get_postgres_connection()
+    neo4j_creds = get_credentials(conn, "neo4j")
+    
+    resp = ingestion_neo4j(neo4j_creds, kg_data)
+    print(resp)

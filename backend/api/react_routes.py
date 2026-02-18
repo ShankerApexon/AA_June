@@ -36,6 +36,9 @@ from models.base import *
 from pydantic import BaseModel
 from services.metrics_service import track_test_case_generation, track_script_generation
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
+from fastapi import APIRouter, HTTPException
+from knowledge_graph.retrieval.kg_ChromaDB_retrieval import find_most_similar_id
+from assurealpha.backend.knowledge_graph.retrieval.kg_neo4j_retrieval import get_traceability_cloud
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 router = APIRouter(prefix="/api", tags=["React API"])
@@ -7707,3 +7710,36 @@ async def react_compat_duplication_analysis_post(request: dict):
 @react_compat_router.post("/export")
 async def react_compat_export(request: ReactExportTestCasesRequest):
     return await react_export_test_cases(request)
+
+class KGRequest(BaseModel):
+    query: str
+
+class KGTextResponse(BaseModel):
+    graph_context: str
+   
+   
+
+from knowledge_graph.ingestion.setup_credentials_postgres import (
+    get_postgres_connection,
+    get_credentials,
+)
+  
+conn = get_postgres_connection()
+chroma_creds = get_credentials(conn, "chromadb")
+neo4j_creds = get_credentials(conn, "neo4j")
+
+@router.post("/kg-data", response_model=KGTextResponse)
+async def get_kg_data(request: KGRequest):
+    try:
+        input_text = request.query
+        # import pdb;pdb.set_trace()
+        node_id = find_most_similar_id(input_text, chroma_creds)
+        if not node_id:
+            return {"graph_context": "No relevant knowledge graph data found."}
+
+        frontend_payload = get_traceability_cloud(node_id, neo4j_creds)
+
+        return {"graph_context": frontend_payload}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
