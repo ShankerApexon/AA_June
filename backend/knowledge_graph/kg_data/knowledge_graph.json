@@ -1,0 +1,218 @@
+{
+  "nodes": [
+    {
+      "id": "EPIC-1",
+      "name": "User Authentication",
+      "type": "Epic",
+      "description": "Manage login, logout, and session handling.",
+      "attributes": { "owner": "Security Team", "status": "Completed" }
+    },
+    {
+      "id": "FEAT-1",
+      "name": "Login Module",
+      "type": "Feature",
+      "description": "Allow users to login using email and password.",
+      "attributes": { "status": "Completed" }
+    },
+    {
+      "id": "US-1",
+      "name": "User Login",
+      "type": "UserStory",
+      "description": "User should login with valid credentials.",
+      "attributes": {
+        "status": "Closed",
+        "acceptance_criteria": [
+          "Valid email and password",
+          "JWT token generated",
+          "Session stored securely"
+        ]
+      }
+    },
+    {
+      "id": "TC-1",
+      "name": "Valid Login",
+      "type": "TestCase",
+      "description": "Verify login with valid credentials.",
+      "attributes": {
+        "priority": "High",
+        "type": "Functional",
+        "sub_type": "Positive",
+        "belongs_to_user_story": "US-1",
+        "test_steps": [
+          "Enter valid email",
+          "Enter valid password",
+          "Click login",
+          "Verify dashboard loads",
+          "Verify token stored"
+        ]
+      }
+    },
+    {
+      "id": "TC-2",
+      "name": "Invalid Password",
+      "type": "TestCase",
+      "description": "Verify login fails with wrong password.",
+      "attributes": {
+        "priority": "High",
+        "type": "Validation",
+        "sub_type": "Negative",
+        "belongs_to_user_story": "US-1",
+        "test_steps": [
+          "Enter valid email",
+          "Enter invalid password",
+          "Click login",
+          "Verify error message displayed"
+        ]
+      }
+    },
+    {
+      "id": "BUG-1",
+      "name": "Login timeout issue",
+      "type": "Defect",
+      "description": "Login API times out under heavy load.",
+      "attributes": { "severity": "High", "status": "Closed" }
+    },
+    {
+      "id": "EPIC-2",
+      "name": "Order Tracking",
+      "type": "Epic",
+      "description": "Track customer orders in real time.",
+      "attributes": { "owner": "Operations", "status": "In Progress" }
+    },
+    {
+      "id": "FEAT-2",
+      "name": "Real-time Order Status",
+      "type": "Feature",
+      "description": "Show real-time order progress.",
+      "attributes": { "status": "In Progress" }
+    },
+    {
+      "id": "US-2",
+      "name": "Track Order Status",
+      "type": "UserStory",
+      "description": "User can track their order.",
+      "attributes": {
+        "status": "Open",
+        "acceptance_criteria": [
+          "Show shipment status",
+          "Show estimated delivery",
+          "Auto refresh status"
+        ]
+      }
+    },
+    {
+      "id": "TC-3",
+      "name": "Verify Order Status Display",
+      "type": "TestCase",
+      "description": "Verify order tracking page loads correctly.",
+      "attributes": {
+        "priority": "High",
+        "type": "Functional",
+        "sub_type": "Positive",
+        "belongs_to_user_story": "US-2",
+        "test_steps": [
+          "Login user",
+          "Navigate to order page",
+          "Verify status shown",
+          "Verify delivery date displayed"
+        ]
+      }
+    },
+    {
+      "id": "BUG-2",
+      "name": "Tracking delay",
+      "type": "Defect",
+      "description": "Order status updates delayed.",
+      "attributes": { "severity": "Medium", "status": "Open" }
+    },
+    {
+      "id": "EPIC-3",
+      "name": "Payments & Billing",
+      "type": "Epic",
+      "description": "Enable secure payment processing.",
+      "attributes": { "owner": "Finance", "status": "Planned" }
+    },
+    {
+      "id": "FEAT-3",
+      "name": "Credit Card Payments",
+      "type": "Feature",
+      "description": "Process credit card transactions.",
+      "attributes": { "status": "Planned" }
+    },
+    {
+      "id": "US-3",
+      "name": "Pay with Credit Card",
+      "type": "UserStory",
+      "description": "User can pay using credit card.",
+      "attributes": {
+        "status": "Open",
+        "acceptance_criteria": [
+          "Card validated",
+          "Transaction ID generated",
+          "Payment confirmation shown"
+        ]
+      }
+    },
+    {
+      "id": "TC-4",
+      "name": "Successful Payment",
+      "type": "TestCase",
+      "description": "Verify successful credit card payment.",
+      "attributes": {
+        "priority": "High",
+        "type": "Functional",
+        "sub_type": "Positive",
+        "belongs_to_user_story": "US-3",
+        "test_steps": [
+          "Enter valid card",
+          "Click pay",
+          "Verify success page",
+          "Verify transaction ID saved"
+        ]
+      }
+    },
+    {
+      "id": "BUG-3",
+      "name": "Payment page crash",
+      "type": "Defect",
+      "description": "Payment page crashes on Safari browser.",
+      "attributes": { "severity": "High", "status": "Open" }
+    },
+    {
+      "id": "EPIC-4",
+      "name": "Notification Management",
+      "type": "Epic",
+      "description": "Send email and push notifications.",
+      "attributes": { "owner": "Platform Team", "status": "In Progress" }
+    },
+    {
+      "id": "EPIC-5",
+      "name": "Reporting & Analytics",
+      "type": "Epic",
+      "description": "Provide business dashboards.",
+      "attributes": { "owner": "Data Team", "status": "Planned" }
+    },
+    {
+      "id": "EPIC-6",
+      "name": "User Profile Management",
+      "type": "Epic",
+      "description": "Manage user profile and preferences.",
+      "attributes": { "owner": "Core Team", "status": "In Progress" }
+    }
+  ],
+  "edges": [
+    { "source": "EPIC-1", "relationship": "HAS_FEATURE", "target": "FEAT-1" },
+    { "source": "FEAT-1", "relationship": "HAS_USER_STORY", "target": "US-1" },
+    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-1" },
+    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-2" },
+    { "source": "TC-1", "relationship": "HAS_DEFECT", "target": "BUG-1" },
+    { "source": "EPIC-2", "relationship": "HAS_FEATURE", "target": "FEAT-2" },
+    { "source": "FEAT-2", "relationship": "HAS_USER_STORY", "target": "US-2" },
+    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-3" },
+    { "source": "TC-3", "relationship": "HAS_DEFECT", "target": "BUG-2" },
+    { "source": "EPIC-3", "relationship": "HAS_FEATURE", "target": "FEAT-3" },
+    { "source": "FEAT-3", "relationship": "HAS_USER_STORY", "target": "US-3" },
+    { "source": "US-3", "relationship": "HAS_TEST_CASE", "target": "TC-4" },
+    { "source": "TC-4", "relationship": "HAS_DEFECT", "target": "BUG-3" }
+  ]
+}

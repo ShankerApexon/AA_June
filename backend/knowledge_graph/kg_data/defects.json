@@ -1,0 +1,30 @@
+[
+  {
+    "key": "AD-7",
+    "summary": "Expired OTP is accepted during password reset",
+    "status": "Open",
+    "type": "Sub-task",
+    "created": "2026-02-03T17:42:39.288+0530",
+    "description": "Title:\n Expired OTP is accepted during password reset\nRelated Test Case:\n TC-2.3 – Expired OTP\nSeverity:\n Critical\nStatus:\n Open\nSteps to Reproduce:\nNavigate to Login page\nClick Forgot Password\nEnter registered email\nClick Send OTP\nWait until OTP expires\nEnter expired OTP\nClick Verify OTP\nExpected Result:\nSystem should reject expired OTP and display an expiration error message.\nActual Result:\nSystem incorrectly accepts expired OTP and allows password reset.",
+    "parent": {
+      "key": "AD-2",
+      "summary": "Password Reset via Email OTP",
+      "type": "Task",
+      "status": "Open"
+    }
+  },
+  {
+    "key": "AD-6",
+    "summary": "Error message not displayed for unregistered email login",
+    "status": "Open",
+    "type": "Sub-task",
+    "created": "2026-02-03T17:39:05.548+0530",
+    "description": "Title:\n Error message not displayed for unregistered email login\nRelated Test Case:\n TC-1.3 – Login with Unregistered Email\nSeverity:\n High\nStatus:\n Open\nSteps to Reproduce:\nNavigate to Login page\nEnter an unregistered email\nEnter any password\nClick Login button\nExpected Result:\nSystem should display an error message indicating invalid credentials.\nActual Result:\nNo error message is displayed, and the system remains on the login page without feedback.",
+    "parent": {
+      "key": "AD-1",
+      "summary": "User Authentication - Login",
+      "type": "Task",
+      "status": "Open"
+    }
+  }
+]
