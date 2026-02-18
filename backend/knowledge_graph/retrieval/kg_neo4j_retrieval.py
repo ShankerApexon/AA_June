@@ -1,5 +1,5 @@
 # cloud_traceability.py
-from __future__ import annotations
+# from __future__ import annotations
 
 from neo4j import GraphDatabase
 from typing import Dict, List, Tuple, Any, Optional
@@ -28,18 +28,11 @@ def get_driver(neo4j_creds: dict):
     return _driver
 
 
-# def close_driver():
-#     global _driver
-#     if _driver:
-#         _driver.close()
-#         _driver = None
-#         print("🔒 Neo4j driver closed.")
-
-
 # ============================================================
 # CYPHER QUERY
 # ============================================================
 
+# Original query (kept, works but logs warnings if a property is missing)
 SUBGRAPH_QUERY = """
 MATCH (seed)
 WHERE toString(seed.id) = toString($node_id)
@@ -84,6 +77,56 @@ RETURN epics_raw AS epics,
        testcases,
        defects
 """
+
+# OPTIONAL: Safer query variant to reduce warnings, use instead of SUBGRAPH_QUERY above if you prefer
+# SUBGRAPH_QUERY = """
+# MATCH (seed)
+# WHERE toString(seed.id) = toString($node_id)
+#    OR (exists(seed.name) AND toLower(trim(seed.name)) = toLower(trim($node_id)))
+#    OR (exists(seed.code) AND toString(seed.code) = toString($node_id))
+#    OR (exists(seed.attr_id) AND toString(seed.attr_id) = toString($node_id))
+# WITH DISTINCT seed
+#
+# OPTIONAL MATCH (seed)-[*0..5]-(x)
+# WITH seed, collect(DISTINCT x) + seed AS nodes
+#
+# WITH
+#   [n IN nodes WHERE 'Epic' IN labels(n) OR n.type = 'Epic'
+#    | {id: n.id, name: coalesce(n.name, n.id)}] AS epics_raw,
+#
+#   [n IN nodes WHERE 'Feature' IN labels(n) OR n.type = 'Feature'
+#    | {id: n.id, name: coalesce(n.name, n.id)}] AS features_raw,
+#
+#   [n IN nodes WHERE 'UserStory' IN labels(n) OR n.type = 'UserStory'
+#    | {id: n.id, name: coalesce(n.name, n.id)}] AS userstories_raw,
+#
+#   [n IN nodes WHERE 'TestCase' IN labels(n)
+#                  OR 'TestCaseWithSteps' IN labels(n)
+#                  OR n.type = 'TestCase'
+#    | {id: n.id, name: coalesce(n.name, n.id),
+#       test_steps: CASE
+#         WHEN exists(n.test_steps) THEN n.test_steps
+#         WHEN exists(n.attr_test_steps) THEN n.attr_test_steps
+#         ELSE []
+#       END}] AS testcases_raw,
+#
+#   [n IN nodes WHERE 'Defect' IN labels(n) OR n.type = 'Defect'
+#    | {id: n.id, name: coalesce(n.name, n.id)}] AS defects_raw
+#
+# UNWIND testcases_raw AS t
+# WITH epics_raw, features_raw, userstories_raw, defects_raw,
+#      collect(DISTINCT t) AS testcases
+#
+# UNWIND defects_raw AS d
+# WITH epics_raw, features_raw, userstories_raw, testcases,
+#      collect(DISTINCT d) AS defects
+#
+# RETURN epics_raw AS epics,
+#        features_raw AS features,
+#        userstories_raw AS userstories,
+#        testcases,
+#        defects
+# """
 
 
 # ============================================================
@@ -201,6 +244,9 @@ def _format_graph_context_lines(trace: Dict[str, Any]) -> str:
 # ============================================================
 
 def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, Any], str]:
+    """
+    Kept for backward compatibility: returns (trace_dict, context_str).
+    """
     driver = get_driver(neo4j_creds)
 
     try:
@@ -209,22 +255,55 @@ def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, A
     except Exception as e:
         print(f"❌ Neo4j error: {e}")
         raise
+    finally:
+        # If you're reusing the driver across requests, do not close here.
+        # If you want a per-request lifecycle, uncomment the next two lines.
+        # global _driver
+        # _driver and driver.close() management can be adjusted to your app's lifecycle.
+        pass
 
     if not any(buckets.values()):
-        return {
+        trace = {
             "epic": None,
             "features": [],
             "user_stories": [],
             "test_cases": [],
             "test_steps": [],
             "defects": [],
-        }, ""
+        }
+        context = ""
+        return trace, context
 
     trace = _build_trace(buckets)
     context = _format_graph_context_lines(trace)
-    driver.close()
     return trace, context
 
+
+def get_traceability_cloud_payload(node_id: str, neo4j_creds: dict) -> Dict[str, Any]:
+    """
+    New function returning the shape your FastAPI route expects:
+        {
+          "graph": { ...trace dict... },
+          "graph_context": "<string>"
+        }
+    """
+    trace, context = get_traceability_cloud(node_id, neo4j_creds)
+    # Optionally unescape remaining HTML entities
+    trace = {
+        **trace,
+        "features": [html.unescape(x) for x in trace.get("features", [])],
+        "user_stories": [html.unescape(x) for x in trace.get("user_stories", [])],
+        "test_cases": [html.unescape(x) for x in trace.get("test_cases", [])],
+        "defects": [html.unescape(x) for x in trace.get("defects", [])],
+        "epic": html.unescape(trace.get("epic") or "") or None,
+        "test_steps": [html.unescape(x) for x in trace.get("test_steps", [])],
+    }
+    context = html.unescape(context or "")
+
+    return {
+        "graph": trace,
+        "graph_context": context,
+    }
 
 
 # ============================================================
@@ -241,11 +320,14 @@ if __name__ == "__main__":
     node_id = sys.argv[1] if len(sys.argv) > 1 else "US-1"
 
     print("\n== TRACEABILITY ==")
-    trace, context = get_traceability_cloud(node_id, neo4j_creds)
+    payload = get_traceability_cloud_payload(node_id, neo4j_creds)
 
     import pprint
-    pprint.pprint(trace)
+    pprint.pprint(payload)
 
-    print("\nCONTEXT:\n")
-    print(context)
+    print("\nGRAPH_CONTEXT:\n")
+    print(payload["graph_context"])
+
+
+
 

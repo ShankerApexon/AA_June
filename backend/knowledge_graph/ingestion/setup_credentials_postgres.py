@@ -11,18 +11,6 @@ PG_CONFIG = {
   "schema": "assurealpha"
 }
 
-NEO4J_HOST = "4.240.103.6"
-NEO4J_PORT = 7687
-NEO4J_URI = f"bolt://{NEO4J_HOST}:{NEO4J_PORT}"
-NEO4J_USER = "neo4j"
-NEO4J_PASSWORD = "Assurealpha@123"
-
-# ChromaDB credentials (Azure VM)
-AZURE_HOST = "4.240.103.6"
-AZURE_PORT = 8000
-AZURE_URL = f"http://{AZURE_HOST}:{AZURE_PORT}"
-COLLECTION_NAME = "kg_nodes"
-
 def get_postgres_connection():
     """Establish connection to PostgreSQL"""
     try:
@@ -82,49 +70,49 @@ def get_credentials(conn, service_name: str):
     result = cursor.fetchone()
     return result[0] if result else None
 
-def setup():
-    conn = get_postgres_connection()
+# def setup():
+#     conn = get_postgres_connection()
     
-    # Create table
-    # create_credentials_table(conn)
+#     # Create table
+#     # create_credentials_table(conn)
     
-    # Store Neo4j credentials
-    store_credentials(conn, "neo4j", {
-        "host":     NEO4J_HOST,
-        "port":     NEO4J_PORT,
-        "uri":      NEO4J_URI,
-        "user":     NEO4J_USER,
-        "password": NEO4J_PASSWORD
-    })
+#     # Store Neo4j credentials
+#     store_credentials(conn, "neo4j", {
+#         "host":     NEO4J_HOST,
+#         "port":     NEO4J_PORT,
+#         "uri":      NEO4J_URI,
+#         "user":     NEO4J_USER,
+#         "password": NEO4J_PASSWORD
+#     })
     
-    # Store ChromaDB credentials
-    store_credentials(conn, "chromadb", {
-        "host":            AZURE_HOST,
-        "port":            AZURE_PORT,
-        "url":             AZURE_URL,
-        "collection_name": COLLECTION_NAME
-    })
+#     # Store ChromaDB credentials
+#     store_credentials(conn, "chromadb", {
+#         "host":            AZURE_HOST,
+#         "port":            AZURE_PORT,
+#         "url":             AZURE_URL,
+#         "collection_name": COLLECTION_NAME
+#     })
     
-    # Verify stored credentials
-    print("\n🔍 Verifying stored credentials...")
+#     # Verify stored credentials
+#     print("\n🔍 Verifying stored credentials...")
     
-    neo4j_creds  = get_credentials(conn, "neo4j")
-    chroma_creds = get_credentials(conn, "chromadb")
+#     neo4j_creds  = get_credentials(conn, "neo4j")
+#     chroma_creds = get_credentials(conn, "chromadb")
     
-    print(f"\n📦 Neo4j credentials:")
-    print(f"   host : {neo4j_creds['host']}")
-    print(f"   port : {neo4j_creds['port']}")
-    print(f"   uri  : {neo4j_creds['uri']}")
-    print(f"   user : {neo4j_creds['user']}")
+#     print(f"\n📦 Neo4j credentials:")
+#     print(f"   host : {neo4j_creds['host']}")
+#     print(f"   port : {neo4j_creds['port']}")
+#     print(f"   uri  : {neo4j_creds['uri']}")
+#     print(f"   user : {neo4j_creds['user']}")
     
-    print(f"\n📦 ChromaDB credentials:")
-    print(f"   host            : {chroma_creds['host']}")
-    print(f"   port            : {chroma_creds['port']}")
-    print(f"   url             : {chroma_creds['url']}")
-    print(f"   collection_name : {chroma_creds['collection_name']}")
+#     print(f"\n📦 ChromaDB credentials:")
+#     print(f"   host            : {chroma_creds['host']}")
+#     print(f"   port            : {chroma_creds['port']}")
+#     print(f"   url             : {chroma_creds['url']}")
+#     print(f"   collection_name : {chroma_creds['collection_name']}")
     
-    conn.close()
-    print("\n✅ Setup complete!")
+#     conn.close()
+#     print("\n✅ Setup complete!")
 
-if __name__ == "__main__":
-    setup()
+# if __name__ == "__main__":
+#     # setup()

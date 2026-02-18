@@ -126,21 +126,7 @@ if __name__ == "__main__":
     except FileNotFoundError:
         print(f"⚠️  Knowledge graph file not found at {file_path}")
         kg_data = {"nodes": [], "edges": []}
-    
-    # NEO4J_HOST = ""
-    # NEO4J_PORT = 
-    # NEO4J_URI = f"bolt://{NEO4J_HOST}:{NEO4J_PORT}"
-    # NEO4J_USER = ""
-    # NEO4J_PASSWORD = ""
-
-    # neo4j_creds = {
-    #     "host":     NEO4J_HOST,
-    #     "port":     NEO4J_PORT,
-    #     "uri":      NEO4J_URI,
-    #     "user":     NEO4J_USER,
-    #     "password": NEO4J_PASSWORD
-    # }
-    
+  
     from setup_credentials_postgres import get_postgres_connection,get_credentials
     print(f"Loading knowledge graph from {file_path}...")
     conn = get_postgres_connection()
