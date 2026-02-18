@@ -36,6 +36,14 @@ from models.base import *
 from pydantic import BaseModel
 from services.metrics_service import track_test_case_generation, track_script_generation
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
+from fastapi import APIRouter, HTTPException
+from knowledge_graph.retrieval.kg_ChromaDB_retrieval import find_most_similar_id
+from knowledge_graph.retrieval.kg_neo4j_retrieval import get_traceability_cloud_payload
+from knowledge_graph.ingestion.setup_credentials_postgres import (
+    get_postgres_connection,
+    get_credentials,
+)
+
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 router = APIRouter(prefix="/api", tags=["React API"])
@@ -7707,3 +7715,43 @@ async def react_compat_duplication_analysis_post(request: dict):
 @react_compat_router.post("/export")
 async def react_compat_export(request: ReactExportTestCasesRequest):
     return await react_export_test_cases(request)
+
+
+from fastapi import HTTPException
+from pydantic import BaseModel
+from typing import Any, Dict, Optional
+
+class KGRequest(BaseModel):
+    query: str
+
+class KGDataResponse(BaseModel):
+    graph: Dict[str, Any]
+    graph_context: Optional[str] = None
+
+
+conn = get_postgres_connection()
+chroma_creds = get_credentials(conn, "chromadb")
+neo4j_creds = get_credentials(conn, "neo4j")
+
+@router.post("/kg-data", response_model=KGDataResponse)
+async def get_kg_data(request: KGRequest) -> KGDataResponse:
+    try:
+        input_text = (request.query or "").strip()
+        if not input_text:
+            return KGDataResponse(
+                graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
+                graph_context="Query is empty."
+            )
+
+        node_id = find_most_similar_id(input_text, chroma_creds)
+        if not node_id:
+            return KGDataResponse(
+                graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
+                graph_context="No relevant knowledge graph data found."
+            )
+
+        payload = get_traceability_cloud_payload(node_id, neo4j_creds)
+        return KGDataResponse(**payload)
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

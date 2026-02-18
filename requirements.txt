@@ -202,3 +202,6 @@ yarl==1.22.0
 zipp==3.23.0
 zstandard==0.25.0
 psycopg2==2.9.11
+sentence-transformers==5.2.2
+chromadb==1.4.1
+neo4j==6.1.0

@@ -1,0 +1,847 @@
+{
+  "metadata": {
+    "generated_by": "build_knowledge_graph_from_llm.py",
+    "generated_at": "2026-02-11T10:35:09.065088Z",
+    "node_count": 61,
+    "edge_count": 60,
+    "graph_style": "llm_response_based"
+  },
+  "nodes": [
+    {
+      "id": "REQ_20250108123045",
+      "type": "Requirement",
+      "description": "How does the system works for no order founds?"
+    },
+    {
+      "id": "US_20250108123045",
+      "type": "UserStory",
+      "title": "As a user, I want to see a clear message when no orders are found.",
+      "description": "As a user, I want the system to display a clear and informative message when no orders are found in my account, so that I understand the status of my order history and can take appropriate actions.",
+      "attributes": {}
+    },
+    {
+      "id": "AC_US_20250108123045_1",
+      "type": "AcceptanceCriteria",
+      "description": "The system should display a message such as 'No orders found' when the user has no orders in their account."
+    },
+    {
+      "id": "AC_US_20250108123045_2",
+      "type": "AcceptanceCriteria",
+      "description": "The message should be prominently displayed on the order history page."
+    },
+    {
+      "id": "AC_US_20250108123045_3",
+      "type": "AcceptanceCriteria",
+      "description": "The message should include a call-to-action, such as 'Start Shopping' or 'Browse Products', with a clickable link to relevant pages."
+    },
+    {
+      "id": "AC_US_20250108123045_4",
+      "type": "AcceptanceCriteria",
+      "description": "The page should not display any empty tables or broken UI elements when no orders are found."
+    },
+    {
+      "id": "AC_US_20250108123045_5",
+      "type": "AcceptanceCriteria",
+      "description": "The system should ensure the message is accessible and readable on all devices (desktop, mobile, tablet)."
+    },
+    {
+      "id": "FS_US_20250108123045_1",
+      "type": "FunctionalScenario",
+      "scenario": "Positive Test - No orders found",
+      "expected_result": "The message 'No orders found' is displayed prominently with a call-to-action link.",
+      "steps": [
+        "Log in as a user with no orders in their account.",
+        "Navigate to the order history page.",
+        "Verify that the 'No orders found' message is displayed."
+      ]
+    },
+    {
+      "id": "FS_US_20250108123045_2",
+      "type": "FunctionalScenario",
+      "scenario": "Negative Test - Orders exist",
+      "expected_result": "The order history is displayed correctly without the 'No orders found' message.",
+      "steps": [
+        "Log in as a user with existing orders in their account.",
+        "Navigate to the order history page.",
+        "Verify that the 'No orders found' message is NOT displayed."
+      ]
+    },
+    {
+      "id": "FS_US_20250108123045_3",
+      "type": "FunctionalScenario",
+      "scenario": "Edge Case - User with canceled orders",
+      "expected_result": "The system should display either the canceled orders or a message clarifying the status.",
+      "steps": [
+        "Log in as a user with only canceled orders in their account.",
+        "Navigate to the order history page.",
+        "Verify the behavior of the 'No orders found' message."
+      ]
+    },
+    {
+      "id": "SEC_US_20250108123045_1",
+      "type": "SecurityScenario",
+      "scenario": "Input sanitization",
+      "expected_result": "The system should sanitize inputs and prevent malicious scripts from executing.",
+      "steps": [
+        "Attempt to inject malicious scripts into the URL or query parameters of the order history page.",
+        "Verify that the system handles the input securely."
+      ]
+    },
+    {
+      "id": "SEC_US_20250108123045_2",
+      "type": "SecurityScenario",
+      "scenario": "Authentication bypass",
+      "expected_result": "Unauthorized users should not be able to access the order history page.",
+      "steps": [
+        "Attempt to access the order history page without logging in.",
+        "Verify that the system redirects the user to the login page."
+      ]
+    },
+    {
+      "id": "API_US_20250108123045_1",
+      "type": "APIScenario",
+      "scenario": "API response for no orders",
+      "expected_result": "The API should return a clear response indicating no orders exist for the user.",
+      "steps": [
+        "Send a request to the order history API for a user with no orders.",
+        "Verify the API response includes a status indicating 'No orders found'."
+      ]
+    },
+    {
+      "id": "API_US_20250108123045_2",
+      "type": "APIScenario",
+      "scenario": "API response for existing orders",
+      "expected_result": "The API should return the correct order details without errors.",
+      "steps": [
+        "Send a request to the order history API for a user with existing orders.",
+        "Verify the API response includes the correct order details."
+      ]
+    },
+    {
+      "id": "UX_US_20250108123045_1",
+      "type": "UXRule",
+      "description": "Ensure the 'No orders found' message is readable with appropriate font size and contrast."
+    },
+    {
+      "id": "UX_US_20250108123045_2",
+      "type": "UXRule",
+      "description": "Verify that the call-to-action link is keyboard-navigable and screen-reader friendly."
+    },
+    {
+      "id": "UX_US_20250108123045_3",
+      "type": "UXRule",
+      "description": "Test the responsiveness of the message display on different screen sizes."
+    },
+    {
+      "id": "TC_US_20250108123045_1_01",
+      "type": "TestCase",
+      "title": "Verify that the system displays a clear 'No orders found' message when a user has no orders",
+      "description": "This test case verifies the system's ability to display a clear and informative message, such as 'No orders found,' when the user has no orders in their account, ensuring the user understands their order history status.",
+      "priority": "High",
+      "test_type": "Functional",
+      "sub_type": "Negative",
+      "tags": "smoke/regression",
+      "status": "Pending",
+      "preconditions": [
+        "The user is logged into their account successfully.",
+        "The user's account contains no order history."
+      ],
+      "test_data": {},
+      "expected_result": "The system should display a clear and informative message, such as 'No orders found,' indicating that the user has no orders in their account.",
+      "actual_result": ""
+    },
+    {
+      "id": "TS_TC_US_20250108123045_1_01_1",
+      "type": "TestStep",
+      "step_number": 1,
+      "description": "1. Log into the application using valid credentials."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_1_01_2",
+      "type": "TestStep",
+      "step_number": 2,
+      "description": "2. Navigate to the 'Order History' or equivalent section in the user's account."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_1_01_3",
+      "type": "TestStep",
+      "step_number": 3,
+      "description": "3. Verify the system displays a clear message such as 'No orders found' when no orders exist in the user's account."
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_1_01_1",
+      "type": "BDDStep",
+      "keyword": "Given",
+      "description": "the user is logged into their account and has no orders in their order history"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_1_01_2",
+      "type": "BDDStep",
+      "keyword": "When",
+      "description": "the user navigates to the 'Order History' section"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_1_01_3",
+      "type": "BDDStep",
+      "keyword": "Then",
+      "description": "the system should display a message such as 'No orders found' clearly and informatively"
+    },
+    {
+      "id": "TC_US_20250108123045_2_01",
+      "type": "TestCase",
+      "title": "Verify the visibility and clarity of the 'No Orders Found' message on the order history page",
+      "description": "This test case verifies that when a user has no orders in their account, the system displays a clear and prominently visible message on the order history page to inform the user of their order history status.",
+      "priority": "High",
+      "test_type": "Functional",
+      "sub_type": "Positive",
+      "tags": "smoke/sanity/regression",
+      "status": "Pending",
+      "preconditions": [
+        "User is logged into their account",
+        "User navigates to the order history page",
+        "The account has no orders associated with it"
+      ],
+      "test_data": {},
+      "expected_result": "The system should display a prominently visible message stating 'No Orders Found' on the order history page when the account has no orders. The message should be clear, informative, and easy for the user to understand.",
+      "actual_result": ""
+    },
+    {
+      "id": "TS_TC_US_20250108123045_2_01_1",
+      "type": "TestStep",
+      "step_number": 1,
+      "description": "1. Log into the application using valid credentials"
+    },
+    {
+      "id": "TS_TC_US_20250108123045_2_01_2",
+      "type": "TestStep",
+      "step_number": 2,
+      "description": "2. Navigate to the order history page"
+    },
+    {
+      "id": "TS_TC_US_20250108123045_2_01_3",
+      "type": "TestStep",
+      "step_number": 3,
+      "description": "3. Verify that the 'No Orders Found' message is displayed prominently on the page"
+    },
+    {
+      "id": "TS_TC_US_20250108123045_2_01_4",
+      "type": "TestStep",
+      "step_number": 4,
+      "description": "4. Verify that the message is clear, informative, and easy to understand"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_2_01_1",
+      "type": "BDDStep",
+      "keyword": "Given",
+      "description": "the user is logged into their account and navigates to the order history page"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_2_01_2",
+      "type": "BDDStep",
+      "keyword": "When",
+      "description": "the account has no orders associated with it"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_2_01_3",
+      "type": "BDDStep",
+      "keyword": "Then",
+      "description": "the system should display a prominently visible 'No Orders Found' message"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_2_01_4",
+      "type": "BDDStep",
+      "keyword": "And",
+      "description": "the message should clearly inform the user about the status of their order history"
+    },
+    {
+      "id": "TC_US_20250108123045_3_01",
+      "type": "TestCase",
+      "title": "Verify the display of a message when no orders are found in the user's account",
+      "description": "This test case verifies that the system displays a clear and informative message when no orders are found in the user's account, including a call-to-action with a clickable link to relevant pages as per the acceptance criteria.",
+      "priority": "High",
+      "test_type": "Functional",
+      "sub_type": "Positive",
+      "tags": "smoke/regression",
+      "status": "Pending",
+      "preconditions": [
+        "User has an active account with no orders in their order history.",
+        "The application is running and accessible.",
+        "The user is logged into their account."
+      ],
+      "test_data": {},
+      "expected_result": "The system should display a clear and informative message indicating no orders are found in the user's account. The message should include a call-to-action such as 'Start Shopping' or 'Browse Products' with a clickable link that navigates to the correct page.",
+      "actual_result": ""
+    },
+    {
+      "id": "TS_TC_US_20250108123045_3_01_1",
+      "type": "TestStep",
+      "step_number": 1,
+      "description": "1. Log in to the application with valid credentials."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_3_01_2",
+      "type": "TestStep",
+      "step_number": 2,
+      "description": "2. Navigate to the 'Order History' or equivalent section of the user account."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_3_01_3",
+      "type": "TestStep",
+      "step_number": 3,
+      "description": "3. Verify that the system displays a message indicating no orders are found."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_3_01_4",
+      "type": "TestStep",
+      "step_number": 4,
+      "description": "4. Verify that the message includes a call-to-action such as 'Start Shopping' or 'Browse Products'."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_3_01_5",
+      "type": "TestStep",
+      "step_number": 5,
+      "description": "5. Verify that the call-to-action is clickable and navigates to the correct page (e.g., shopping or browsing page)."
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_3_01_1",
+      "type": "BDDStep",
+      "keyword": "Given",
+      "description": "the user is logged into their account and has no orders in their order history"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_3_01_2",
+      "type": "BDDStep",
+      "keyword": "When",
+      "description": "the user navigates to the 'Order History' section"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_3_01_3",
+      "type": "BDDStep",
+      "keyword": "Then",
+      "description": "the system should display a clear and informative message indicating no orders are found"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_3_01_4",
+      "type": "BDDStep",
+      "keyword": "And",
+      "description": "the message should include a call-to-action such as 'Start Shopping' or 'Browse Products'"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_3_01_5",
+      "type": "BDDStep",
+      "keyword": "And",
+      "description": "the call-to-action should be clickable and navigate to the relevant page"
+    },
+    {
+      "id": "TC_US_20250108123045_4_01",
+      "type": "TestCase",
+      "title": "Verify the system displays an informative message when no orders are found",
+      "description": "This test case verifies that the system displays a clear and informative message when no orders are found in the user's account, ensuring the page does not display any empty tables or broken UI elements.",
+      "priority": "High",
+      "test_type": "Functional",
+      "sub_type": "Positive",
+      "tags": "smoke/sanity/regression",
+      "status": "Pending",
+      "preconditions": [
+        "User has an account with no orders",
+        "User is logged into the application",
+        "The order history page is accessible"
+      ],
+      "test_data": {
+        "user_account_status": "No orders"
+      },
+      "expected_result": "The system displays a clear and informative message indicating no orders are found, and the page does not display any empty tables or broken UI elements.",
+      "actual_result": ""
+    },
+    {
+      "id": "TS_TC_US_20250108123045_4_01_1",
+      "type": "TestStep",
+      "step_number": 1,
+      "description": "1. Log in to the application using valid credentials."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_4_01_2",
+      "type": "TestStep",
+      "step_number": 2,
+      "description": "2. Navigate to the order history page."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_4_01_3",
+      "type": "TestStep",
+      "step_number": 3,
+      "description": "3. Verify that the page displays a clear and informative message indicating no orders are found."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_4_01_4",
+      "type": "TestStep",
+      "step_number": 4,
+      "description": "4. Ensure the page does not display any empty tables or broken UI elements."
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_4_01_1",
+      "type": "BDDStep",
+      "keyword": "Given",
+      "description": "the user is logged into the application and has no orders in their account"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_4_01_2",
+      "type": "BDDStep",
+      "keyword": "When",
+      "description": "the user navigates to the order history page"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_4_01_3",
+      "type": "BDDStep",
+      "keyword": "Then",
+      "description": "the system should display a clear and informative message indicating no orders are found"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_4_01_4",
+      "type": "BDDStep",
+      "keyword": "And",
+      "description": "the page should not display any empty tables or broken UI elements"
+    },
+    {
+      "id": "TC_US_20250108123045_5_01",
+      "type": "TestCase",
+      "title": "Verify the system displays a clear and informative message when no orders are found",
+      "description": "This test case verifies that the system displays a clear and informative message when no orders are found in the user's account, ensuring the message is accessible and readable across all devices (desktop, mobile, tablet).",
+      "priority": "High",
+      "test_type": "Functional",
+      "sub_type": "Positive",
+      "tags": "smoke/sanity/regression",
+      "status": "Pending",
+      "preconditions": [
+        "User has an active account with no orders in their order history",
+        "User is logged into the application",
+        "Application is running and accessible on all devices"
+      ],
+      "test_data": {
+        "user_account_status": "No orders",
+        "device_types": [
+          "Desktop",
+          "Mobile",
+          "Tablet"
+        ]
+      },
+      "expected_result": "The system displays a clear and informative message indicating no orders are found in the user's account. The message is accessible and readable on all devices (desktop, mobile, tablet).",
+      "actual_result": ""
+    },
+    {
+      "id": "TS_TC_US_20250108123045_5_01_1",
+      "type": "TestStep",
+      "step_number": 1,
+      "description": "1. Log in to the application using valid credentials."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_5_01_2",
+      "type": "TestStep",
+      "step_number": 2,
+      "description": "2. Navigate to the 'Order History' or 'My Orders' section of the account."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_5_01_3",
+      "type": "TestStep",
+      "step_number": 3,
+      "description": "3. Verify that the system displays a clear and informative message indicating no orders are found."
+    },
+    {
+      "id": "TS_TC_US_20250108123045_5_01_4",
+      "type": "TestStep",
+      "step_number": 4,
+      "description": "4. Check the message's accessibility and readability on desktop, mobile, and tablet devices."
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_5_01_1",
+      "type": "BDDStep",
+      "keyword": "Given",
+      "description": "the user is logged into the application and has no orders in their account"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_5_01_2",
+      "type": "BDDStep",
+      "keyword": "When",
+      "description": "the user navigates to the 'Order History' or 'My Orders' section"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_5_01_3",
+      "type": "BDDStep",
+      "keyword": "Then",
+      "description": "the system should display a clear and informative message indicating no orders are found"
+    },
+    {
+      "id": "BDD_TC_US_20250108123045_5_01_4",
+      "type": "BDDStep",
+      "keyword": "And",
+      "description": "the message should be accessible and readable on desktop, mobile, and tablet devices"
+    }
+  ],
+  "edges": [
+    {
+      "source": "REQ_20250108123045",
+      "relationship": "HAS_USER_STORY",
+      "target": "US_20250108123045",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_ACCEPTANCE_CRITERIA",
+      "target": "AC_US_20250108123045_1",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_ACCEPTANCE_CRITERIA",
+      "target": "AC_US_20250108123045_2",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_ACCEPTANCE_CRITERIA",
+      "target": "AC_US_20250108123045_3",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_ACCEPTANCE_CRITERIA",
+      "target": "AC_US_20250108123045_4",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_ACCEPTANCE_CRITERIA",
+      "target": "AC_US_20250108123045_5",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_FUNCTIONAL_SCENARIO",
+      "target": "FS_US_20250108123045_1",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_FUNCTIONAL_SCENARIO",
+      "target": "FS_US_20250108123045_2",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_FUNCTIONAL_SCENARIO",
+      "target": "FS_US_20250108123045_3",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_SECURITY_SCENARIO",
+      "target": "SEC_US_20250108123045_1",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_SECURITY_SCENARIO",
+      "target": "SEC_US_20250108123045_2",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_API_SCENARIO",
+      "target": "API_US_20250108123045_1",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_API_SCENARIO",
+      "target": "API_US_20250108123045_2",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_UX_RULE",
+      "target": "UX_US_20250108123045_1",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_UX_RULE",
+      "target": "UX_US_20250108123045_2",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_UX_RULE",
+      "target": "UX_US_20250108123045_3",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC_US_20250108123045_1_01",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_1_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_1_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_1_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_1_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_1_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_1_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_1_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_1_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_1_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_1_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_1_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_1_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC_US_20250108123045_2_01",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_2_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_2_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_2_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_2_01_4",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_2_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_2_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_2_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_2_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_2_01_4",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC_US_20250108123045_3_01",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_3_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_3_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_3_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_3_01_4",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_3_01_5",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_3_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_3_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_3_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_3_01_4",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_3_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_3_01_5",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC_US_20250108123045_4_01",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_4_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_4_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_4_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_4_01_4",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_4_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_4_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_4_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_4_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_4_01_4",
+      "attributes": {}
+    },
+    {
+      "source": "US_20250108123045",
+      "relationship": "HAS_TEST_CASE",
+      "target": "TC_US_20250108123045_5_01",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_5_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_5_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_5_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_TEST_STEP",
+      "target": "TS_TC_US_20250108123045_5_01_4",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_5_01_1",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_5_01_2",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_5_01_3",
+      "attributes": {}
+    },
+    {
+      "source": "TC_US_20250108123045_5_01",
+      "relationship": "HAS_BDD_STEP",
+      "target": "BDD_TC_US_20250108123045_5_01_4",
+      "attributes": {}
+    }
+  ]
+}

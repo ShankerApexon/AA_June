@@ -143,6 +143,7 @@ function Sidebar({ activeSection, setActiveSection, selectedOption, setSelectedO
             <option className="text-gray-800">Jira Configuration</option>
             {isAdmin && <option className="text-gray-800">Admin Management</option>}
             <option className="text-gray-800">Domain Management</option>
+            <option className="text-gray-800">Knowledge base Management</option>
           </select>
         </div>
 

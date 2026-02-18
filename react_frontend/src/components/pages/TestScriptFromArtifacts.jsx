@@ -2,6 +2,15 @@ import { useState } from 'react'
 import { API_BASE_URL } from '../../config'
 import AutomationProgress from '../AutomationProgress'
 
+// === KG imports
+import { getKnowledgeGraphModel } from './KGApi'
+import {
+  collectCountsFromModel,
+  flattenTestCasesFromModel,
+  collectDefectsWithLinksFromModel
+} from './KgUtils'
+import { ToggleButtons, Collapsible } from './KGComponents'
+
 const downloadFun = (blob, downloadFileName) => {
   // Ensure the blob has the correct MIME type
   const zipBlob = new Blob([blob], { type: 'application/zip' })
@@ -26,6 +35,15 @@ export default function TestScriptFromArtifacts() {
   const [authRequired, setAuthRequired] = useState([false])
   const [authCredentials, setAuthCredentials] = useState([{ username: '', password: '' }])
   const [bddMode, setBddMode] = useState([false])
+
+  // ===== KG per-row state (ADDED) =====
+  const [kgLoading, setKgLoading] = useState([false])
+  const [kgFetched, setKgFetched] = useState([false])
+  const [kgResult, setKgResult] = useState([''])            // raw graph_context (per row)
+  const [kgModel, setKgModel] = useState([null])            // parsed KG model (per row)
+  const [kgShow, setKgShow] = useState([
+    { epic: false, feature: false, userStory: false, testCase: false, defects: false }
+  ])
 
   const updateFileName = async (i) => {
     const fileInput = document.getElementsByClassName('fileInput')[i]
@@ -151,6 +169,13 @@ export default function TestScriptFromArtifacts() {
       if (bddMode[i]) {
         formData.append('bdd_mode', 'true')
       }
+
+      // === ADDED: attach KG context for this row if fetched ===
+      const rowKgCtx = (kgResult[i] || '').trim()
+      if (rowKgCtx) {
+        formData.append('kg_context', rowKgCtx)
+      }
+
       formData.append('framework', framework)
       formData.append('email', email)
       formData.append('session_id', sessionId)
@@ -210,6 +235,7 @@ export default function TestScriptFromArtifacts() {
       }
 
       if (!response.ok) {
+        // 🔧 FIXED: removed stray closing brace that caused the parse error
         const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }))
         throw new Error(errorData.detail || `HTTP error! status: ${response.status}`)
       }
@@ -284,11 +310,12 @@ export default function TestScriptFromArtifacts() {
     setSessionIds([...sessionIds, null])
     setShowProgress([...showProgress, false])
 
-    // Clear file inputs for the new row (conceptually, though React state handles the array expansion)
-    // We need to ensure the DOM elements for the new row are clean if they were somehow reused, 
-    // but React renders new elements. However, we should clear the *previous* inputs if we were reusing the same form, 
-    // but here we are adding a row. The issue is that `document.getElementsByClassName` returns a live collection.
-    // The new row will be empty by default.
+    // === ADDED: extend KG arrays for the new row ===
+    setKgLoading([...kgLoading, false])
+    setKgFetched([...kgFetched, false])
+    setKgResult([...kgResult, ''])
+    setKgModel([...kgModel, null])
+    setKgShow([...kgShow, { epic: false, feature: false, userStory: false, testCase: false, defects: false }])
 
     document.getElementById('loopDiv').style.display = 'none'
   }
@@ -323,7 +350,177 @@ export default function TestScriptFromArtifacts() {
     document.getElementById('loopDiv').style.display = 'none'
   }
 
+  // ====== KG: Helpers to build query from JSON manual test cases (ADDED) ======
+  const asArray = (x) => (Array.isArray(x) ? x : (x ? [x] : []))
 
+  const buildKGQueryFromManualJson = (jsonObj) => {
+    const parts = []
+
+    const pushStoryBlock = (story) => {
+      const sTitle = story.title || story.Summary || story.name || story.user_story_title || ''
+      const sDesc = story.description || story.Description || ''
+      if (sTitle || sDesc) {
+        parts.push(`User Story: ${sTitle}`.trim())
+        if (sDesc) parts.push(`Story Description: ${sDesc}`)
+      }
+      const tcs = asArray(story.test_cases)
+      tcs.forEach(pushTestCaseBlock)
+    }
+
+    const pushTestCaseBlock = (tc) => {
+      if (!tc || typeof tc !== 'object') return
+      const tcId = tc.test_case_id || tc.id || ''
+      const tcTitle = tc.test_case_title || tc.title || tc.name || ''
+      const tcDesc =
+        tc.test_case_description ||
+        tc.description ||
+        tc['Test Case Description'] ||
+        ''
+
+      let steps = []
+      if (tc.test_steps?.plain_english) {
+        steps = asArray(tc.test_steps.plain_english)
+      } else if (tc.test_steps?.steps) {
+        steps = asArray(tc.test_steps.steps)
+      } else if (tc.steps) {
+        steps = asArray(tc.steps)
+      } else if (tc['Test Steps']) {
+        steps = asArray(tc['Test Steps'])
+      }
+      steps = steps
+        .map((s) => (typeof s === 'string' ? s : JSON.stringify(s)))
+        .filter(Boolean)
+
+      const expected =
+        tc.expected_result ||
+        tc.expected ||
+        tc['Expected Result'] ||
+        tc.expected_output ||
+        ''
+
+      parts.push(
+        [
+          `Test Case${tcId ? ` ${tcId}` : ''}: ${tcTitle}`.trim(),
+          tcDesc ? `Description: ${tcDesc}` : '',
+          steps.length
+            ? `Steps:\n${steps.map((s, idx) => `${idx + 1}. ${s}`).join('\n')}`
+            : '',
+          expected ? `Expected: ${expected}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      )
+    }
+
+    if (Array.isArray(jsonObj)) {
+      jsonObj.slice(0, 15).forEach((item) => {
+        if (item?.test_cases || item?.user_stories) {
+          pushStoryBlock(item)
+        } else {
+          pushTestCaseBlock(item)
+        }
+      })
+    } else if (jsonObj && typeof jsonObj === 'object') {
+      if (Array.isArray(jsonObj.user_stories)) {
+        jsonObj.user_stories.slice(0, 8).forEach(pushStoryBlock)
+      }
+      if (Array.isArray(jsonObj.test_cases)) {
+        jsonObj.test_cases.slice(0, 15).forEach(pushTestCaseBlock)
+      }
+      if (jsonObj.story || jsonObj.requirement) {
+        const s = jsonObj.story || jsonObj.requirement
+        pushStoryBlock(s)
+      }
+    }
+
+    if (parts.length === 0) {
+      parts.push(JSON.stringify(jsonObj).slice(0, 5000))
+    }
+
+    const final = parts.join('\n\n')
+    return final.length > 10000 ? final.slice(0, 10000) : final
+  }
+
+  const getKGQueryFromUploadedJsonIfAny = (i) => {
+    return new Promise((resolve) => {
+      const input = document.getElementsByClassName('fileInput')[i]
+      const file = input?.files?.[0]
+      if (!file) return resolve('')
+
+      const lower = file.name.toLowerCase()
+      if (!lower.endsWith('.json')) {
+        // Non-JSON: keep original behavior (no extra validations), just no KG query
+        return resolve('')
+      }
+
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        try {
+          const raw = (e.target?.result || '').toString()
+          const data = JSON.parse(raw)
+          const query = buildKGQueryFromManualJson(data)
+          resolve(query.trim())
+        } catch (err) {
+          console.warn('Invalid JSON for KG query.')
+          resolve('')
+        }
+      }
+      reader.onerror = () => resolve('')
+      reader.readAsText(file)
+    })
+  }
+
+  const fetchKGData = async (i) => {
+    // local helper to set per-row state easily
+    const setRow = (setter, arr, idx, val) => {
+      const next = [...arr]
+      next[idx] = val
+      setter(next)
+    }
+
+    // Require a file (matches your original behavior)
+    const fileInput = document.getElementsByClassName('fileInput')[i]
+    const file = fileInput?.files?.[0]
+    if (!file) {
+      alert('Please upload a document first to fetch Knowledge Graph context.')
+      return
+    }
+
+    try {
+      setRow(setKgLoading, kgLoading, i, true)
+      setRow(setKgFetched, kgFetched, i, true)
+
+      // Build KG query only if JSON with manual test cases; otherwise leave empty (no KG)
+      const kgQuery = await getKGQueryFromUploadedJsonIfAny(i)
+      if (!kgQuery) {
+        setRow(setKgModel, kgModel, i, null)
+        setRow(setKgShow, kgShow, i, { epic: false, feature: false, userStory: false, testCase: false, defects: false })
+        setRow(setKgResult, kgResult, i, '')
+        return
+      }
+
+      const { rawGraphContext, kgModel: model, counts } = await getKnowledgeGraphModel(kgQuery)
+      setRow(setKgResult, kgResult, i, rawGraphContext || '')
+
+      const hasAny = counts.features > 0 || counts.userStories > 0 || counts.testCases > 0 || counts.defects > 0
+      if (!model || !hasAny) {
+        setRow(setKgModel, kgModel, i, null)
+        setRow(setKgShow, kgShow, i, { epic: false, feature: false, userStory: false, testCase: false, defects: false })
+        return
+      }
+
+      setRow(setKgModel, kgModel, i, model)
+      setRow(setKgShow, kgShow, i, { epic: false, feature: false, userStory: false, testCase: false, defects: false })
+    } catch (error) {
+      console.error('KG Error:', error)
+      alert('Failed to fetch Knowledge Graph data')
+      setRow(setKgModel, kgModel, i, null)
+      setRow(setKgShow, kgShow, i, { epic: false, feature: false, userStory: false, testCase: false, defects: false })
+    } finally {
+      setRow(setKgLoading, kgLoading, i, false)
+    }
+  }
+  // ====== End KG helpers ======
 
   const navButtons = [
     { text: 'Open Source QAF', fun: (i) => qafMaven(i) },
@@ -346,147 +543,476 @@ export default function TestScriptFromArtifacts() {
       <p className="text-gray-600 mb-6">Upload documents to generate test automation scripts:</p>
 
       <div className="bg-white rounded-lg shadow-md p-6">
-        {btnDisables.map((btnDisable, i) => (
-          <div
-            key={i}
-            className="w-full max-w-6xl mx-auto mb-6"
-          >
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Kindly Upload a Doc file for us to Process and Generate Automation Scripts
-              </label>
-              <input
-                type="file"
-                className="fileInput w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                onChange={() => updateFileName(i)}
-              />
-            </div>
+        {btnDisables.map((btnDisable, i) => {
+          // Derive per-row KG computed values (ADDED)
+          const model = kgModel[i]
+          const counts = model ? collectCountsFromModel(model) : { features: 0, userStories: 0, testCases: 0, defects: 0 }
+          const hasData = model && (counts.features > 0 || counts.userStories > 0 || counts.testCases > 0 || counts.defects > 0)
+          const anyToggleOn = kgShow[i] && Object.values(kgShow[i]).some(Boolean)
+          const tcRows = model ? flattenTestCasesFromModel(model) : []
+          const defectRows = model ? collectDefectsWithLinksFromModel(model) : []
 
-            <div className="mb-4">
-              <div className="flex items-center justify-between mb-2">
-                <label className="block text-sm font-medium text-gray-700">
-                  Application URL <span className="text-gray-500 font-normal">(Optional)</span>
+          return (
+            <div
+              key={i}
+              className="w-full max-w-6xl mx-auto mb-6"
+            >
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Kindly Upload a Doc file for us to Process and Generate Automation Scripts
                 </label>
+                <input
+                  type="file"
+                  className="fileInput w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                  onChange={() => updateFileName(i)}
+                />
+              </div>
+
+              {/* ===== KG section (ADDED) ===== */}
+              <div className="bg-white border border-gray-200 rounded-lg p-4 mb-4">
+                <div className="flex items-center justify-between mb-2">
+                  {/* <h4 className="text-sm font-semibold text-gray-800">Additional Context from Knowledge Graph</h4> */}
+                  {/* <span className="text-xs text-gray-500">
+                    (Builds KG query from JSON manual test cases if JSON uploaded)
+                  </span> */}
+                </div>
+                <button
+                  onClick={() => fetchKGData(i)}
+                  disabled={kgLoading[i]}
+                  className="w-full bg-purple-200 hover:bg-purple-300 text-purple-800 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50 flex items-center justify-center"
+                >
+                  {kgLoading[i] ? (
+                    <>
+                      <span className="animate-spin h-4 w-4 mr-2 border-2 border-purple-600 border-t-transparent rounded-full"></span>
+                      Fetching Additional Context...
+                    </>
+                  ) : (
+                    'Additional Context from Knowledge Graph'
+                  )}
+                </button>
+
+                <div className="mt-3">
+                  {kgFetched[i] && !hasData && (
+                    <div className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-4 py-3">
+                      No Additional context present for this input (ensure JSON with manual test cases to enrich KG).
+                    </div>
+                  )}
+
+                  {hasData && (
+                    <>
+                      <ToggleButtons
+                        show={kgShow[i]}
+                        setShow={(updater) => {
+                          const prev = kgShow[i]
+                          const nextVal = typeof updater === 'function' ? updater(prev) : updater
+                          const copy = [...kgShow]
+                          copy[i] = nextVal
+                          setKgShow(copy)
+                        }}
+                        counts={counts}
+                        hasEpic={Boolean(model?.epic?.title)}
+                      />
+
+                      {anyToggleOn && (
+                        <div className="mb-3 text-sm text-gray-700">
+                          {counts.features > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
+                              <span className="font-medium">Features:</span>
+                              <span className="font-bold">{counts.features}</span>
+                            </span>
+                          )}
+                          {counts.userStories > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
+                              <span className="font-medium">User Stories:</span>
+                              <span className="font-bold">{counts.userStories}</span>
+                            </span>
+                          )}
+                          {counts.testCases > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
+                              <span className="font-medium">Test Cases:</span>
+                              <span className="font-bold">{counts.testCases}</span>
+                            </span>
+                          )}
+                          {counts.defects > 0 && (
+                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded">
+                              <span className="font-medium">Defects:</span>
+                              <span className="font-bold">{counts.defects}</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* EPIC */}
+                      {kgShow[i]?.epic && model?.epic?.title && (
+                        <Collapsible
+                          title="Epic"
+                          open={kgShow[i].epic}
+                          onToggle={() => {
+                            const copy = [...kgShow]
+                            copy[i] = { ...copy[i], epic: !copy[i].epic }
+                            setKgShow(copy)
+                          }}
+                          right={null}
+                        >
+                          <div className="text-gray-800 space-y-1">
+                            <div>
+                              <span className="font-medium">Requirement:</span>{' '}
+                              <span className="text-gray-700">{model.requirement_title}</span>
+                            </div>
+                            <div>
+                              <span className="font-medium">Epic ID:</span> {model.epic.id}
+                            </div>
+                            <div>
+                              <span className="font-medium">Epic Title:</span> {model.epic.title}
+                            </div>
+                            <div>
+                              <span className="font-medium">Description:</span>{' '}
+                              <span className="text-gray-700">{model.epic.description || '—'}</span>
+                            </div>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* FEATURES */}
+                      {kgShow[i]?.feature && counts.features > 0 && (
+                        <Collapsible
+                          title="Features"
+                          open={kgShow[i].feature}
+                          onToggle={() => {
+                            const copy = [...kgShow]
+                            copy[i] = { ...copy[i], feature: !copy[i].feature }
+                            setKgShow(copy)
+                          }}
+                          right={<span className="text-sm text-gray-600">Total: {counts.features}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-28">Feature ID</th>
+                                  <th className="border px-3 py-2 text-left">Feature Title</th>
+                                  <th className="border px-3 py-2 text-left w-36">User Stories</th>
+                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(model.epic.features || []).map((f) => {
+                                  const usCount = (f.user_stories || []).length
+                                  const tcCount = (f.user_stories || []).reduce(
+                                    (acc, us) => acc + (us.test_cases || []).length,
+                                    0
+                                  )
+                                  return (
+                                    <tr key={f.id}>
+                                      <td className="border px-3 py-2">{f.id}</td>
+                                      <td className="border px-3 py-2">{f.title}</td>
+                                      <td className="border px-3 py-2">{usCount}</td>
+                                      <td className="border px-3 py-2">{tcCount}</td>
+                                    </tr>
+                                  )
+                                })}
+                                {model.epic.features?.length === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
+                                      No features found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* USER STORIES */}
+                      {kgShow[i]?.userStory && counts.userStories > 0 && (
+                        <Collapsible
+                          title="User Stories"
+                          open={kgShow[i].userStory}
+                          onToggle={() => {
+                            const copy = [...kgShow]
+                            copy[i] = { ...copy[i], userStory: !copy[i].userStory }
+                            setKgShow(copy)
+                          }}
+                          right={<span className="text-sm text-gray-600">Total: {counts.userStories}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-28">US ID</th>
+                                  <th className="border px-3 py-2 text-left">User Story Title</th>
+                                  <th className="border px-3 py-2 text-left">Feature</th>
+                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(model.epic.features || []).flatMap((f) =>
+                                  (f.user_stories || []).map((us) => (
+                                    <tr key={us.id}>
+                                      <td className="border px-3 py-2">{us.id}</td>
+                                      <td className="border px-3 py-2">{us.title}</td>
+                                      <td className="border px-3 py-2">{f.title}</td>
+                                      <td className="border px-3 py-2">{(us.test_cases || []).length}</td>
+                                    </tr>
+                                  ))
+                                )}
+                                {counts.userStories === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
+                                      No user stories found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* TEST CASES */}
+                      {kgShow[i]?.testCase && counts.testCases > 0 && (
+                        <Collapsible
+                          title="Test Cases (with Steps)"
+                          open={kgShow[i].testCase}
+                          onToggle={() => {
+                            const copy = [...kgShow]
+                            copy[i] = { ...copy[i], testCase: !copy[i].testCase }
+                            setKgShow(copy)
+                          }}
+                          right={<span className="text-sm text-gray-600">Total: {tcRows.length}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
+                                  <th className="border px-3 py-2 text-left">Title</th>
+                                  <th className="border px-3 py-2 text-left">Description</th>
+                                  <th className="border px-3 py-2 text-left w-24">Priority</th>
+                                  <th className="border px-3 py-2 text-left w-28">Type</th>
+                                  <th className="border px-3 py-2 text-left w-28">Sub-Type</th>
+                                  <th className="border px-3 py-2 text-left w-28">User Story</th>
+                                  <th className="border px-3 py-2 text-left w-28">Feature</th>
+                                  <th className="border px-3 py-2 text-left w-24">Steps</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {tcRows.map((r) => (
+                                  <tr key={r.test_case_id}>
+                                    <td className="border px-3 py-2">{r.test_case_id}</td>
+                                    <td className="border px-3 py-2">{r.test_case_title}</td>
+                                    <td className="border px-3 py-2">{r.test_case_description || '—'}</td>
+                                    <td className="border px-3 py-2">{r.priority || '—'}</td>
+                                    <td className="border px-3 py-2">{r.type || '—'}</td>
+                                    <td className="border px-3 py-2">{r.sub_type || '—'}</td>
+                                    <td className="border px-3 py-2">{r.user_story_title}</td>
+                                    <td className="border px-3 py-2">{r.feature_title}</td>
+                                    <td className="border px-3 py-2">
+                                      {r.steps.length > 0 ? (
+                                        <ol className="list-decimal list-inside space-y-1">
+                                          {r.steps.map((s, idx) => <li key={idx}>{s}</li>)}
+                                        </ol>
+                                      ) : (
+                                        <span className="text-gray-500">No steps</span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ))}
+                                {tcRows.length === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={9}>
+                                      No test cases found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+
+                      {/* DEFECTS */}
+                      {kgShow[i]?.defects && counts.defects > 0 && (
+                        <Collapsible
+                          title="Defects"
+                          open={kgShow[i].defects}
+                          onToggle={() => {
+                            const copy = [...kgShow]
+                            copy[i] = { ...copy[i], defects: !copy[i].defects }
+                            setKgShow(copy)
+                          }}
+                          right={<span className="text-sm text-gray-600">Total: {defectRows.length}</span>}
+                        >
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm border border-gray-300 rounded-md">
+                              <thead className="bg-gray-100">
+                                <tr>
+                                  <th className="border px-3 py-2 text-left w-28">Defect ID</th>
+                                  <th className="border px-3 py-2 text-left">Title</th>
+                                  <th className="border px-3 py-2 text-left w-24">Severity</th>
+                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
+                                  <th className="border px-3 py-2 text-left w-48">Test Case Title</th>
+                                  <th className="border px-3 py-2 text-left w-48">User Story</th>
+                                  <th className="border px-3 py-2 text-left w-48">Feature</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {defectRows.map((d) => (
+                                  <tr key={d.id}>
+                                    <td className="border px-3 py-2">{d.id}</td>
+                                    <td className="border px-3 py-2">{d.title}</td>
+                                    <td className="border px-3 py-2">{d.severity || '—'}</td>
+                                    <td className="border px-3 py-2">{d.linked_tc_id || '—'}</td>
+                                    <td className="border px-3 py-2">{d.linked_tc_title}</td>
+                                    <td className="border px-3 py-2">{d.linked_us_title}</td>
+                                    <td className="border px-3 py-2">{d.linked_feature_title}</td>
+                                  </tr>
+                                ))}
+                                {defectRows.length === 0 && (
+                                  <tr>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={7}>
+                                      No defects found.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </Collapsible>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+              {/* ===== End KG section ===== */}
+
+              <div className="mb-4">
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-sm font-medium text-gray-700">
+                    Application URL <span className="text-gray-500 font-normal">(Optional)</span>
+                  </label>
+                  <div className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id={`auth-required-${i}`}
+                      checked={authRequired[i] || false}
+                      onChange={(e) => handleAuthRequiredChange(i, e.target.checked)}
+                      className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mr-2"
+                    />
+                    <label htmlFor={`auth-required-${i}`} className="text-sm text-gray-700 select-none cursor-pointer">
+                      Authentication required
+                    </label>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  placeholder="https://example.com"
+                  value={applicationUrls[i] || ''}
+                  onChange={(e) => handleApplicationUrlChange(i, e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+
+              {authRequired[i] && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Username / Email ID
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="user@example.com"
+                      value={authCredentials[i]?.username || ''}
+                      onChange={(e) => handleAuthCredentialsChange(i, 'username', e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Password
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="••••••••"
+                      value={authCredentials[i]?.password || ''}
+                      onChange={(e) => handleAuthCredentialsChange(i, 'password', e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Framework Structure (Optional ZIP)
+                </label>
+                <input
+                  type="file"
+                  className="frameworkZipInput w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                  accept=".zip"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Upload a ZIP file containing your existing framework structure to use as a template.
+                </p>
+              </div>
+
+              <div className="mb-4">
                 <div className="flex items-center">
                   <input
                     type="checkbox"
-                    id={`auth-required-${i}`}
-                    checked={authRequired[i] || false}
-                    onChange={(e) => handleAuthRequiredChange(i, e.target.checked)}
+                    id={`bdd-mode-${i}`}
+                    checked={bddMode[i] || false}
+                    onChange={(e) => handleBddModeChange(i, e.target.checked)}
                     className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mr-2"
                   />
-                  <label htmlFor={`auth-required-${i}`} className="text-sm text-gray-700 select-none cursor-pointer">
-                    Authentication required
+                  <label htmlFor={`bdd-mode-${i}`} className="text-sm font-medium text-gray-700 select-none cursor-pointer">
+                    Enable BDD Mode (Generate Feature Files & Step Definitions)
                   </label>
                 </div>
+                <p className="text-xs text-gray-500 mt-1 ml-6">
+                  If checked, test cases will be converted to Gherkin format (Given/When/Then) if they aren't already.
+                </p>
               </div>
-              <input
-                type="text"
-                placeholder="https://example.com"
-                value={applicationUrls[i] || ''}
-                onChange={(e) => handleApplicationUrlChange(i, e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
 
-            {authRequired[i] && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Username / Email ID
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="user@example.com"
-                    value={authCredentials[i]?.username || ''}
-                    onChange={(e) => handleAuthCredentialsChange(i, 'username', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="••••••••"
-                    value={authCredentials[i]?.password || ''}
-                    onChange={(e) => handleAuthCredentialsChange(i, 'password', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Framework Structure (Optional ZIP)
-              </label>
-              <input
-                type="file"
-                className="frameworkZipInput w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                accept=".zip"
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Upload a ZIP file containing your existing framework structure to use as a template.
-              </p>
-            </div>
-
-            <div className="mb-4">
-              <div className="flex items-center">
-                <input
-                  type="checkbox"
-                  id={`bdd-mode-${i}`}
-                  checked={bddMode[i] || false}
-                  onChange={(e) => handleBddModeChange(i, e.target.checked)}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mr-2"
-                />
-                <label htmlFor={`bdd-mode-${i}`} className="text-sm font-medium text-gray-700 select-none cursor-pointer">
-                  Enable BDD Mode (Generate Feature Files & Step Definitions)
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Kindly Choose a Framework from the below listed options
                 </label>
+                <div className="flex flex-wrap gap-2">
+                  {navButtons.map((navButton, x) => (
+                    <button
+                      key={x}
+                      className="px-4 py-2 bg-blue-200 hover:bg-blue-300 text-blue-800 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      disabled={btnDisable}
+                      onClick={() => {
+                        navButton.fun(i)
+                      }}
+                    >
+                      {navButton.text}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <p className="text-xs text-gray-500 mt-1 ml-6">
-                If checked, test cases will be converted to Gherkin format (Given/When/Then) if they aren't already.
-              </p>
-            </div>
 
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Kindly Choose a Framework from the below listed options
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {navButtons.map((navButton, x) => (
-                  <button
-                    key={x}
-                    className="px-4 py-2 bg-blue-200 hover:bg-blue-300 text-blue-800 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                    disabled={btnDisable}
-                    onClick={() => {
-                      navButton.fun(i)
-                    }}
-                  >
-                    {navButton.text}
-                  </button>
-                ))}
+              {showProgress[i] && sessionIds[i] && (
+                <AutomationProgress
+                  key={`progress-${i}-${sessionIds[i]}`}
+                  sessionId={sessionIds[i]}
+                  email={localStorage.getItem('username') || ''}
+                  onComplete={() => {
+                    handleWorkflowComplete(i)
+                  }}
+                />
+              )}
+              <div className="loader mb-4" style={{ display: 'none' }}>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
               </div>
+              <div className="messageDiv1 mb-4 text-sm text-gray-700"></div>
+              <div className="messageDiv2 mb-4 text-sm text-gray-700"></div>
             </div>
-
-            {showProgress[i] && sessionIds[i] && (
-              <AutomationProgress
-                key={`progress-${i}-${sessionIds[i]}`}
-                sessionId={sessionIds[i]}
-                email={localStorage.getItem('username') || ''}
-                onComplete={() => {
-                  handleWorkflowComplete(i)
-                }}
-              />
-            )}
-            <div className="loader mb-4" style={{ display: 'none' }}>
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
-            </div>
-            <div className="messageDiv1 mb-4 text-sm text-gray-700"></div>
-            <div className="messageDiv2 mb-4 text-sm text-gray-700"></div>
-          </div>
-        ))}
+          )
+        })}
 
         <div
           id="loopDiv"

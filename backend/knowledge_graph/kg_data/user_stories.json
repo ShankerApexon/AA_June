@@ -1,0 +1,42 @@
+[
+  {
+    "key": "AD-5",
+    "summary": "Admin - User Management",
+    "status": "Open",
+    "type": "Task",
+    "created": "2026-02-03T12:40:21.109+0530",
+    "description": "Story:\nAs an admin, I want to view and manage user accounts so that I can support users and maintain system security.\nAcceptance Criteria:\nAdmin can view all users\nAdmin can deactivate or reactivate accounts\nAdmin can reset user passwords\nAll actions are logged for audit"
+  },
+  {
+    "key": "AD-4",
+    "summary": "Order Tracking",
+    "status": "Open",
+    "type": "Task",
+    "created": "2026-02-03T12:39:40.185+0530",
+    "description": "Story:\nAs a customer, I want to track my order status so that I know when my order will be delivered.\nAcceptance Criteria:\nOrder status is visible in order history\nStatus updates in real time\nUser can see expected delivery date\nTracking link opens carrier page"
+  },
+  {
+    "key": "AD-3",
+    "summary": "Product Search with Filters",
+    "status": "Open",
+    "type": "Task",
+    "created": "2026-02-03T12:38:58.944+0530",
+    "description": "Story:\nAs a shopper, I want to search for products using filters so that I can quickly find items that match my preferences.\nAcceptance Criteria:\nUser can search by keyword\nFilters include price, category, and rating\nSearch results update in real time\nNo-results state is handled gracefully"
+  },
+  {
+    "key": "AD-2",
+    "summary": "Password Reset via Email OTP",
+    "status": "Open",
+    "type": "Task",
+    "created": "2026-02-03T12:37:22.138+0530",
+    "description": "Story:\nAs a user who forgot my password, I want to reset it using an OTP sent to my email so that I can regain access to my account.\nAcceptance Criteria:\nUser can request OTP using registered email\nOTP expires after a configurable time\nUser can set a new password after OTP verification\nConfirmation message is shown after reset"
+  },
+  {
+    "key": "AD-1",
+    "summary": "User Authentication - Login",
+    "status": "Open",
+    "type": "Task",
+    "created": "2026-02-03T12:31:17.188+0530",
+    "description": "Story:\nAs a registered user, I want to log into the application so that I can access my personal dashboard.\nAcceptance Criteria:\nUser can log in using email and password\nIncorrect credentials show an error message\nSuccessful login redirects to dashboard\nSession expires after inactivity"
+  }
+]
