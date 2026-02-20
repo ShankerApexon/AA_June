@@ -1,218 +1,1934 @@
 {
+  "metadata": {
+    "generated_by": "build_kg_from_jira_csv.py",
+    "node_count": 76,
+    "edge_count": 38,
+    "graph_style": "epic_feature_story_testcase_defect"
+  },
   "nodes": [
     {
-      "id": "EPIC-1",
-      "name": "User Authentication",
+      "id": "CAD-1",
+      "name": "Comprehensive 'Explore the Land' Feature for CMS App",
       "type": "Epic",
-      "description": "Manage login, logout, and session handling.",
-      "attributes": { "owner": "Security Team", "status": "Completed" }
+      "description": "The 'Explore the Land' feature aims to provide cruise passengers with a rich, contextual, and engaging experience for each port of call, integrated seamlessly into the CMS (Cruise Management System) app. This feature addresses the need for reliable, curated, and easily accessible information about destinations, eliminating the need for passengers to conduct separate research. Target users include cruise passengers seeking personalized and localized insights, as well as the cruise line's content editors and technical teams responsible for maintaining the feature. The expected outcomes include enhanced guest satisfaction, increased engagement with the CMS app, and potential revenue growth through upselling tours and experiences. The scope includes categories such as General Overview, Top Attractions, Food & Cuisine, Shopping, Transport, Best Time to Visit, Activities, Photo Spots, Environmental Sensitivities, Local Interaction, Safety, Digital Connectivity, Unique Experiences, and a 'Plan Your Day' feature. The MVP will focus on static data with plans for future real-time updates, ensuring offline access and performance optimization. This initiative aligns with the cruise line's strategic goals of enhancing guest experience and operational efficiency, with key dependencies on content curation, technical infrastructure, and usability testing. Risks include content moderation, localization, and integration challenges, which will be mitigated through a robust CMS, clear style guides, and phased implementation!",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "core-feature",
+          "high-priority",
+          "sdlc-agent-automation",
+          "travel-tech",
+          "ui-enhancement"
+        ]
+      }
     },
     {
-      "id": "FEAT-1",
-      "name": "Login Module",
+      "id": "CAD-2",
+      "name": "General Overview Content Module",
       "type": "Feature",
-      "description": "Allow users to login using email and password.",
-      "attributes": { "status": "Completed" }
+      "description": "This feature provides a concise, engaging summary of each port, including a brief history, unique characteristics, and a fun fact or local tip. Content will be curated to ensure authenticity and consistency, with contributions from local guides or crew members. A lightweight CMS will allow content editors to update and review entries easily.\n\nTech Considerations:\n\n* Implement a JSON-based data structure for storing summaries, fun facts, and local tips.\n* Develop a lightweight CMS for content creation, editing, and review workflows.\n* Ensure content moderation to avoid errors or inappropriate material.\n* Provide a style guide for contributors to maintain tone consistency.\n* Enable offline access by caching content using a CDN (Content Delivery Network).\n* Integrate analytics hooks to track user engagement with the content.\n* Design the system to allow quick updates for dynamic changes like new laws or events.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "content-management",
+          "core-feature",
+          "critical",
+          "sdlc-agent-automation"
+        ]
+      }
     },
     {
-      "id": "US-1",
-      "name": "User Login",
+      "id": "CAD-3",
+      "name": "As a content editor, I want a lightweight CMS to create and review port summaries efficiently",
       "type": "UserStory",
-      "description": "User should login with valid credentials.",
+      "description": "As a content editor, I want a lightweight CMS (Content Management System) to create, edit, and review concise summaries for each port, including a brief history, unique characteristics, and fun facts. This will allow me to ensure the content is engaging, accurate, and consistent with the brand's tone. The CMS should support a streamlined workflow with features like draft saving, content preview, and error detection. This will help maintain high-quality content while reducing the time spent on manual updates.\n\nAcceptance Criteria:\n\n* Given I am logged into the CMS, When I create a new port summary, Then I should be able to save it as a draft.\n* Given I am editing a port summary, When I make changes, Then I should see a preview of the updated content.\n* Given I am reviewing a port summary, When I find errors, Then I should be able to flag them for correction.\n* Given I am using the CMS, When I submit a summary for review, Then it should notify the reviewer.\n* Given I am a reviewer, When I approve a summary, Then it should be published to the app.\n* Given I am a content editor, When I access the CMS, Then I should see a list of all summaries with their status (draft, under review, published).",
       "attributes": {
-        "status": "Closed",
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "content-management",
+          "core-functionality",
+          "high-priority",
+          "sdlc-agent-automation"
+        ],
         "acceptance_criteria": [
-          "Valid email and password",
-          "JWT token generated",
-          "Session stored securely"
+          "* Given I am logged into the CMS, When I create a new port summary, Then I should be able to save it as a draft.",
+          "* Given I am editing a port summary, When I make changes, Then I should see a preview of the updated content.",
+          "* Given I am reviewing a port summary, When I find errors, Then I should be able to flag them for correction.",
+          "* Given I am using the CMS, When I submit a summary for review, Then it should notify the reviewer.",
+          "* Given I am a reviewer, When I approve a summary, Then it should be published to the app.",
+          "* Given I am a content editor, When I access the CMS, Then I should see a list of all summaries with their status (draft, under review, published)."
         ]
       }
     },
     {
-      "id": "TC-1",
-      "name": "Valid Login",
-      "type": "TestCase",
-      "description": "Verify login with valid credentials.",
+      "id": "CAD-4",
+      "name": "As a guest, I want offline access to port summaries for reliable information during travel",
+      "type": "UserStory",
+      "description": "As a guest, I want to access port summaries offline, including a brief history, unique characteristics, and fun facts, so that I can rely on the information even in areas with poor connectivity. This feature is crucial for ensuring a seamless experience during my travels, especially when Wi-Fi or mobile data is unavailable. The content should load quickly and be stored locally on my device for easy access.\n\nAcceptance Criteria:\n\n* Given I am using the app, When I download a port summary, Then it should be available offline.\n* Given I am offline, When I open the app, Then I should be able to view previously downloaded port summaries.\n* Given I am online, When I update a port summary, Then the latest version should replace the old one offline.\n* Given I am offline, When I try to access a port summary not downloaded, Then I should see a message prompting me to go online.\n* Given I am offline, When I access a downloaded summary, Then it should load without delays.\n* Given I am online, When I download multiple summaries, Then all should be available offline.",
       "attributes": {
-        "priority": "High",
-        "type": "Functional",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-1",
-        "test_steps": [
-          "Enter valid email",
-          "Enter valid password",
-          "Click login",
-          "Verify dashboard loads",
-          "Verify token stored"
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "core-functionality",
+          "critical",
+          "end-user",
+          "offline-access",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given I am using the app, When I download a port summary, Then it should be available offline.",
+          "* Given I am offline, When I open the app, Then I should be able to view previously downloaded port summaries.",
+          "* Given I am online, When I update a port summary, Then the latest version should replace the old one offline.",
+          "* Given I am offline, When I try to access a port summary not downloaded, Then I should see a message prompting me to go online.",
+          "* Given I am offline, When I access a downloaded summary, Then it should load without delays.",
+          "* Given I am online, When I download multiple summaries, Then all should be available offline."
         ]
       }
     },
     {
-      "id": "TC-2",
-      "name": "Invalid Password",
-      "type": "TestCase",
-      "description": "Verify login fails with wrong password.",
-      "attributes": {
-        "priority": "High",
-        "type": "Validation",
-        "sub_type": "Negative",
-        "belongs_to_user_story": "US-1",
-        "test_steps": [
-          "Enter valid email",
-          "Enter invalid password",
-          "Click login",
-          "Verify error message displayed"
-        ]
-      }
-    },
-    {
-      "id": "BUG-1",
-      "name": "Login timeout issue",
-      "type": "Defect",
-      "description": "Login API times out under heavy load.",
-      "attributes": { "severity": "High", "status": "Closed" }
-    },
-    {
-      "id": "EPIC-2",
-      "name": "Order Tracking",
+      "id": "CAD-5",
+      "name": "Comprehensive 'Explore the Land' Feature for Cruise CMS App",
       "type": "Epic",
-      "description": "Track customer orders in real time.",
-      "attributes": { "owner": "Operations", "status": "In Progress" }
+      "description": "The 'Explore the Land' feature aims to enhance the cruise experience by providing passengers with rich, contextual, and personalized information about each port of call. This feature will be integrated into the Cruise Management System (CMS) app and will include categories such as General Overview, Top Attractions, Food & Cuisine, Shopping, Transportation, Best Time to Visit, Activities, Photo Spots, Environmental Sensitivities, Local Interaction, Safety, Digital Connectivity, and Unique Experiences. The target users are cruise passengers who seek reliable, engaging, and easily accessible information without the need for external research. The business value lies in improving guest satisfaction, driving engagement, and creating upsell opportunities through integrated booking options. \n\nThe scope includes curated, localized content with a consistent tone, offline access for ports with poor connectivity, and features like filtering, tagging, and bookmarking. The MVP will focus on static data with plans for future API integrations and real-time updates. Key success metrics include guest engagement rates, feature adoption, and positive feedback. Strategic alignment with organizational goals includes enhancing the guest experience, differentiating the cruise brand, and leveraging technology for operational efficiency. Risks include content moderation, localization challenges, and technical dependencies like offline caching and map integration. Mitigation strategies involve phased rollouts, usability testing, and collaboration with local partners for content accuracy. This initiative is critical for setting a new standard in cruise travel experiences and will be developed with a focus on scalability and user-centric design.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "core-feature",
+          "high-priority",
+          "mobile-ui",
+          "sdlc-agent-automation",
+          "travel-tech"
+        ]
+      }
     },
     {
-      "id": "FEAT-2",
-      "name": "Real-time Order Status",
+      "id": "CAD-6",
+      "name": "General Overview Content Module",
       "type": "Feature",
-      "description": "Show real-time order progress.",
-      "attributes": { "status": "In Progress" }
+      "description": "This feature provides a concise, engaging summary of each port, including a brief history, unique characteristics, and a fun fact or local tip. Content will be curated to maintain a consistent tone and will be accessible offline. The module will also include a style guide for contributors to ensure uniformity.\n\nTech Considerations:\n\n* Implement a lightweight CMS for content management and updates.\n* Use a JSON structure for storing content fields like summary, fun fact, and local tip.\n* Enable offline caching using a Content Delivery Network (CDN) for ports with poor connectivity.\n* Develop a content moderation workflow to ensure accuracy and appropriateness.\n* Incorporate a style guide for content contributors to maintain tone consistency.\n* Plan for future integration with local guides or tourism boards for content enrichment.\n* Include analytics hooks to track user engagement with the content.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "content-management",
+          "core-feature",
+          "critical",
+          "sdlc-agent-automation"
+        ]
+      }
     },
     {
-      "id": "US-2",
-      "name": "Track Order Status",
+      "id": "CAD-7",
+      "name": "As a content editor, I want a lightweight CMS to manage port summaries efficiently and ensure content accuracy",
       "type": "UserStory",
-      "description": "User can track their order.",
+      "description": "As a content editor, I want a lightweight Content Management System (CMS) to manage and update port summaries efficiently so that I can ensure the information is accurate, engaging, and consistent across all ports. This CMS should allow me to input and edit fields like summary, fun fact, and local tip while adhering to a predefined style guide. It should also support a review workflow to avoid errors or inappropriate content. The system must be user-friendly and enable quick updates to reflect any changes in local information.\n\nAcceptance Criteria:\n\n* Given I am logged into the CMS, When I navigate to a port's content, Then I should see editable fields for summary, fun fact, and local tip.\n* Given I am editing content, When I save changes, Then the system should validate the input against the style guide.\n* Given a content update is submitted, When it is reviewed, Then it should require approval before being published.\n* Given a port's information changes, When I update the content, Then the changes should reflect in the app within 24 hours.\n* Given I am using the CMS, When I input inappropriate content, Then the system should flag it for review.\n* Given I am a reviewer, When I approve content, Then it should be published to the app.",
       "attributes": {
-        "status": "Open",
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "content-management",
+          "core-functionality",
+          "high-priority",
+          "sdlc-agent-automation"
+        ],
         "acceptance_criteria": [
-          "Show shipment status",
-          "Show estimated delivery",
-          "Auto refresh status"
+          "* Given I am logged into the CMS, When I navigate to a port's content, Then I should see editable fields for summary, fun fact, and local tip.",
+          "* Given I am editing content, When I save changes, Then the system should validate the input against the style guide.",
+          "* Given a content update is submitted, When it is reviewed, Then it should require approval before being published.",
+          "* Given a port's information changes, When I update the content, Then the changes should reflect in the app within 24 hours.",
+          "* Given I am using the CMS, When I input inappropriate content, Then the system should flag it for review.",
+          "* Given I am a reviewer, When I approve content, Then it should be published to the app."
         ]
       }
     },
     {
-      "id": "TC-3",
-      "name": "Verify Order Status Display",
-      "type": "TestCase",
-      "description": "Verify order tracking page loads correctly.",
+      "id": "CAD-8",
+      "name": "As a passenger, I want offline access to port summaries for reliable information in low-connectivity areas",
+      "type": "UserStory",
+      "description": "As a passenger, I want to access port summaries offline so that I can reliably view information about the destination even in areas with poor or no internet connectivity. This feature should cache the content locally on my device, ensuring that I can read the summary, fun fact, and local tip without interruptions. The offline access should be seamless and not require any additional steps from me.\n\nAcceptance Criteria:\n\n* Given I have downloaded the app, When I access a port summary, Then the content should be available offline.\n* Given I am in an area with no internet, When I open the app, Then I should still see the cached port summaries.\n* Given the app is updated, When new content is available, Then the offline cache should refresh automatically.\n* Given I am viewing offline content, When I try to access a feature requiring internet, Then I should see a message indicating it is unavailable.\n* Given I am offline, When I navigate to a port summary, Then the app should load the cached content without errors.\n* Given I am online, When I access a port summary, Then the app should update the cached content if changes are detected.",
       "attributes": {
-        "priority": "High",
-        "type": "Functional",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-2",
-        "test_steps": [
-          "Login user",
-          "Navigate to order page",
-          "Verify status shown",
-          "Verify delivery date displayed"
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "core-functionality",
+          "critical",
+          "end-user",
+          "offline-access",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given I have downloaded the app, When I access a port summary, Then the content should be available offline.",
+          "* Given I am in an area with no internet, When I open the app, Then I should still see the cached port summaries.",
+          "* Given the app is updated, When new content is available, Then the offline cache should refresh automatically.",
+          "* Given I am viewing offline content, When I try to access a feature requiring internet, Then I should see a message indicating it is unavailable.",
+          "* Given I am offline, When I navigate to a port summary, Then the app should load the cached content without errors.",
+          "* Given I am online, When I access a port summary, Then the app should update the cached content if changes are detected."
         ]
       }
     },
     {
-      "id": "BUG-2",
-      "name": "Tracking delay",
-      "type": "Defect",
-      "description": "Order status updates delayed.",
-      "attributes": { "severity": "Medium", "status": "Open" }
+      "id": "CAD-9",
+      "name": "As a content contributor, I want a style guide to ensure consistent tone and quality across all port summaries",
+      "type": "UserStory",
+      "description": "As a content contributor, I want access to a detailed style guide so that I can create port summaries that maintain a consistent tone and quality. The guide should include examples, tone guidelines, and formatting rules to help me write engaging and accurate content. This will ensure that all summaries align with the brand's voice and provide a cohesive experience for users.\n\nAcceptance Criteria:\n\n* Given I am a contributor, When I access the CMS, Then I should see a downloadable style guide.\n* Given I am writing a port summary, When I follow the style guide, Then the content should meet the brand's tone and quality standards.\n* Given I submit content, When it is reviewed, Then it should be checked against the style guide.\n* Given I am a new contributor, When I start writing, Then the style guide should provide clear instructions and examples.\n* Given I am editing existing content, When I refer to the style guide, Then I should be able to ensure consistency with new content.\n* Given I am a reviewer, When I evaluate submissions, Then I should use the style guide as a reference for approval.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "content-management",
+          "documentation",
+          "medium-priority",
+          "quality-assurance",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given I am a contributor, When I access the CMS, Then I should see a downloadable style guide.",
+          "* Given I am writing a port summary, When I follow the style guide, Then the content should meet the brand's tone and quality standards.",
+          "* Given I submit content, When it is reviewed, Then it should be checked against the style guide.",
+          "* Given I am a new contributor, When I start writing, Then the style guide should provide clear instructions and examples.",
+          "* Given I am editing existing content, When I refer to the style guide, Then I should be able to ensure consistency with new content.",
+          "* Given I am a reviewer, When I evaluate submissions, Then I should use the style guide as a reference for approval."
+        ]
+      }
     },
     {
-      "id": "EPIC-3",
-      "name": "Payments & Billing",
+      "id": "CAD-10",
+      "name": "As a product manager, I want analytics hooks to track user engagement with port summaries for data-driven improvements",
+      "type": "UserStory",
+      "description": "As a product manager, I want analytics hooks integrated into the port summaries module so that I can track user engagement metrics like views, time spent, and interactions. This data will help identify which content resonates with users and guide future improvements. The analytics should be detailed enough to provide insights into user behavior while maintaining user privacy.\n\nAcceptance Criteria:\n\n* Given I am a product manager, When I access the analytics dashboard, Then I should see metrics for views, time spent, and interactions for each port summary.\n* Given a port summary is updated, When users engage with it, Then the analytics should reflect the changes in engagement metrics.\n* Given I am analyzing data, When I filter by port, Then I should see engagement metrics specific to that port.\n* Given I am reviewing analytics, When I identify low engagement, Then I should be able to flag the content for review.\n* Given I am a user, When I interact with the content, Then my data should be anonymized in the analytics.\n* Given I am a product manager, When I export analytics data, Then it should be in a format compatible with reporting tools.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "analytics",
+          "core-functionality",
+          "data-driven",
+          "high-priority",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given I am a product manager, When I access the analytics dashboard, Then I should see metrics for views, time spent, and interactions for each port summary.",
+          "* Given a port summary is updated, When users engage with it, Then the analytics should reflect the changes in engagement metrics.",
+          "* Given I am analyzing data, When I filter by port, Then I should see engagement metrics specific to that port.",
+          "* Given I am reviewing analytics, When I identify low engagement, Then I should be able to flag the content for review.",
+          "* Given I am a user, When I interact with the content, Then my data should be anonymized in the analytics.",
+          "* Given I am a product manager, When I export analytics data, Then it should be in a format compatible with reporting tools."
+        ]
+      }
+    },
+    {
+      "id": "CAD-11",
+      "name": "As a developer, I want a JSON structure for port summaries to ensure efficient data storage and retrieval",
+      "type": "UserStory",
+      "description": "As a developer, I want the port summaries to be stored in a JSON structure with fields for summary, fun fact, and local tip so that the data can be efficiently stored, retrieved, and displayed in the app. This structure should be lightweight and optimized for performance, especially for offline caching. It should also be flexible enough to accommodate future enhancements like additional content fields.\n\nAcceptance Criteria:\n\n* Given I am a developer, When I design the JSON structure, Then it should include fields for summary, fun fact, and local tip.\n* Given the JSON structure is implemented, When content is retrieved, Then it should load efficiently in the app.\n* Given I am testing the JSON structure, When I add new fields, Then the structure should remain backward compatible.\n* Given I am optimizing performance, When I cache the JSON data, Then it should not exceed the app's storage limits.\n* Given I am debugging, When I inspect the JSON data, Then it should be human-readable and well-organized.\n* Given I am planning future updates, When I review the JSON structure, Then it should allow for easy addition of new content types.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "Done",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "core-functionality",
+          "critical",
+          "data-structure",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given I am a developer, When I design the JSON structure, Then it should include fields for summary, fun fact, and local tip.",
+          "* Given the JSON structure is implemented, When content is retrieved, Then it should load efficiently in the app.",
+          "* Given I am testing the JSON structure, When I add new fields, Then the structure should remain backward compatible.",
+          "* Given I am optimizing performance, When I cache the JSON data, Then it should not exceed the app's storage limits.",
+          "* Given I am debugging, When I inspect the JSON data, Then it should be human-readable and well-organized.",
+          "* Given I am planning future updates, When I review the JSON structure, Then it should allow for easy addition of new content types."
+        ]
+      }
+    },
+    {
+      "id": "CAD-12",
+      "name": "Verify that downloaded port summaries are accessible offline",
       "type": "Epic",
-      "description": "Enable secure payment processing.",
-      "attributes": { "owner": "Finance", "status": "Planned" }
+      "description": "**Description:** This test case verifies that a port summary downloaded while online is accessible offline without requiring an internet connection.\n\n**Preconditions:**\n• User has downloaded at least one port summary while online\n• User is offline\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Navigate to the downloaded port summaries section\n• 4. Select a previously downloaded port summary\n\n**Expected Result:** The port summary should load successfully and display all content without delays or errors.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
     },
     {
-      "id": "FEAT-3",
-      "name": "Credit Card Payments",
+      "id": "CAD-13",
+      "name": "Verify error message for accessing non-downloaded port summaries offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that an appropriate error message is displayed when a user attempts to access a port summary that has not been downloaded while offline.\n\n**Preconditions:**\n• User is offline\n• Port summary has not been downloaded\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Attempt to access a port summary that has not been downloaded\n\n**Expected Result:** An error message should be displayed stating that the port summary is unavailable offline and prompting the user to connect to the internet.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-14",
+      "name": "Verify that updated port summaries replace old versions offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that when a port summary is updated online, the latest version replaces the old version in offline storage.\n\n**Preconditions:**\n• User has downloaded a port summary\n• User is online\n\n**Test Steps:**\n• 1. Ensure the user is online\n• 2. Open the application\n• 3. Navigate to the port summary update section\n• 4. Update the previously downloaded port summary\n• 5. Go offline and access the updated port summary\n\n**Expected Result:** The updated port summary should be available offline, replacing the old version.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-15",
+      "name": "Verify downloading multiple port summaries for offline access",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that multiple port summaries can be downloaded while online and are accessible offline.\n\n**Preconditions:**\n• User is online\n• Application is running and accessible\n\n**Test Steps:**\n• 1. Ensure the user is online\n• 2. Open the application\n• 3. Navigate to the port summaries section\n• 4. Select multiple port summaries for download\n• 5. Go offline and access the downloaded summaries\n\n**Expected Result:** All selected port summaries should be successfully downloaded and accessible offline.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-16",
+      "name": "Verify quick loading of downloaded port summaries offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that downloaded port summaries load quickly when accessed offline.\n\n**Preconditions:**\n• User has downloaded at least one port summary\n• User is offline\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Navigate to the downloaded port summaries section\n• 4. Select a downloaded port summary and observe the loading time\n\n**Expected Result:** The port summary should load within a short time frame without noticeable delays.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-17",
+      "name": "Verify that downloaded port summaries are accessible offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that a port summary downloaded while online is accessible offline without requiring an internet connection.\n\n**Preconditions:**\n• User has downloaded at least one port summary while online\n• User is offline\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Navigate to the downloaded port summaries section\n• 4. Select a previously downloaded port summary\n\n**Expected Result:** The port summary should load successfully and display all content without delays or errors.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-18",
+      "name": "Verify error message for accessing non-downloaded port summaries offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that an appropriate error message is displayed when a user attempts to access a port summary that has not been downloaded while offline.\n\n**Preconditions:**\n• User is offline\n• Port summary has not been downloaded\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Attempt to access a port summary that has not been downloaded\n\n**Expected Result:** An error message should be displayed stating that the port summary is unavailable offline and prompting the user to connect to the internet.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-19",
+      "name": "Verify that updated port summaries replace old versions offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that when a port summary is updated online, the latest version replaces the old version in offline storage.\n\n**Preconditions:**\n• User has downloaded a port summary\n• User is online\n\n**Test Steps:**\n• 1. Ensure the user is online\n• 2. Open the application\n• 3. Navigate to the port summary update section\n• 4. Update the previously downloaded port summary\n• 5. Go offline and access the updated port summary\n\n**Expected Result:** The updated port summary should be available offline, replacing the old version.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-20",
+      "name": "Verify downloading multiple port summaries for offline access",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that multiple port summaries can be downloaded while online and are accessible offline.\n\n**Preconditions:**\n• User is online\n• Application is running and accessible\n\n**Test Steps:**\n• 1. Ensure the user is online\n• 2. Open the application\n• 3. Navigate to the port summaries section\n• 4. Select multiple port summaries for download\n• 5. Go offline and access the downloaded summaries\n\n**Expected Result:** All selected port summaries should be successfully downloaded and accessible offline.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-21",
+      "name": "Verify quick loading of downloaded port summaries offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that downloaded port summaries load quickly when accessed offline.\n\n**Preconditions:**\n• User has downloaded at least one port summary\n• User is offline\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Navigate to the downloaded port summaries section\n• 4. Select a downloaded port summary and observe the loading time\n\n**Expected Result:** The port summary should load within a short time frame without noticeable delays.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-22",
+      "name": "Verify that downloaded port summaries are accessible offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that a port summary downloaded while online is accessible offline without requiring an internet connection.\n\n**Preconditions:**\n• User has downloaded at least one port summary while online\n• User is offline\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Navigate to the downloaded port summaries section\n• 4. Select a previously downloaded port summary\n\n**Expected Result:** The port summary should load successfully and display all content without delays or errors.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-23",
+      "name": "Verify error message for accessing non-downloaded port summaries offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that an appropriate error message is displayed when a user attempts to access a port summary that has not been downloaded while offline.\n\n**Preconditions:**\n• User is offline\n• Port summary has not been downloaded\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Attempt to access a port summary that has not been downloaded\n\n**Expected Result:** An error message should be displayed stating that the port summary is unavailable offline and prompting the user to connect to the internet.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-24",
+      "name": "Verify that updated port summaries replace old versions offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that when a port summary is updated online, the latest version replaces the old version in offline storage.\n\n**Preconditions:**\n• User has downloaded a port summary\n• User is online\n\n**Test Steps:**\n• 1. Ensure the user is online\n• 2. Open the application\n• 3. Navigate to the port summary update section\n• 4. Update the previously downloaded port summary\n• 5. Go offline and access the updated port summary\n\n**Expected Result:** The updated port summary should be available offline, replacing the old version.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-25",
+      "name": "Verify downloading multiple port summaries for offline access",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that multiple port summaries can be downloaded while online and are accessible offline.\n\n**Preconditions:**\n• User is online\n• Application is running and accessible\n\n**Test Steps:**\n• 1. Ensure the user is online\n• 2. Open the application\n• 3. Navigate to the port summaries section\n• 4. Select multiple port summaries for download\n• 5. Go offline and access the downloaded summaries\n\n**Expected Result:** All selected port summaries should be successfully downloaded and accessible offline.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-26",
+      "name": "Verify quick loading of downloaded port summaries offline",
+      "type": "Epic",
+      "description": "**Description:** This test case verifies that downloaded port summaries load quickly when accessed offline.\n\n**Preconditions:**\n• User has downloaded at least one port summary\n• User is offline\n\n**Test Steps:**\n• 1. Ensure the user is offline\n• 2. Open the application\n• 3. Navigate to the downloaded port summaries section\n• 4. Select a downloaded port summary and observe the loading time\n\n**Expected Result:** The port summary should load within a short time frame without noticeable delays.\n\n**Related to:** CAD-4",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ]
+      }
+    },
+    {
+      "id": "CAD-27",
+      "name": "AI-Driven Predictive Maintenance for IoT and Digital Twin Systems",
+      "type": "Epic",
+      "description": "This epic focuses on developing an AI-driven Root Cause Analysis (RCA) assistant to address operational inefficiencies in IoT (Internet of Things) and digital twin environments. The primary business problem is the excessive time spent by engineers and operations teams in detecting and diagnosing incidents, which impacts system reliability and operational costs. The target users include operations engineers, site engineers, incident managers, platform engineers, and executives, each requiring tailored insights and functionalities. The solution aims to significantly reduce mean time to detect (MTTD) and mean time to identify (MTTI) root causes by ingesting diverse telemetry data, normalizing it, and generating actionable hypotheses with confidence scores. The system will integrate internal and external knowledge, support role-based views, and provide interactive explainability to foster trust and adoption. Key features include multi-protocol data ingestion, time-aligned incident timelines, blast radius estimation, and a human-in-the-loop remediation model. The project aligns with organizational goals of improving operational efficiency, reducing downtime, and enhancing customer satisfaction. Success metrics include reduced MTTD and MTTI, increased percentage of auto-triaged incidents, and qualitative trust in the system. Risks include data sensitivity, scalability challenges, and ensuring extensibility for future protocols and devices. The system will integrate with existing ITSM (IT Service Management), DevOps, and field service tools, ensuring seamless adoption and operational continuity.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-root-cause-analysis",
+          "core-feature",
+          "high-priority",
+          "iot-digital-twin",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-28",
+      "name": "Time-Aligned Incident Timeline Visualization",
       "type": "Feature",
-      "description": "Process credit card transactions.",
-      "attributes": { "status": "Planned" }
+      "description": "This feature provides a unified timeline view of device telemetry, digital twin state, simulation predictions, and platform events. It allows engineers to quickly understand the sequence and causality of incidents.\n\nTech Considerations:\n\n* Develop a visualization layer using frameworks like D3.js or Chart.js.\n* Implement time synchronization algorithms for aligning diverse data sources.\n* Use metadata standards to ensure consistent event tagging.\n* Optimize for real-time updates in high-severity incidents.\n* Design interactive zoom and filter capabilities for detailed analysis.\n* Ensure compatibility with role-based access controls for secure data viewing.\n* Integrate with existing dashboard tools for seamless user experience.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "core-feature",
+          "enhancement",
+          "frontend",
+          "incident-timeline",
+          "sdlc-agent-automation"
+        ]
+      }
     },
     {
-      "id": "US-3",
-      "name": "Pay with Credit Card",
+      "id": "CAD-29",
+      "name": "As an operations engineer, I want a unified timeline of device telemetry and twin events for incident analysis",
       "type": "UserStory",
-      "description": "User can pay using credit card.",
+      "description": "As an operations engineer, I want to view a unified timeline that consolidates device telemetry, digital twin state, simulation predictions, and platform events. This will allow me to quickly understand the sequence and causality of incidents, reducing the time spent manually correlating data from disparate sources. Currently, I have to switch between multiple dashboards and logs, which is time-consuming and prone to errors. A unified timeline will streamline my workflow and improve my ability to diagnose and resolve issues efficiently.\n\nAcceptance Criteria:\n\n* Given I am logged in as an operations engineer, When I access the incident timeline, Then I should see a unified view of device telemetry, twin state, and platform events.\n* Given an incident occurs, When I view the timeline, Then the events should be time-aligned and displayed in chronological order.\n* Given a high-severity incident, When I open the timeline, Then it should update in real-time with new data.\n* Given I select a specific time range, When I apply the filter, Then the timeline should display only events within that range.\n* Given I hover over an event on the timeline, When I click on it, Then I should see detailed metadata and context for that event.\n* Given I have role-based access, When I view the timeline, Then I should only see data I am authorized to access.",
       "attributes": {
-        "status": "Open",
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "core-functionality",
+          "high-priority",
+          "incident-timeline",
+          "operations-engineer",
+          "sdlc-agent-automation"
+        ],
         "acceptance_criteria": [
-          "Card validated",
-          "Transaction ID generated",
-          "Payment confirmation shown"
+          "* Given I am logged in as an operations engineer, When I access the incident timeline, Then I should see a unified view of device telemetry, twin state, and platform events.",
+          "* Given an incident occurs, When I view the timeline, Then the events should be time-aligned and displayed in chronological order.",
+          "* Given a high-severity incident, When I open the timeline, Then it should update in real-time with new data.",
+          "* Given I select a specific time range, When I apply the filter, Then the timeline should display only events within that range.",
+          "* Given I hover over an event on the timeline, When I click on it, Then I should see detailed metadata and context for that event.",
+          "* Given I have role-based access, When I view the timeline, Then I should only see data I am authorized to access."
         ]
       }
     },
     {
-      "id": "TC-4",
-      "name": "Successful Payment",
+      "id": "CAD-30",
+      "name": "Verify unified timeline displays device telemetry, twin state, and platform events for logged-in operations engineer",
       "type": "TestCase",
-      "description": "Verify successful credit card payment.",
+      "description": "**Description:** This test case verifies that the unified timeline displays device telemetry, twin state, and platform events for a logged-in operations engineer as per acceptance criteria.\n\n**Preconditions:**\n• User is logged in as an operations engineer\n• Unified timeline feature is enabled in the application\n\n**Test Steps:**\n• 1. Log in to the application as an operations engineer.\n• 2. Navigate to the incident timeline page.\n• 3. Verify that the timeline displays device telemetry, twin state, and platform events.\n\n**Expected Result:** The timeline should display a unified view of device telemetry, twin state, and platform events for logged-in operations engineers.\n\n**Related to:** CAD-29",
       "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
         "priority": "High",
-        "type": "Functional",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-3",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
         "test_steps": [
-          "Enter valid card",
-          "Click pay",
-          "Verify success page",
-          "Verify transaction ID saved"
+          "**Description:** This test case verifies that the unified timeline displays device telemetry, twin state, and platform events for a logged-in operations engineer as per acceptance criteria.",
+          "**Preconditions:**",
+          "• User is logged in as an operations engineer",
+          "• Unified timeline feature is enabled in the application",
+          "• 1. Log in to the application as an operations engineer.",
+          "• 2. Navigate to the incident timeline page.",
+          "• 3. Verify that the timeline displays device telemetry, twin state, and platform events."
         ]
       }
     },
     {
-      "id": "BUG-3",
-      "name": "Payment page crash",
-      "type": "Defect",
-      "description": "Payment page crashes on Safari browser.",
-      "attributes": { "severity": "High", "status": "Open" }
+      "id": "CAD-31",
+      "name": "Verify events on the timeline are displayed in chronological order",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the timeline displays events in chronological order when an incident occurs.\n\n**Preconditions:**\n• An incident has occurred\n• User is logged in as an operations engineer\n• Unified timeline feature is enabled in the application\n\n**Test Steps:**\n• 1. Log in to the application as an operations engineer.\n• 2. Navigate to the incident timeline page.\n• 3. Trigger an incident to populate the timeline with events.\n• 4. Verify that the timeline displays events in chronological order.\n\n**Expected Result:** The timeline should display all events in chronological order based on their timestamps.\n\n**Related to:** CAD-29",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the timeline displays events in chronological order when an incident occurs.",
+          "**Preconditions:**",
+          "• An incident has occurred",
+          "• User is logged in as an operations engineer",
+          "• Unified timeline feature is enabled in the application",
+          "• 1. Log in to the application as an operations engineer.",
+          "• 2. Navigate to the incident timeline page.",
+          "• 3. Trigger an incident to populate the timeline with events.",
+          "• 4. Verify that the timeline displays events in chronological order."
+        ]
+      }
     },
     {
-      "id": "EPIC-4",
-      "name": "Notification Management",
-      "type": "Epic",
-      "description": "Send email and push notifications.",
-      "attributes": { "owner": "Platform Team", "status": "In Progress" }
+      "id": "CAD-32",
+      "name": "Verify real-time updates on the timeline for high-severity incidents",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the timeline updates in real-time with new data when a high-severity incident occurs.\n\n**Preconditions:**\n• User is logged in as an operations engineer\n• Unified timeline feature is enabled in the application\n• A high-severity incident is active\n\n**Test Steps:**\n• 1. Log in to the application as an operations engineer.\n• 2. Navigate to the incident timeline page.\n• 3. Trigger a high-severity incident.\n• 4. Verify that the timeline updates in real-time with new data.\n\n**Expected Result:** The timeline should update in real-time with new data related to the high-severity incident.\n\n**Related to:** CAD-29",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the timeline updates in real-time with new data when a high-severity incident occurs.",
+          "**Preconditions:**",
+          "• User is logged in as an operations engineer",
+          "• Unified timeline feature is enabled in the application",
+          "• A high-severity incident is active",
+          "• 1. Log in to the application as an operations engineer.",
+          "• 2. Navigate to the incident timeline page.",
+          "• 3. Trigger a high-severity incident.",
+          "• 4. Verify that the timeline updates in real-time with new data."
+        ]
+      }
     },
     {
-      "id": "EPIC-5",
-      "name": "Reporting & Analytics",
-      "type": "Epic",
-      "description": "Provide business dashboards.",
-      "attributes": { "owner": "Data Team", "status": "Planned" }
+      "id": "CAD-33",
+      "name": "Verify timeline filters events based on selected time range",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the timeline displays only events within the selected time range when the filter is applied.\n\n**Preconditions:**\n• User is logged in as an operations engineer\n• Unified timeline feature is enabled in the application\n• Timeline contains multiple events with different timestamps\n\n**Test Steps:**\n• 1. Log in to the application as an operations engineer.\n• 2. Navigate to the incident timeline page.\n• 3. Select a specific time range.\n• 4. Apply the filter to the timeline.\n• 5. Verify that the timeline displays only events within the selected time range.\n\n**Expected Result:** The timeline should display only events within the specified time range after the filter is applied.\n\n**Related to:** CAD-29",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the timeline displays only events within the selected time range when the filter is applied.",
+          "**Preconditions:**",
+          "• User is logged in as an operations engineer",
+          "• Unified timeline feature is enabled in the application",
+          "• Timeline contains multiple events with different timestamps",
+          "• 1. Log in to the application as an operations engineer.",
+          "• 2. Navigate to the incident timeline page.",
+          "• 3. Select a specific time range.",
+          "• 4. Apply the filter to the timeline.",
+          "• 5. Verify that the timeline displays only events within the selected time range."
+        ]
+      }
     },
     {
-      "id": "EPIC-6",
-      "name": "User Profile Management",
+      "id": "CAD-34",
+      "name": "Verify role-based access control limits timeline visibility based on user permissions",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that users can only view data they are authorized to access on the timeline based on role-based access control.\n\n**Preconditions:**\n• User is logged in with limited access permissions\n• Unified timeline feature is enabled in the application\n• Role-based access control is configured correctly\n\n**Test Steps:**\n• 1. Log in to the application with limited access permissions.\n• 2. Navigate to the incident timeline page.\n• 3. Verify that restricted data is not visible on the timeline.\n\n**Expected Result:** The timeline should only display data the user is authorized to access based on role-based access control.\n\n**Related to:** CAD-29",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that users can only view data they are authorized to access on the timeline based on role-based access control.",
+          "**Preconditions:**",
+          "• User is logged in with limited access permissions",
+          "• Unified timeline feature is enabled in the application",
+          "• Role-based access control is configured correctly",
+          "• 1. Log in to the application with limited access permissions.",
+          "• 2. Navigate to the incident timeline page.",
+          "• 3. Verify that restricted data is not visible on the timeline."
+        ]
+      }
+    },
+    {
+      "id": "CAD-35",
+      "name": "Verify unified timeline view displays all data sources correctly",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the unified timeline view correctly displays device telemetry, digital twin state, simulation predictions, and platform events in chronological order.\n\n**Preconditions:**\n• The application is running and accessible\n• The user has appropriate role-based access permissions\n• Data from all sources (telemetry, digital twin, simulation predictions, platform events) is available\n\n**Test Steps:**\n• 1. Open the application and navigate to the unified timeline view.\n• 2. Verify that data from device telemetry, digital twin state, simulation predictions, and platform events is displayed.\n• 3. Confirm that the data is displayed in chronological order.\n• 4. Ensure the timeline view updates in real-time.\n\n**Expected Result:** The unified timeline view should display data from all sources in chronological order and update in real-time.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the unified timeline view correctly displays device telemetry, digital twin state, simulation predictions, and platform events in chronological order.",
+          "**Preconditions:**",
+          "• The application is running and accessible",
+          "• The user has appropriate role-based access permissions",
+          "• Data from all sources (telemetry, digital twin, simulation predictions, platform events) is available",
+          "• 1. Open the application and navigate to the unified timeline view.",
+          "• 2. Verify that data from device telemetry, digital twin state, simulation predictions, and platform events is displayed.",
+          "• 3. Confirm that the data is displayed in chronological order.",
+          "• 4. Ensure the timeline view updates in real-time."
+        ]
+      }
+    },
+    {
+      "id": "CAD-36",
+      "name": "Verify interactive zoom and filter functionality",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies the zoom and filter capabilities in the unified timeline view, allowing users to analyze specific events in detail.\n\n**Preconditions:**\n• The application is running and accessible\n• The user has appropriate role-based access permissions\n• The unified timeline view contains sufficient data\n\n**Test Steps:**\n• 1. Open the application and navigate to the unified timeline view.\n• 2. Apply a filter to display only error logs.\n• 3. Use the zoom functionality to focus on a specific time interval.\n• 4. Verify that the timeline updates based on the applied filter and zoom settings.\n\n**Expected Result:** The timeline should update to display only the filtered events within the specified zoom interval.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies the zoom and filter capabilities in the unified timeline view, allowing users to analyze specific events in detail.",
+          "**Preconditions:**",
+          "• The application is running and accessible",
+          "• The user has appropriate role-based access permissions",
+          "• The unified timeline view contains sufficient data",
+          "• 1. Open the application and navigate to the unified timeline view.",
+          "• 2. Apply a filter to display only error logs.",
+          "• 3. Use the zoom functionality to focus on a specific time interval.",
+          "• 4. Verify that the timeline updates based on the applied filter and zoom settings."
+        ]
+      }
+    },
+    {
+      "id": "CAD-37",
+      "name": "Verify error handling for missing data sources",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the system provides appropriate feedback or error messages when one or more data sources are unavailable.\n\n**Preconditions:**\n• The application is running and accessible\n• One or more data sources are unavailable\n\n**Test Steps:**\n• 1. Open the application and navigate to the unified timeline view.\n• 2. Verify that the system detects the missing data source.\n• 3. Confirm that the system displays an appropriate error message or feedback.\n\n**Expected Result:** The system should display an error message indicating that one or more data sources are unavailable.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the system provides appropriate feedback or error messages when one or more data sources are unavailable.",
+          "**Preconditions:**",
+          "• The application is running and accessible",
+          "• One or more data sources are unavailable",
+          "• 1. Open the application and navigate to the unified timeline view.",
+          "• 2. Verify that the system detects the missing data source.",
+          "• 3. Confirm that the system displays an appropriate error message or feedback."
+        ]
+      }
+    },
+    {
+      "id": "CAD-38",
+      "name": "Verify role-based access control functionality",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that only users with appropriate permissions can access the unified timeline view.\n\n**Preconditions:**\n• The application is running and accessible\n• The user has a role without permissions for viewing the timeline\n\n**Test Steps:**\n• 1. Log in to the application with a user account that does not have timeline view permissions.\n• 2. Attempt to access the unified timeline view.\n• 3. Verify that the user is denied access.\n\n**Expected Result:** The user should be denied access to the unified timeline view and see an appropriate error message.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that only users with appropriate permissions can access the unified timeline view.",
+          "**Preconditions:**",
+          "• The application is running and accessible",
+          "• The user has a role without permissions for viewing the timeline",
+          "• 1. Log in to the application with a user account that does not have timeline view permissions.",
+          "• 2. Attempt to access the unified timeline view.",
+          "• 3. Verify that the user is denied access."
+        ]
+      }
+    },
+    {
+      "id": "CAD-39",
+      "name": "Verify metadata tagging for events",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that all events in the timeline are tagged with consistent metadata according to standards.\n\n**Preconditions:**\n• The application is running and accessible\n• The timeline contains multiple events from different sources\n\n**Test Steps:**\n• 1. Open the application and navigate to the unified timeline view.\n• 2. Select an event from the timeline.\n• 3. Verify that the event metadata is displayed.\n• 4. Confirm that the metadata adheres to the defined standards.\n\n**Expected Result:** The event metadata should be displayed and conform to the defined standards.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that all events in the timeline are tagged with consistent metadata according to standards.",
+          "**Preconditions:**",
+          "• The application is running and accessible",
+          "• The timeline contains multiple events from different sources",
+          "• 1. Open the application and navigate to the unified timeline view.",
+          "• 2. Select an event from the timeline.",
+          "• 3. Verify that the event metadata is displayed.",
+          "• 4. Confirm that the metadata adheres to the defined standards."
+        ]
+      }
+    },
+    {
+      "id": "CAD-40",
+      "name": "Verify unified timeline view displays device telemetry, digital twin state, simulation predictions, and platform events correctly",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the unified timeline view displays all relevant data sources including device telemetry, digital twin state, simulation predictions, and platform events in a synchronized manner.\n\n**Preconditions:**\n• User has access to the dashboard with appropriate role-based permissions\n• The system is configured to collect data from all required sources (device telemetry, digital twin state, simulation predictions, and platform events)\n• The application is running and accessible\n\n**Test Steps:**\n• 1. Log in to the dashboard with appropriate access credentials\n• 2. Navigate to the unified timeline view\n• 3. Verify that device telemetry, digital twin state, simulation predictions, and platform events are displayed\n• 4. Confirm that the data is synchronized and displayed in chronological order\n\n**Expected Result:** The unified timeline view should display device telemetry, digital twin state, simulation predictions, and platform events in a synchronized and chronological manner, allowing engineers to analyze the sequence and causality of incidents.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the unified timeline view displays all relevant data sources including device telemetry, digital twin state, simulation predictions, and platform events in a synchronized manner.",
+          "**Preconditions:**",
+          "• User has access to the dashboard with appropriate role-based permissions",
+          "• The system is configured to collect data from all required sources (device telemetry, digital twin state, simulation predictions, and platform events)",
+          "• The application is running and accessible",
+          "• 1. Log in to the dashboard with appropriate access credentials",
+          "• 2. Navigate to the unified timeline view",
+          "• 3. Verify that device telemetry, digital twin state, simulation predictions, and platform events are displayed",
+          "• 4. Confirm that the data is synchronized and displayed in chronological order"
+        ]
+      }
+    },
+    {
+      "id": "CAD-41",
+      "name": "Verify role-based access controls restrict unauthorized users from viewing the unified timeline",
+      "type": "TestCase",
+      "description": "**Description:** This test case ensures that users without appropriate permissions cannot access the unified timeline view as per role-based access control requirements.\n\n**Preconditions:**\n• User does not have the required permissions to view the unified timeline\n• The application is running and accessible\n\n**Test Steps:**\n• 1. Log in to the dashboard with a user account that does not have timeline view permissions\n• 2. Attempt to access the unified timeline view\n• 3. Verify that access is denied and an appropriate error message is displayed\n\n**Expected Result:** The user should be denied access to the unified timeline view, and an appropriate error message should be displayed indicating insufficient permissions.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case ensures that users without appropriate permissions cannot access the unified timeline view as per role-based access control requirements.",
+          "**Preconditions:**",
+          "• User does not have the required permissions to view the unified timeline",
+          "• The application is running and accessible",
+          "• 1. Log in to the dashboard with a user account that does not have timeline view permissions",
+          "• 2. Attempt to access the unified timeline view",
+          "• 3. Verify that access is denied and an appropriate error message is displayed"
+        ]
+      }
+    },
+    {
+      "id": "CAD-42",
+      "name": "Verify interactive zoom and filter capabilities in the unified timeline view",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that users can interactively zoom and filter the unified timeline view to analyze specific time ranges and data points.\n\n**Preconditions:**\n• User has access to the dashboard with appropriate role-based permissions\n• Unified timeline view is populated with data\n• The application is running and accessible\n\n**Test Steps:**\n• 1. Log in to the dashboard with appropriate access credentials\n• 2. Navigate to the unified timeline view\n• 3. Apply zoom functionality to focus on a specific time range\n• 4. Apply filter criteria to display only high-severity events\n• 5. Verify that the timeline updates correctly based on the applied zoom and filter settings\n\n**Expected Result:** The timeline should update correctly based on the applied zoom and filter settings, allowing the user to focus on specific time ranges and high-severity events.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that users can interactively zoom and filter the unified timeline view to analyze specific time ranges and data points.",
+          "**Preconditions:**",
+          "• User has access to the dashboard with appropriate role-based permissions",
+          "• Unified timeline view is populated with data",
+          "• The application is running and accessible",
+          "• 1. Log in to the dashboard with appropriate access credentials",
+          "• 2. Navigate to the unified timeline view",
+          "• 3. Apply zoom functionality to focus on a specific time range",
+          "• 4. Apply filter criteria to display only high-severity events",
+          "• 5. Verify that the timeline updates correctly based on the applied zoom and filter settings"
+        ]
+      }
+    },
+    {
+      "id": "CAD-43",
+      "name": "Verify real-time updates for high-severity incidents in the unified timeline",
+      "type": "TestCase",
+      "description": "**Description:** This test case ensures that the unified timeline view updates in real-time when a high-severity incident occurs.\n\n**Preconditions:**\n• User has access to the dashboard with appropriate role-based permissions\n• The application is running and accessible\n• A high-severity incident occurs in the system\n\n**Test Steps:**\n• 1. Log in to the dashboard with appropriate access credentials\n• 2. Navigate to the unified timeline view\n• 3. Trigger a high-severity incident in the system\n• 4. Verify that the timeline updates in real-time to reflect the new incident\n\n**Expected Result:** The timeline should update in real-time to display the high-severity incident, including its details and timestamp.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case ensures that the unified timeline view updates in real-time when a high-severity incident occurs.",
+          "**Preconditions:**",
+          "• User has access to the dashboard with appropriate role-based permissions",
+          "• The application is running and accessible",
+          "• A high-severity incident occurs in the system",
+          "• 1. Log in to the dashboard with appropriate access credentials",
+          "• 2. Navigate to the unified timeline view",
+          "• 3. Trigger a high-severity incident in the system",
+          "• 4. Verify that the timeline updates in real-time to reflect the new incident"
+        ]
+      }
+    },
+    {
+      "id": "CAD-44",
+      "name": "Verify metadata tagging consistency across all data sources in the unified timeline",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that all events in the unified timeline are tagged with consistent metadata as per the defined standards.\n\n**Preconditions:**\n• User has access to the dashboard with appropriate role-based permissions\n• Unified timeline view is populated with data from multiple sources\n• Metadata tagging standards are defined\n\n**Test Steps:**\n• 1. Log in to the dashboard with appropriate access credentials\n• 2. Navigate to the unified timeline view\n• 3. Inspect metadata tags for device telemetry events\n• 4. Inspect metadata tags for digital twin state events\n• 5. Inspect metadata tags for simulation predictions\n• 6. Verify that all metadata tags follow the defined standards\n\n**Expected Result:** All events in the unified timeline should have metadata tags that adhere to the defined standards for consistency and accurate analysis.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that all events in the unified timeline are tagged with consistent metadata as per the defined standards.",
+          "**Preconditions:**",
+          "• User has access to the dashboard with appropriate role-based permissions",
+          "• Unified timeline view is populated with data from multiple sources",
+          "• Metadata tagging standards are defined",
+          "• 1. Log in to the dashboard with appropriate access credentials",
+          "• 2. Navigate to the unified timeline view",
+          "• 3. Inspect metadata tags for device telemetry events",
+          "• 4. Inspect metadata tags for digital twin state events",
+          "• 5. Inspect metadata tags for simulation predictions",
+          "• 6. Verify that all metadata tags follow the defined standards"
+        ]
+      }
+    },
+    {
+      "id": "CAD-45",
+      "name": "Verify unified timeline displays device telemetry, digital twin state, simulation predictions, and platform events",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the unified timeline view displays device telemetry, digital twin state, simulation predictions, and platform events as described in the user story.\n\n**Preconditions:**\n• User has access to the dashboard with proper role-based access control\n• System is running and connected to relevant data sources\n• Device telemetry, digital twin state, simulation predictions, and platform events are available\n\n**Test Steps:**\n• 1. Log in to the system with valid credentials\n• 2. Navigate to the dashboard containing the unified timeline view\n• 3. Verify that the timeline displays all data sources: device telemetry, digital twin state, simulation predictions, and platform events\n• 4. Verify that the data is displayed in chronological order\n\n**Expected Result:** The unified timeline view should display device telemetry, digital twin state, simulation predictions, and platform events in chronological order, allowing engineers to understand the sequence and causality of incidents.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the unified timeline view displays device telemetry, digital twin state, simulation predictions, and platform events as described in the user story.",
+          "**Preconditions:**",
+          "• User has access to the dashboard with proper role-based access control",
+          "• System is running and connected to relevant data sources",
+          "• Device telemetry, digital twin state, simulation predictions, and platform events are available",
+          "• 1. Log in to the system with valid credentials",
+          "• 2. Navigate to the dashboard containing the unified timeline view",
+          "• 3. Verify that the timeline displays all data sources: device telemetry, digital twin state, simulation predictions, and platform events",
+          "• 4. Verify that the data is displayed in chronological order"
+        ]
+      }
+    },
+    {
+      "id": "CAD-46",
+      "name": "Verify time synchronization algorithm aligns diverse data sources",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the time synchronization algorithm accurately aligns data from diverse sources in the unified timeline view.\n\n**Preconditions:**\n• System is connected to multiple data sources with different time zones\n• Role-based access control is configured for the user\n\n**Test Steps:**\n• 1. Log in to the system with valid credentials\n• 2. Navigate to the unified timeline view\n• 3. Verify that data from all sources is aligned based on the time synchronization algorithm\n• 4. Confirm that the timeline reflects consistent time zones\n\n**Expected Result:** The timeline should display data from multiple sources aligned based on the time synchronization algorithm, with consistent time zones.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the time synchronization algorithm accurately aligns data from diverse sources in the unified timeline view.",
+          "**Preconditions:**",
+          "• System is connected to multiple data sources with different time zones",
+          "• Role-based access control is configured for the user",
+          "• 1. Log in to the system with valid credentials",
+          "• 2. Navigate to the unified timeline view",
+          "• 3. Verify that data from all sources is aligned based on the time synchronization algorithm",
+          "• 4. Confirm that the timeline reflects consistent time zones"
+        ]
+      }
+    },
+    {
+      "id": "CAD-47",
+      "name": "Verify interactive zoom and filter functionality",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that users can use interactive zoom and filter capabilities to analyze specific time periods or data points within the unified timeline.\n\n**Preconditions:**\n• User is logged into the system with appropriate access\n• Unified timeline view is populated with data\n\n**Test Steps:**\n• 1. Log in to the system with valid credentials\n• 2. Navigate to the unified timeline view\n• 3. Use the zoom functionality to focus on a 5-minute interval\n• 4. Apply a filter to display only device telemetry data\n• 5. Verify that the timeline updates to reflect the zoom and filter criteria\n\n**Expected Result:** The timeline should update to display data within the selected zoom interval and filter criteria.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that users can use interactive zoom and filter capabilities to analyze specific time periods or data points within the unified timeline.",
+          "**Preconditions:**",
+          "• User is logged into the system with appropriate access",
+          "• Unified timeline view is populated with data",
+          "• 1. Log in to the system with valid credentials",
+          "• 2. Navigate to the unified timeline view",
+          "• 3. Use the zoom functionality to focus on a 5-minute interval",
+          "• 4. Apply a filter to display only device telemetry data",
+          "• 5. Verify that the timeline updates to reflect the zoom and filter criteria"
+        ]
+      }
+    },
+    {
+      "id": "CAD-48",
+      "name": "Verify error handling for missing data sources",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that the system provides appropriate feedback when one or more data sources are unavailable or missing.\n\n**Preconditions:**\n• System is running\n• Role-based access control is configured for the user\n\n**Test Steps:**\n• 1. Log in to the system with valid credentials\n• 2. Navigate to the unified timeline view\n• 3. Simulate the unavailability of simulation predictions data source\n• 4. Verify that the system displays an appropriate error message or indication\n\n**Expected Result:** The system should display an appropriate error message or indication when one or more data sources are unavailable.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that the system provides appropriate feedback when one or more data sources are unavailable or missing.",
+          "**Preconditions:**",
+          "• System is running",
+          "• Role-based access control is configured for the user",
+          "• 1. Log in to the system with valid credentials",
+          "• 2. Navigate to the unified timeline view",
+          "• 3. Simulate the unavailability of simulation predictions data source",
+          "• 4. Verify that the system displays an appropriate error message or indication"
+        ]
+      }
+    },
+    {
+      "id": "CAD-49",
+      "name": "Verify role-based access control for secure data viewing",
+      "type": "TestCase",
+      "description": "**Description:** This test case verifies that users with different roles can access the unified timeline view based on their permissions.\n\n**Preconditions:**\n• System is running and accessible\n• Role-based access control is configured with different user roles\n\n**Test Steps:**\n• 1. Log in to the system with Engineer role credentials\n• 2. Verify that the Engineer role can access the unified timeline view\n• 3. Log in to the system with Administrator role credentials\n• 4. Verify that the Administrator role can access the unified timeline view\n• 5. Log in to the system with Guest role credentials\n• 6. Verify that the Guest role cannot access the unified timeline view\n\n**Expected Result:** Engineer and Administrator roles should have access to the unified timeline view, while the Guest role should not have access.\n\n**Related to:** CAD-28",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "High",
+        "labels": [
+          "ai-created",
+          "auto-generated",
+          "functional",
+          "nan"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": [
+          "**Description:** This test case verifies that users with different roles can access the unified timeline view based on their permissions.",
+          "**Preconditions:**",
+          "• System is running and accessible",
+          "• Role-based access control is configured with different user roles",
+          "• 1. Log in to the system with Engineer role credentials",
+          "• 2. Verify that the Engineer role can access the unified timeline view",
+          "• 3. Log in to the system with Administrator role credentials",
+          "• 4. Verify that the Administrator role can access the unified timeline view",
+          "• 5. Log in to the system with Guest role credentials",
+          "• 6. Verify that the Guest role cannot access the unified timeline view"
+        ]
+      }
+    },
+    {
+      "id": "CAD-50",
+      "name": "Automated BloodTest Data Integration with LIMS for Lab-auto",
       "type": "Epic",
-      "description": "Manage user profile and preferences.",
-      "attributes": { "owner": "Core Team", "status": "In Progress" }
+      "description": "This epic focuses on developing a comprehensive solution within the Lab-auto system to automate the integration of test result data from the BloodTest instrument to the Laboratory Information Management System (LIMS). The BloodTest instrument generates test result files in CSV format, which will be processed by Lab-auto for data transformation and sent to LIMS through middleware. The solution will include features for mapping PRC Codes from the output file to LIMS test codes, providing real-time notifications on data transfer status, and generating detailed reports on test results sent to LIMS. Additionally, the system will include user management capabilities, allowing administrators to create and manage user accounts with specific roles and access controls. This initiative aims to streamline laboratory workflows, reduce manual errors, and enhance data traceability and security. The success of this epic will be measured by the accuracy of data transfer, user satisfaction with the system's usability, and the reduction in manual intervention required for data processing.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "core-feature",
+          "data-transformation",
+          "healthcare-integration",
+          "high-priority",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-51",
+      "name": "Automated CSV File Processing and Data Transformation",
+      "type": "Feature",
+      "description": "This feature enables the Lab-auto system to automatically detect and process CSV files generated by the BloodTest instrument. The system will extract data, perform necessary transformations, and prepare it for integration with the Laboratory Information Management System (LIMS).\n\nTech Considerations:\n\n* Implement a file watcher service to monitor the network drive for new CSV files.\n* Use a robust data parsing library to handle CSV file extraction and validation.\n* Design a data transformation module to map and clean data as per LIMS requirements.\n* Ensure error handling for corrupted or incomplete files with detailed logging.\n* Develop a scalable architecture to handle high volumes of test result files.\n* Integrate middleware for seamless data transfer to LIMS.\n* Test the system with various CSV file formats to ensure compatibility.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "core-feature",
+          "critical",
+          "data-processing",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-52",
+      "name": "AI-Driven RCA Assistant for IoT and Digital Twin Operations",
+      "type": "Epic",
+      "description": "This epic focuses on developing an AI-driven Root Cause Analysis (RCA) assistant tailored for IoT (Internet of Things) and Digital Twin (DT) platforms. The primary business problem is the excessive time and effort required to detect and diagnose incidents in complex IoT and DT environments, which impacts operational efficiency and increases downtime. The target users include operations engineers, site engineers, incident managers, platform engineers, and executives, each requiring tailored insights and functionalities. The assistant will ingest diverse telemetry data, normalize and time-align it, and generate multiple root cause hypotheses with confidence scores and evidence. It will also provide role-based views, interactive explainability, and a human-in-the-loop model for remediation actions. The expected outcomes include reduced Mean Time to Detect (MTTD) and Mean Time to Root Cause (MTTRC), increased auto-triage rates, and improved trust and adoption among users. The system will integrate with ITSM (IT Service Management), CI/CD (Continuous Integration/Deployment), and other operational tools, ensuring seamless workflows. Strategic importance lies in enhancing operational resilience, reducing downtime, and enabling data-driven decision-making. Key risks include scalability challenges, data privacy concerns, and ensuring explainability and accuracy of AI-generated insights. The system will be designed for extensibility, supporting new protocols, device types, and knowledge sources as the ecosystem evolves.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-driven-rca",
+          "core-feature",
+          "high-priority",
+          "iot-digital-twin",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-53",
+      "name": "Multi-Protocol Data Ingestion and Normalization",
+      "type": "Feature",
+      "description": "This feature enables the RCA assistant to ingest telemetry data from diverse IoT devices and digital twins using multiple protocols such as MQTT (Message Queuing Telemetry Transport), HTTPS (Hypertext Transfer Protocol Secure), and OPC-UA (OPC Unified Architecture). The data is normalized into a unified model to ensure consistency and compatibility for downstream processing.\n\nTech Considerations:\n\n* Design a pluggable ingestion layer to support multiple protocols, starting with MQTT and HTTPS, with extensibility for OPC-UA and Modbus.\n* Implement data normalization pipelines to unify telemetry formats into a consistent schema.\n* Ensure real-time data ingestion capabilities to handle high-frequency telemetry streams.\n* Incorporate error handling for missing, delayed, or malformed telemetry data.\n* Use scalable message brokers like Apache Kafka for high-throughput data streaming.\n* Implement protocol-agnostic connectors to simplify onboarding of new device types.\n* Ensure secure data transmission with encryption protocols like TLS (Transport Layer Security).",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "core-feature",
+          "data-ingestion",
+          "scalable",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-54",
+      "name": "As a platform engineer, I want a pluggable ingestion layer for multiple IoT protocols to ensure extensibility",
+      "type": "UserStory",
+      "description": "As a platform engineer, I want the RCA assistant to feature a pluggable ingestion layer that supports multiple IoT protocols, such as MQTT (Message Queuing Telemetry Transport) and HTTPS (Hypertext Transfer Protocol Secure), so that I can easily onboard new protocols like OPC-UA (OPC Unified Architecture) or Modbus in the future. This will ensure the system remains adaptable to evolving device communication standards and minimizes the need for extensive re-engineering. Currently, adding new protocols is cumbersome and time-consuming, which delays the integration of new devices into the RCA system. By implementing a modular and extensible ingestion layer, I can streamline the process of supporting diverse device ecosystems.\n\nAcceptance Criteria:\n\n* Given a new protocol, when a connector is developed, then it should integrate seamlessly with the ingestion layer.\n* Given the ingestion layer, when MQTT and HTTPS data streams are received, then they should be processed without errors.\n* Given a protocol extension, when OPC-UA is added, then the system should not require a redesign.\n* Given a protocol-agnostic design, when new device types are introduced, then they should be onboarded with minimal effort.\n* Given the ingestion layer, when telemetry data is ingested, then it should be normalized into a unified schema.\n* Given the system, when a protocol is deprecated, then it should be removable without affecting other components.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "data-ingestion",
+          "extensible",
+          "platform-engineer",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given a new protocol, when a connector is developed, then it should integrate seamlessly with the ingestion layer.",
+          "* Given the ingestion layer, when MQTT and HTTPS data streams are received, then they should be processed without errors.",
+          "* Given a protocol extension, when OPC-UA is added, then the system should not require a redesign.",
+          "* Given a protocol-agnostic design, when new device types are introduced, then they should be onboarded with minimal effort.",
+          "* Given the ingestion layer, when telemetry data is ingested, then it should be normalized into a unified schema.",
+          "* Given the system, when a protocol is deprecated, then it should be removable without affecting other components."
+        ]
+      }
+    },
+    {
+      "id": "CAD-55",
+      "name": "As an operations engineer, I want real-time telemetry ingestion to handle high-frequency IoT data streams",
+      "type": "UserStory",
+      "description": "As an operations engineer, I want the RCA assistant to support real-time telemetry ingestion from IoT devices and digital twins, so that I can monitor and analyze high-frequency data streams without delays. This capability is critical for detecting and diagnosing incidents promptly, especially in environments with thousands or millions of devices generating continuous telemetry. Currently, delays in data ingestion lead to outdated insights and slower incident response times. By ensuring real-time ingestion, I can rely on up-to-date information to make timely decisions and reduce Mean Time to Detect (MTTD).\n\nAcceptance Criteria:\n\n* Given a high-frequency telemetry stream, when data is ingested, then it should be available for analysis within seconds.\n* Given a real-time ingestion system, when multiple devices send data simultaneously, then the system should handle the load without dropping messages.\n* Given a telemetry stream, when data is delayed, then the system should flag it as an error.\n* Given a telemetry stream, when malformed data is received, then the system should log and discard it without affecting other streams.\n* Given a telemetry stream, when duplicate data is received, then the system should identify and handle it appropriately.\n* Given a telemetry stream, when ingestion fails, then the system should retry and notify the user of the issue.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "data-ingestion",
+          "operations-engineer",
+          "real-time",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given a high-frequency telemetry stream, when data is ingested, then it should be available for analysis within seconds.",
+          "* Given a real-time ingestion system, when multiple devices send data simultaneously, then the system should handle the load without dropping messages.",
+          "* Given a telemetry stream, when data is delayed, then the system should flag it as an error.",
+          "* Given a telemetry stream, when malformed data is received, then the system should log and discard it without affecting other streams.",
+          "* Given a telemetry stream, when duplicate data is received, then the system should identify and handle it appropriately.",
+          "* Given a telemetry stream, when ingestion fails, then the system should retry and notify the user of the issue."
+        ]
+      }
+    },
+    {
+      "id": "CAD-56",
+      "name": "AI-Driven Root Cause Analysis for IoT and Digital Twin Systems",
+      "type": "Epic",
+      "description": "This epic focuses on developing an AI-driven Root Cause Analysis (RCA) assistant tailored for IoT (Internet of Things) and Digital Twin (DT) platforms. The primary business problem is the excessive time and effort required to detect and diagnose incidents in complex IoT and DT environments, which impacts operational efficiency and increases downtime. The target users include operations engineers, site engineers, incident managers, platform engineers, and executives, all of whom require faster and more accurate incident resolution. The expected outcomes include reduced Mean Time to Detect (MTTD) and Mean Time to Root Cause (MTTRC), improved operational confidence, and enhanced system reliability. The scope includes capabilities such as multi-protocol data ingestion, time-aligned incident timelines, contextual knowledge graphs, hypothesis generation with confidence scores, blast radius estimation, and human-in-the-loop remediation recommendations. The system will also integrate with ITSM (IT Service Management), CI/CD (Continuous Integration/Deployment), and MLOps (Machine Learning Operations) tools, while ensuring compliance with security, privacy, and multi-tenant isolation requirements. This initiative aligns with organizational goals to enhance operational efficiency and reduce downtime, with a focus on scalability, extensibility, and user trust. Key risks include the complexity of integrating diverse data sources and ensuring explainability, which will be mitigated through modular architecture and role-based views. The timeline will prioritize a phased approach, focusing on core functionalities for the initial release and reserving advanced features like predictive analytics for future phases.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-driven-rca",
+          "core-feature",
+          "high-priority",
+          "iot-digital-twin",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-57",
+      "name": "Multi-Protocol Data Ingestion and Normalization",
+      "type": "Feature",
+      "description": "This feature enables the RCA assistant to ingest telemetry data from diverse IoT devices and digital twins using multiple protocols such as MQTT (Message Queuing Telemetry Transport), HTTPS (Hypertext Transfer Protocol Secure), and OPC-UA (OPC Unified Architecture). The system will normalize this data into a unified model for consistent analysis, ensuring compatibility with various device types and communication standards.\n\nTech Considerations:\n\n* Design a pluggable ingestion layer to support multiple protocols, starting with MQTT and HTTPS, with extensibility for OPC-UA and Modbus.\n* Implement data normalization pipelines to convert diverse telemetry formats into a unified schema.\n* Ensure real-time data processing capabilities to handle high-frequency telemetry streams.\n* Incorporate error handling for malformed, delayed, or duplicate data during ingestion.\n* Use scalable message brokers like Apache Kafka for handling high-volume data streams.\n* Implement data validation and enrichment mechanisms to flag suspect telemetry.\n* Ensure compliance with data security standards, including encryption in transit and at rest.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "core-feature",
+          "data-ingestion",
+          "iot-backend",
+          "scalable",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-58",
+      "name": "As a platform engineer, I want a pluggable ingestion layer supporting multiple IoT protocols for scalability",
+      "type": "UserStory",
+      "description": "As a platform engineer, I want the RCA assistant to feature a pluggable ingestion layer that supports multiple IoT protocols, such as MQTT (Message Queuing Telemetry Transport) and HTTPS (Hypertext Transfer Protocol Secure), so that I can easily integrate diverse device types and communication standards. This will ensure the system is extensible and adaptable to future protocol requirements, reducing the need for significant re-engineering. Currently, integrating new protocols is time-consuming and error-prone, which delays the onboarding of new devices. With this feature, I expect seamless integration of additional protocols like OPC-UA (OPC Unified Architecture) and Modbus in future phases.\n\nAcceptance Criteria:\n\n* Given the RCA assistant, when a new protocol like MQTT is added, then the system should ingest data without requiring architectural changes.\n* Given the RCA assistant, when a protocol is unsupported, then the system should log an error and notify the user.\n* Given the RCA assistant, when a protocol is deprecated, then the system should allow graceful removal without affecting existing functionality.\n* Given the RCA assistant, when a protocol is added, then it should normalize data into the unified schema.\n* Given the RCA assistant, when multiple protocols are used simultaneously, then the system should handle data ingestion without conflicts.\n* Given the RCA assistant, when a protocol-specific error occurs, then the system should provide detailed logs for debugging.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "high-priority",
+          "iot-backend",
+          "protocol-support",
+          "scalable",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given the RCA assistant, when a new protocol like MQTT is added, then the system should ingest data without requiring architectural changes.",
+          "* Given the RCA assistant, when a protocol is unsupported, then the system should log an error and notify the user.",
+          "* Given the RCA assistant, when a protocol is deprecated, then the system should allow graceful removal without affecting existing functionality.",
+          "* Given the RCA assistant, when a protocol is added, then it should normalize data into the unified schema.",
+          "* Given the RCA assistant, when multiple protocols are used simultaneously, then the system should handle data ingestion without conflicts.",
+          "* Given the RCA assistant, when a protocol-specific error occurs, then the system should provide detailed logs for debugging."
+        ]
+      }
+    },
+    {
+      "id": "CAD-59",
+      "name": "Verify successful data ingestion using MQTT protocol",
+      "type": "TestCase",
+      "description": "Objective: To ensure that the system can successfully ingest data using the MQTT protocol without requiring architectural changes, validating the pluggable ingestion layer's functionality.\n\nPreconditions: The RCA assistant is deployed and running. The MQTT protocol is configured and enabled in the system. A test device is set up to send data using MQTT.\n\nTest Steps:\n\n* Start the RCA assistant.\n* Configure the system to enable the MQTT protocol.\n* Connect a test device to the system using MQTT.\n* Send a test data payload from the device.\n* Verify that the data is ingested and normalized into the unified schema.\n\nPostconditions: The system remains operational, and the ingested data is stored in the database in the unified schema format.\n\nExpected Result: The system successfully ingests data from the MQTT protocol and normalizes it into the unified schema without requiring architectural changes.\n\nBDD:\n\nBackground: Given the RCA assistant is deployed and running, and the MQTT protocol is configured and enabled.\n\nFeature: Pluggable ingestion layer supporting multiple IoT protocols.\n\nScenario:\n\nScenario Title: Successful data ingestion using MQTT protocol.\n\nScenario Detail: Given the RCA assistant is running and MQTT is enabled, when a test device sends data using MQTT, then the system should ingest and normalize the data into the unified schema.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "high-priority",
+          "iot-backend",
+          "positive-testing",
+          "protocol-support",
+          "sdlc-agent-automation"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-60",
+      "name": "Verify error handling for unsupported protocol",
+      "type": "TestCase",
+      "description": "Objective: To ensure the system logs an error and notifies the user when an unsupported protocol is used, validating error handling mechanisms.\n\nPreconditions: The RCA assistant is deployed and running. An unsupported protocol is identified.\n\nTest Steps:\n\n* Start the RCA assistant.\n* Attempt to configure the system with an unsupported protocol.\n* Send a test data payload using the unsupported protocol.\n* Check the system logs for error messages.\n* Verify that the user is notified about the unsupported protocol.\n\nPostconditions: The system remains operational, and no data is ingested from the unsupported protocol.\n\nExpected Result: The system logs an error and notifies the user about the unsupported protocol.\n\nBDD:\n\nBackground: Given the RCA assistant is deployed and running.\n\nFeature: Pluggable ingestion layer supporting multiple IoT protocols.\n\nScenario:\n\nScenario Title: Error handling for unsupported protocol.\n\nScenario Detail: Given the RCA assistant is running, when an unsupported protocol is used, then the system should log an error and notify the user.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "error-handling",
+          "high-priority",
+          "iot-backend",
+          "negative-testing",
+          "sdlc-agent-automation"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-61",
+      "name": "AI-Driven Predictive Maintenance for Charging Infrastructure",
+      "type": "Epic",
+      "description": "This epic focuses on developing an AI-driven predictive maintenance system for a network of 5,000 electric vehicle chargers. The current reactive maintenance approach is costly, with $2M annually spent on emergency truck rolls and SLA compliance issues. The proposed system will leverage telemetry data, machine learning models, and advanced analytics to predict failures, assign risk scores, and generate automated maintenance tickets. The target users include Network Operations Center (NOC) staff, field technicians, and operations managers, who will benefit from reduced emergency dispatches, improved Mean Time to Repair (MTTR), and enhanced SLA compliance. The scope includes telemetry ingestion, anomaly detection, failure classification, Remaining Useful Life (RUL) estimation, configurable risk thresholds, and dashboards for operational insights. The project aligns with organizational goals of operational efficiency and cost reduction, with a phased rollout starting with a six-month pilot in one region. Key risks include data quality, model accuracy, and user adoption, mitigated through human-in-the-loop processes and iterative model improvements. Integration with existing systems like FSM, CRM, and inventory management is critical for success.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-ml-integration",
+          "core-feature",
+          "high-priority",
+          "iot-predictive-maintenance",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-62",
+      "name": "Telemetry Data Ingestion and Processing",
+      "type": "Feature",
+      "description": "This feature enables the ingestion of telemetry data from 5,000 electric vehicle chargers, including voltage, current, temperature, fault codes, and session metadata. The system will process this data in real-time to support predictive maintenance models.\n\nTech Considerations:\n\n* Implement a scalable data pipeline using Apache Kafka or MQTT for real-time telemetry ingestion.\n* Store data in a time-series database like InfluxDB or TimescaleDB for efficient querying.\n* Ensure data retention policies are in place to manage storage costs, with high-resolution data retained for 7 days and older data downsampled.\n* Develop data validation and preprocessing scripts to clean and normalize incoming telemetry.\n* Integrate with existing charger management systems via APIs for real-time data synchronization.\n* Implement security measures such as HTTPS and token-based authentication for data transmission.\n* Monitor data pipeline performance and set up alerts for ingestion failures.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "core-feature",
+          "data-ingestion",
+          "iot-backend",
+          "scalable",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-63",
+      "name": "As a data engineer, I want to implement a scalable data pipeline for real-time telemetry ingestion",
+      "type": "UserStory",
+      "description": "As a data engineer, I want to implement a scalable data pipeline for real-time telemetry ingestion from 5,000 electric vehicle chargers so that the system can process high-frequency data efficiently and support predictive maintenance models. The pipeline should handle data from various sensors, including voltage, current, temperature, fault codes, and session metadata, ensuring minimal latency and high reliability. This will enable the AI models to analyze data in real-time and provide timely predictions for potential failures.\n\nAcceptance Criteria:\n\n* Given 5,000 chargers streaming telemetry, when the data pipeline is operational, then it should handle 7-8 million data points per day without failure.\n* Given a telemetry data stream, when data is ingested, then it should be stored in a time-series database for efficient querying.\n* Given a telemetry data stream, when ingestion fails, then alerts should be triggered to notify the operations team.\n* Given a telemetry data stream, when data is ingested, then it should be encrypted using HTTPS for secure transmission.\n* Given a telemetry data stream, when data is ingested, then it should be validated and normalized to ensure consistency.\n* Given a telemetry data stream, when data is older than 7 days, then it should be downsampled to manage storage costs.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "data-ingestion",
+          "high-priority",
+          "iot-backend",
+          "scalable",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given 5,000 chargers streaming telemetry, when the data pipeline is operational, then it should handle 7-8 million data points per day without failure.",
+          "* Given a telemetry data stream, when data is ingested, then it should be stored in a time-series database for efficient querying.",
+          "* Given a telemetry data stream, when ingestion fails, then alerts should be triggered to notify the operations team.",
+          "* Given a telemetry data stream, when data is ingested, then it should be encrypted using HTTPS for secure transmission.",
+          "* Given a telemetry data stream, when data is ingested, then it should be validated and normalized to ensure consistency.",
+          "* Given a telemetry data stream, when data is older than 7 days, then it should be downsampled to manage storage costs."
+        ]
+      }
+    },
+    {
+      "id": "CAD-64",
+      "name": "Verify data pipeline handles 7-8 million data points per day without failure",
+      "type": "TestCase",
+      "description": "Objective: To ensure the data pipeline can process high-frequency telemetry data from 5,000 electric vehicle chargers efficiently and reliably, validating scalability and performance requirements.\n\nPreconditions: Telemetry data streams from 5,000 chargers are active and configured to send data to the pipeline.\n\nTest Steps:\n\n* Start telemetry data streams from 5,000 chargers.\n* Monitor the pipeline for data ingestion and processing.\n* Verify the pipeline processes 7-8 million data points per day.\n* Check for any failures or bottlenecks in the pipeline.\n* Validate the system logs for successful data ingestion.\n\nPostconditions: System logs confirm successful data ingestion and processing. No errors or failures are reported.\n\nExpected Result: The data pipeline processes 7-8 million data points per day without any failures or bottlenecks.\n\nBDD:\n\nBackground: Given telemetry data streams from 5,000 chargers are active\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Verify data pipeline scalability\n\nScenario Detail: Given telemetry data streams from 5,000 chargers are active\nWhen the data pipeline processes data\nThen it should handle 7-8 million data points per day without failure.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "functional-test",
+          "high-priority",
+          "performance-test",
+          "positive-testing",
+          "sdlc-agent-automation"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-65",
+      "name": "Validate telemetry data is stored in a time-series database",
+      "type": "TestCase",
+      "description": "Objective: To ensure telemetry data is ingested and stored in a time-series database for efficient querying and analysis.\n\nPreconditions: Telemetry data streams are active and the time-series database is configured.\n\nTest Steps:\n\n* Start telemetry data streams.\n* Monitor the pipeline for data ingestion.\n* Verify data is stored in the time-series database.\n* Query the database to ensure data is accessible and correctly stored.\n* Check for any anomalies in the stored data.\n\nPostconditions: Data is stored in the time-series database without any anomalies or errors.\n\nExpected Result: Telemetry data is successfully stored in the time-series database and is accessible for querying.\n\nBDD:\n\nBackground: Given telemetry data streams are active and the time-series database is configured\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Validate data storage in time-series database\n\nScenario Detail: Given telemetry data streams are active\nWhen data is ingested\nThen it should be stored in a time-series database for efficient querying.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "database-test",
+          "functional-test",
+          "high-priority",
+          "positive-testing",
+          "sdlc-agent-automation"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-66",
+      "name": "Trigger alerts when data ingestion fails",
+      "type": "TestCase",
+      "description": "Objective: To verify that the system triggers alerts to notify the operations team when telemetry data ingestion fails.\n\nPreconditions: Telemetry data streams are active and alerting mechanisms are configured.\n\nTest Steps:\n\n* Simulate a failure in the data ingestion process.\n* Monitor the system for alert generation.\n* Verify alerts are sent to the operations team.\n* Check the alert logs for accuracy and completeness.\n* Ensure the system resumes normal operation after the failure is resolved.\n\nPostconditions: Alert logs confirm notifications were sent. System resumes normal operation after resolving the failure.\n\nExpected Result: Alerts are triggered and sent to the operations team when data ingestion fails.\n\nBDD:\n\nBackground: Given telemetry data streams are active and alerting mechanisms are configured\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Trigger alerts on data ingestion failure\n\nScenario Detail: Given telemetry data streams are active\nWhen data ingestion fails\nThen alerts should be triggered to notify the operations team.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "critical-test",
+          "functional-test",
+          "negative-testing",
+          "sdlc-agent-automation",
+          "security-test"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-67",
+      "name": "Ensure telemetry data is encrypted using HTTPS",
+      "type": "TestCase",
+      "description": "Objective: To validate that telemetry data is securely transmitted using HTTPS encryption to meet industry security standards.\n\nPreconditions: Telemetry data streams are active and HTTPS encryption is configured.\n\nTest Steps:\n\n* Start telemetry data streams.\n* Monitor the pipeline for data transmission.\n* Verify data is encrypted using HTTPS.\n* Check for any unencrypted data transmissions.\n* Validate the encryption logs for compliance with security standards.\n\nPostconditions: Encryption logs confirm all data transmissions are secure and compliant with industry standards.\n\nExpected Result: Telemetry data is securely transmitted using HTTPS encryption without any unencrypted transmissions.\n\nBDD:\n\nBackground: Given telemetry data streams are active and HTTPS encryption is configured\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Validate HTTPS encryption for telemetry data\n\nScenario Detail: Given telemetry data streams are active\nWhen data is ingested\nThen it should be encrypted using HTTPS for secure transmission.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "high-priority",
+          "positive-testing",
+          "sdlc-agent-automation",
+          "security-test",
+          "validation-test"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-68",
+      "name": "Validate telemetry data normalization and consistency",
+      "type": "TestCase",
+      "description": "Objective: To ensure telemetry data is validated and normalized during ingestion to maintain consistency and reliability.\n\nPreconditions: Telemetry data streams are active and normalization rules are configured.\n\nTest Steps:\n\n* Start telemetry data streams.\n* Monitor the pipeline for data ingestion.\n* Verify data is validated and normalized during ingestion.\n* Check for any inconsistencies in the normalized data.\n* Validate the system logs for successful data normalization.\n\nPostconditions: Normalized data is stored without inconsistencies. System logs confirm successful data validation and normalization.\n\nExpected Result: Telemetry data is successfully validated and normalized during ingestion, ensuring consistency and reliability.\n\nBDD:\n\nBackground: Given telemetry data streams are active and normalization rules are configured\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Validate data normalization during ingestion\n\nScenario Detail: Given telemetry data streams are active\nWhen data is ingested\nThen it should be validated and normalized to ensure consistency.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "functional-test",
+          "high-priority",
+          "positive-testing",
+          "sdlc-agent-automation",
+          "validation-test"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-69",
+      "name": "Handle telemetry data older than 7 days by downsampling",
+      "type": "TestCase",
+      "description": "Objective: To verify the system efficiently manages storage costs by downsampling telemetry data older than 7 days.\n\nPreconditions: Telemetry data streams are active and downsampling rules are configured.\n\nTest Steps:\n\n* Start telemetry data streams.\n* Monitor the pipeline for data ingestion.\n* Verify data older than 7 days is downsampled.\n* Check the database for downsampled data.\n* Validate the system logs for successful downsampling operations.\n\nPostconditions: Downsampled data is stored in the database. System logs confirm successful downsampling operations.\n\nExpected Result: Telemetry data older than 7 days is successfully downsampled to manage storage costs.\n\nBDD:\n\nBackground: Given telemetry data streams are active and downsampling rules are configured\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Downsample telemetry data older than 7 days\n\nScenario Detail: Given telemetry data streams are active\nWhen data is older than 7 days\nThen it should be downsampled to manage storage costs.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "database-test",
+          "edge-case",
+          "functional-test",
+          "high-priority",
+          "sdlc-agent-automation"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-70",
+      "name": "Simulate high-frequency data ingestion to test pipeline performance",
+      "type": "TestCase",
+      "description": "Objective: To test the pipeline's performance under extreme conditions by simulating high-frequency data ingestion.\n\nPreconditions: Telemetry data streams are active and the pipeline is configured for high-frequency data ingestion.\n\nTest Steps:\n\n* Simulate high-frequency data ingestion from 5,000 chargers.\n* Monitor the pipeline for data processing.\n* Verify the pipeline handles the simulated data without failures.\n* Check for any performance bottlenecks.\n* Validate the system logs for successful data processing.\n\nPostconditions: System logs confirm successful data processing under extreme conditions. No errors or failures are reported.\n\nExpected Result: The pipeline handles high-frequency data ingestion without failures or performance bottlenecks.\n\nBDD:\n\nBackground: Given telemetry data streams are active and the pipeline is configured for high-frequency data ingestion\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Test pipeline performance under high-frequency data ingestion\n\nScenario Detail: Given telemetry data streams are active\nWhen high-frequency data is ingested\nThen the pipeline should handle the data without failures.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "critical-test",
+          "edge-case",
+          "performance-test",
+          "sdlc-agent-automation",
+          "validation-test"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-71",
+      "name": "Verify system behavior when telemetry data contains invalid values",
+      "type": "TestCase",
+      "description": "Objective: To ensure the system handles invalid telemetry data gracefully without affecting overall pipeline operations.\n\nPreconditions: Telemetry data streams are active and validation rules are configured.\n\nTest Steps:\n\n* Start telemetry data streams.\n* Inject invalid telemetry data into the pipeline.\n* Monitor the pipeline for data processing.\n* Verify the system rejects invalid data.\n* Check the system logs for error messages related to invalid data.\n\nPostconditions: System logs confirm invalid data was rejected. Pipeline operations continue without disruptions.\n\nExpected Result: The system rejects invalid telemetry data and logs appropriate error messages without affecting overall pipeline operations.\n\nBDD:\n\nBackground: Given telemetry data streams are active and validation rules are configured\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Handle invalid telemetry data gracefully\n\nScenario Detail: Given telemetry data streams are active\nWhen invalid data is ingested\nThen the system should reject the data and log appropriate error messages.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "critical-test",
+          "functional-test",
+          "negative-testing",
+          "sdlc-agent-automation",
+          "validation-test"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-72",
+      "name": "Test pipeline scalability with additional chargers",
+      "type": "TestCase",
+      "description": "Objective: To verify the pipeline's scalability by adding more chargers beyond the initial 5,000.\n\nPreconditions: Telemetry data streams are active and the pipeline is configured for scalability.\n\nTest Steps:\n\n* Start telemetry data streams from 5,000 chargers.\n* Add additional chargers to the pipeline.\n* Monitor the pipeline for data ingestion and processing.\n* Verify the pipeline handles the increased data load.\n* Check for any performance bottlenecks or failures.\n\nPostconditions: System logs confirm successful data processing with additional chargers. No errors or failures are reported.\n\nExpected Result: The pipeline scales to handle additional chargers without failures or performance bottlenecks.\n\nBDD:\n\nBackground: Given telemetry data streams are active and the pipeline is configured for scalability\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Test pipeline scalability with additional chargers\n\nScenario Detail: Given telemetry data streams are active\nWhen additional chargers are added\nThen the pipeline should scale to handle the increased data load.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "edge-case",
+          "high-priority",
+          "performance-test",
+          "sdlc-agent-automation",
+          "validation-test"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-73",
+      "name": "Verify system behavior during network interruptions",
+      "type": "TestCase",
+      "description": "Objective: To test the system's resilience and recovery during network interruptions affecting telemetry data streams.\n\nPreconditions: Telemetry data streams are active and the pipeline is configured for resilience.\n\nTest Steps:\n\n* Start telemetry data streams.\n* Simulate network interruptions affecting data streams.\n* Monitor the pipeline for data processing.\n* Verify the system resumes normal operation after the interruptions.\n* Check the system logs for error messages and recovery actions.\n\nPostconditions: System logs confirm recovery actions were successful. No data loss or failures are reported.\n\nExpected Result: The system resumes normal operation after network interruptions without data loss or failures.\n\nBDD:\n\nBackground: Given telemetry data streams are active and the pipeline is configured for resilience\n\nFeature: Feature: Scalable data pipeline for real-time telemetry ingestion\n\nScenario:\n\nScenario Title: Test system resilience during network interruptions\n\nScenario Detail: Given telemetry data streams are active\nWhen network interruptions occur\nThen the system should resume normal operation without data loss.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "critical-test",
+          "edge-case",
+          "resilience-test",
+          "sdlc-agent-automation",
+          "validation-test"
+        ],
+        "belongs_to_user_story": "",
+        "test_steps": []
+      }
+    },
+    {
+      "id": "CAD-74",
+      "name": "AI-Driven Predictive Maintenance for Charging Infrastructure",
+      "type": "Epic",
+      "description": "This epic focuses on developing an AI-driven predictive maintenance system for a network of 5,000 electric vehicle chargers. The current reactive maintenance approach is costly, with $2M annually spent on emergency truck rolls and SLA compliance issues. The proposed system will leverage telemetry data, machine learning (ML) models, and dashboards to predict failures, assign risk scores, and automate ticketing. Target users include Network Operations Center (NOC) staff, field technicians, and operations managers. The system will include configurable risk thresholds, explainable AI predictions, and a feedback loop for continuous improvement. A six-month pilot in the Southwest region will validate the system before a phased network-wide rollout. Success metrics include a 25% reduction in emergency dispatches, a 15% improvement in Mean Time to Repair (MTTR), and a false positive rate under 15%. Strategic alignment includes cost savings, operational efficiency, and competitive differentiation through improved uptime.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "ai-ml-integration",
+          "core-feature",
+          "high-priority",
+          "iot-predictive-maintenance",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-75",
+      "name": "Telemetry Data Ingestion and Processing",
+      "type": "Feature",
+      "description": "Develop a robust telemetry data ingestion pipeline to collect, process, and store data from 5,000 electric vehicle chargers. This includes capturing voltage, current, temperature, fault codes, and session metadata at a frequency of 1Hz. The system should support downsampling for archival purposes and ensure data quality for AI model training.\n\nTech Considerations:\n\n* Use a time-series database like InfluxDB or TimescaleDB for efficient storage and querying of high-frequency telemetry data.\n* Implement MQTT (Message Queuing Telemetry Transport) for real-time data streaming from IoT devices.\n* Design a scalable data pipeline using Apache Kafka for message queuing and Apache Spark for real-time processing.\n* Ensure data retention policies and archival strategies to manage storage costs.\n* Incorporate data validation and cleansing mechanisms to ensure high-quality inputs for AI models.\n* Implement encryption protocols like HTTPS for secure data transmission.\n* Test the pipeline for performance under peak loads to handle 7-8 million data points per day.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "core-feature",
+          "iot-data-ingestion",
+          "scalable",
+          "sdlc-agent-automation"
+        ]
+      }
+    },
+    {
+      "id": "CAD-76",
+      "name": "As a backend engineer, I want to design a scalable telemetry data ingestion pipeline for 5,000 chargers",
+      "type": "UserStory",
+      "description": "As a backend engineer, I want to design a scalable telemetry data ingestion pipeline for 5,000 electric vehicle chargers so that the system can handle high-frequency data collection and processing efficiently. The pipeline should support real-time data streaming, ensure data quality, and manage storage costs effectively. This will enable the AI models to receive high-quality inputs for accurate predictions and ensure the system's reliability under peak loads.\n\nAcceptance Criteria:\n\n* Given 5,000 chargers streaming data at 1Hz, when the pipeline is deployed, then it should handle 7-8 million data points per day without performance degradation.\n* Given a charger sends telemetry data, when the data is received, then it should be stored in a time-series database like InfluxDB or TimescaleDB.\n* Given the pipeline processes data, when data quality issues are detected, then it should log errors and flag the data for review.\n* Given the system is under peak load, when performance is tested, then it should maintain a response time under 500ms for data ingestion.\n* Given the pipeline is operational, when data is older than the retention policy, then it should be archived or downsampled to manage storage costs.\n* Given the pipeline is deployed, when data is transmitted, then it should use HTTPS for secure communication.",
+      "attributes": {
+        "owner": "Digital Engineering",
+        "status": "To Do",
+        "priority": "Medium",
+        "labels": [
+          "backend",
+          "core-feature",
+          "iot-data-ingestion",
+          "scalable",
+          "sdlc-agent-automation"
+        ],
+        "acceptance_criteria": [
+          "* Given 5,000 chargers streaming data at 1Hz, when the pipeline is deployed, then it should handle 7-8 million data points per day without performance degradation.",
+          "* Given a charger sends telemetry data, when the data is received, then it should be stored in a time-series database like InfluxDB or TimescaleDB.",
+          "* Given the pipeline processes data, when data quality issues are detected, then it should log errors and flag the data for review.",
+          "* Given the system is under peak load, when performance is tested, then it should maintain a response time under 500ms for data ingestion.",
+          "* Given the pipeline is operational, when data is older than the retention policy, then it should be archived or downsampled to manage storage costs.",
+          "* Given the pipeline is deployed, when data is transmitted, then it should use HTTPS for secure communication."
+        ]
+      }
     }
   ],
   "edges": [
-    { "source": "EPIC-1", "relationship": "HAS_FEATURE", "target": "FEAT-1" },
-    { "source": "FEAT-1", "relationship": "HAS_USER_STORY", "target": "US-1" },
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-1" },
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-2" },
-    { "source": "TC-1", "relationship": "HAS_DEFECT", "target": "BUG-1" },
-    { "source": "EPIC-2", "relationship": "HAS_FEATURE", "target": "FEAT-2" },
-    { "source": "FEAT-2", "relationship": "HAS_USER_STORY", "target": "US-2" },
-    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-3" },
-    { "source": "TC-3", "relationship": "HAS_DEFECT", "target": "BUG-2" },
-    { "source": "EPIC-3", "relationship": "HAS_FEATURE", "target": "FEAT-3" },
-    { "source": "FEAT-3", "relationship": "HAS_USER_STORY", "target": "US-3" },
-    { "source": "US-3", "relationship": "HAS_TEST_CASE", "target": "TC-4" },
-    { "source": "TC-4", "relationship": "HAS_DEFECT", "target": "BUG-3" }
+    {
+      "source": "CAD-1",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-2",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-2",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-3",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-2",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-4",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-5",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-6",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-6",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-7",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-6",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-8",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-6",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-9",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-6",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-10",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-6",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-11",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-27",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-28",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-28",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-29",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-50",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-51",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-52",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-53",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-53",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-54",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-53",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-55",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-56",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-57",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-57",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-58",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-61",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-62",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-62",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-63",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-74",
+      "relationship": "HAS_FEATURE",
+      "target": "CAD-75",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-75",
+      "relationship": "HAS_USER_STORY",
+      "target": "CAD-76",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-58",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-59",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-58",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-60",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-71",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-68",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-72",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-70",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-67",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-66",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-73",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-65",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-64",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-63",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-69",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-29",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-30",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-29",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-31",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-29",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-32",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-29",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-33",
+      "attributes": {}
+    },
+    {
+      "source": "CAD-29",
+      "relationship": "HAS_TEST_CASE",
+      "target": "CAD-34",
+      "attributes": {}
+    }
   ]
 }
