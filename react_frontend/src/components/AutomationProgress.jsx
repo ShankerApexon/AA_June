@@ -20,9 +20,9 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
   const pollTimeoutRef = useRef(null)
   const isCompletedRef = useRef(false)
   const pollCountRef = useRef(0)
-  const maxPollsRef = useRef(300)
+  const maxPollsRef = useRef(900)
   const startTimeRef = useRef(null)
-  const maxPollingDuration = 600000
+  const maxPollingDuration = 1800000
 
   const agentConfig = {
     ui_reader: {
@@ -493,12 +493,12 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
             <div
               key={agentKey}
               className={`rounded-lg p-4 border-2 transition-all duration-300 ${isRunning
-                  ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-300 ring-opacity-50 animate-pulse'
-                  : agentStatus === 'completed'
-                    ? `${config.color} border-green-500`
-                    : agentStatus === 'failed'
-                      ? `${config.color} border-red-500 bg-red-50`
-                      : `${config.color} border-gray-300`
+                ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-300 ring-opacity-50 animate-pulse'
+                : agentStatus === 'completed'
+                  ? `${config.color} border-green-500`
+                  : agentStatus === 'failed'
+                    ? `${config.color} border-red-500 bg-red-50`
+                    : `${config.color} border-gray-300`
                 }`}
             >
               <div className="flex items-center justify-between mb-2">

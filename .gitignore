@@ -103,11 +103,8 @@ logs/session_*.log
 *.pyc
 *.pyo
 *.pyd
-<<<<<<< HEAD
-backend/generated_artifacts
-=======
+
 backend/generated_artifacts/
->>>>>>> 5201e4053bfb9f04f806925dd7932c5508bbaf94
 # Test output and generated test files
 backend/test/
 backend/test-output-*.zip
@@ -126,3 +123,7 @@ stop_servers.py
 to_delete*
 playwright_agents_test*
 data*
+
+
+/mcp-playwright-service/
+/backend/services/generated_artifacts/

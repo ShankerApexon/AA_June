@@ -1,7 +1,10 @@
 import asyncio
 import base64
 import json
+import os
+import re
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -43,6 +46,14 @@ async def run_workflow_background(
     file_name: str,
     workflow_state: WorkflowState
 ):
+    framework = initial_state.get("framework", "")
+
+    if framework == "playwright":
+        await _run_playwright_docx_background(
+            initial_state, session_id, file_name, workflow_state
+        )
+        return
+
     try:
         app = get_workflow_app(agents=["ui_reader", "generator", "script_evaluator", "reporter"])
         final_state = await app.ainvoke(initial_state)
@@ -64,7 +75,6 @@ async def run_workflow_background(
         base_name = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
         zip_file_name = f"{base_name}.zip"
         
-        import re
         safe_zip_name = re.sub("[^\\w\\-_.]", "_", zip_file_name)
         if not safe_zip_name.endswith(".zip"):
             safe_zip_name += ".zip"
@@ -80,6 +90,71 @@ async def run_workflow_background(
         log.error(f"Error in background workflow: {e}", exc_info=True)
         workflow_state.update_status("failed")
         workflow_results[session_id] = {"status": "failed", "error": str(e)}
+
+
+async def _run_playwright_docx_background(
+    initial_state: dict,
+    session_id: str,
+    file_name: str,
+    workflow_state: WorkflowState,
+):
+    from services.playwright_docx_flow.main import run_playwright_docx_flow
+
+    tmp_path: Optional[str] = None
+    try:
+        file_buffer: bytes = initial_state["document_file"]
+        application_url: str = initial_state.get("application_url") or ""
+
+        if not application_url:
+            raise ValueError("application_url is required for the Playwright docx flow")
+
+        suffix = Path(file_name).suffix or ".docx"
+        stem = Path(file_name).stem
+
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=suffix, prefix=f"{stem}_")
+        with os.fdopen(tmp_fd, "wb") as f:
+            f.write(file_buffer)
+        log.info(f"Saved uploaded docx to temp path: {tmp_path}")
+
+        result = await run_playwright_docx_flow(tmp_path, application_url, workflow_state)
+
+        if result.get("status") != "completed":
+            error_msg = result.get("error") or "Playwright docx flow did not complete"
+            log.error(f"Playwright docx flow failed: {error_msg}")
+            workflow_state.update_status("failed")
+            workflow_results[session_id] = {"status": "failed", "error": error_msg}
+            return
+
+        zip_path = result.get("zip_path", "")
+        if not zip_path or not os.path.exists(zip_path):
+            raise FileNotFoundError(f"ZIP not found at: {zip_path}")
+
+        with open(zip_path, "rb") as f:
+            zip_data = f.read()
+
+        base_name = stem
+        safe_zip_name = re.sub("[^\\w\\-_.]", "_", f"{base_name}.zip")
+        if not safe_zip_name.endswith(".zip"):
+            safe_zip_name += ".zip"
+
+        workflow_state.update_status("completed")
+        workflow_results[session_id] = {
+            "status": "completed",
+            "zip_data": zip_data,
+            "zip_file_name": safe_zip_name,
+        }
+        log.info(f"Playwright docx workflow {session_id} completed — ZIP: {safe_zip_name}")
+
+    except Exception as e:
+        log.error(f"Error in Playwright docx background workflow: {e}", exc_info=True)
+        workflow_state.update_status("failed")
+        workflow_results[session_id] = {"status": "failed", "error": str(e)}
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
 
 
 @router.post("/start")

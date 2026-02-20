@@ -1443,5 +1443,40 @@
     ],
     "username": "Admin",
     "timestamp": "2026-02-16T20:37:27.140716"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 10,
+    "user_story_id": "US_202602201453421",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative",
+      "Edge Case"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-20T14:54:37.809035"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602201504131",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional",
+      "UI/UX",
+      "API"
+    ],
+    "sub_types": [
+      "Positive"
+    ],
+    "username": "Admin",
+    "timestamp": "2026-02-20T15:05:01.806926"
   }
 ]
