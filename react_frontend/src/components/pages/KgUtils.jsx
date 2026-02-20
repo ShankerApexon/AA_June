@@ -1,32 +1,53 @@
 // src/kg/KGUtils.jsx
-// All the pure logic in one place: parsers, model builder, selectors
+// Utilities to build a UI model from KG API responses and provide selectors.
 
-/** ---------------------------
- * Parsers (APIGRAPH -> Buckets)
- * --------------------------- */
+// -------------------------------------------------------------
+// Small helpers
+// -------------------------------------------------------------
+function decodeHtmlEntities(s = '') {
+  if (!s || typeof s !== 'string') return s
+  return s
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+}
 
-/** Returns true if the line is a bullet item. */
+function normalizeStringArray(arr) {
+  if (!Array.isArray(arr)) return []
+  const seen = new Set()
+  const out = []
+  for (const raw of arr) {
+    const val = decodeHtmlEntities(
+      (typeof raw === 'string' ? raw : (raw?.title || raw?.name || '')).trim()
+    )
+    if (!val) continue
+    const key = val.toLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      out.push(val)
+    }
+  }
+  return out
+}
+
+// -------------------------------------------------------------
+// TEXT parsing (graph_context) -> buckets
+// -------------------------------------------------------------
 export function isBullet(line) {
   const t = (line || '').trim()
   return t.startsWith('• ') || t.startsWith('- ') || t.startsWith('* ')
 }
-
-/** Removes the bullet prefix from a line. */
 export function stripBullet(line) {
   return (line || '').trim().replace(/^([•\-\*]\s+)/, '').trim()
 }
-
-/** Returns true if the line is a numbered list item (e.g., "1. Step"). */
 export function isNumbered(line) {
   return /^\s*\d+\.\s+/.test(line || '')
 }
-
-/** Removes the leading numbering from a line. */
 export function stripNumber(line) {
   return (line || '').replace(/^\s*\d+\.\s+/, '').trim()
 }
-
-/** Skip meta/count lines inside sections (e.g., "Total: 1" or "1"). */
 function isCountMetaLine(line) {
   const t = (line || '').trim()
   if (!t) return false
@@ -34,27 +55,17 @@ function isCountMetaLine(line) {
   if (/^\d+$/.test(t)) return true
   return false
 }
-
-/** Normalizes section header lines to section keys. */
 export function normalizeSectionName(line) {
   const lower = (line || '').toLowerCase().trim()
-  // Accept "Epic" and "Epic: ..."
   if (lower === 'epic' || lower.startsWith('epic:')) return 'epic'
-  if (lower.startsWith('features')) return 'features'
-  if (lower.startsWith('feature')) return 'features'
-  if (lower.startsWith('user stories')) return 'userStories'
-  if (lower.startsWith('user story')) return 'userStories'
-  if (lower.startsWith('test cases')) return 'testCases'
-  if (lower.startsWith('test case')) return 'testCases'
+  if (lower.startsWith('features') || lower.startsWith('feature')) return 'features'
+  if (lower.startsWith('user stories') || lower.startsWith('user story')) return 'userStories'
+  if (lower.startsWith('test cases') || lower.startsWith('test case')) return 'testCases'
   if (lower.startsWith('test steps')) return 'testSteps'
-  if (lower.startsWith('defects')) return 'defects'
-  if (lower.startsWith('defect')) return 'defects'
+  if (lower.startsWith('defects') || lower.startsWith('defect')) return 'defects'
   return null
 }
 
-/**
- * Parses the raw graph context text into buckets (epicTitle, features, userStories, etc.)
- */
 export function parseGraphContextToBuckets(text) {
   const lines = (text || '').split('\n')
   const buckets = {
@@ -65,76 +76,64 @@ export function parseGraphContextToBuckets(text) {
     testSteps: [],
     defects: [],
   }
-  let currentSection = null
+  let current = null
 
   for (const raw of lines) {
-    const line = (raw || '').trim()
+    const line = decodeHtmlEntities((raw || '').trim())
     if (!line) continue
 
-    const maybeSection = normalizeSectionName(line)
-    if (maybeSection) {
-      currentSection = maybeSection
-      // Inline epic title e.g. "Epic: My epic"
-      if (currentSection === 'epic') {
-        const title = line.split(':').slice(1).join(':').trim()
-        if (title) buckets.epicTitle = title
+    const maybe = normalizeSectionName(line)
+    if (maybe) {
+      current = maybe
+      if (current === 'epic') {
+        const t = line.split(':').slice(1).join(':').trim()
+        if (t) buckets.epicTitle = decodeHtmlEntities(t)
       }
       continue
     }
 
-    if (!currentSection) continue
-
-    // Avoid counting obvious totals/bare numbers inside sections
+    if (!current) continue
     if (isCountMetaLine(line)) continue
 
-    if (currentSection === 'epic') {
-      // Capture epic title lines like "Epic: ..." or "Epic Title: ..." or "Title: ..."
+    if (current === 'epic') {
       const lower = line.toLowerCase()
       if (!buckets.epicTitle) {
-        if (lower.startsWith('epic:')) {
+        if (lower.startsWith('epic:') || /^(epic\s+title|title)\s*:/i.test(line)) {
           const t = line.split(':').slice(1).join(':').trim()
-          if (t) buckets.epicTitle = t
-        } else if (/^(epic\s+title|title)\s*:/i.test(line)) {
-          const t = line.split(':').slice(1).join(':').trim()
-          if (t) buckets.epicTitle = t
+          if (t) buckets.epicTitle = decodeHtmlEntities(t)
         }
       }
-    } else if (currentSection === 'features') {
-      if (isBullet(line)) buckets.features.push(stripBullet(line))
-      else if (line) buckets.features.push(line)
-    } else if (currentSection === 'userStories') {
-      if (isBullet(line)) buckets.userStories.push(stripBullet(line))
-      else if (line) buckets.userStories.push(line)
-    } else if (currentSection === 'testCases') {
-      if (isBullet(line)) buckets.testCases.push(stripBullet(line))
-      else if (line) buckets.testCases.push(line)
-    } else if (currentSection === 'testSteps') {
+    } else if (current === 'features') {
+      buckets.features.push(isBullet(line) ? stripBullet(line) : line)
+    } else if (current === 'userStories') {
+      buckets.userStories.push(isBullet(line) ? stripBullet(line) : line)
+    } else if (current === 'testCases') {
+      buckets.testCases.push(isBullet(line) ? stripBullet(line) : line)
+    } else if (current === 'testSteps') {
       if (isNumbered(line)) buckets.testSteps.push(stripNumber(line))
-      else if (isBullet(line)) buckets.testSteps.push(stripBullet(line))
-      else if (line) buckets.testSteps.push(line)
-    } else if (currentSection === 'defects') {
-      if (isBullet(line)) buckets.defects.push(stripBullet(line))
-      else if (line) buckets.defects.push(line)
+      else buckets.testSteps.push(isBullet(line) ? stripBullet(line) : line)
+    } else if (current === 'defects') {
+      buckets.defects.push(isBullet(line) ? stripBullet(line) : line)
     }
   }
+
+  // Deduplicate/trim/decode
+  buckets.epicTitle   = decodeHtmlEntities((buckets.epicTitle || '').trim())
+  buckets.features    = normalizeStringArray(buckets.features)
+  buckets.userStories = normalizeStringArray(buckets.userStories)
+  buckets.testCases   = normalizeStringArray(buckets.testCases)
+  buckets.testSteps   = normalizeStringArray(buckets.testSteps)
+  buckets.defects     = normalizeStringArray(buckets.defects)
 
   return buckets
 }
 
-/** ---------------------------
- * Model Builder
- * --------------------------- */
-
-/**
- * Distribute user stories to features, only if features exist.
- * - NO fabrication (no default "General" feature or "Untitled User Story").
- */
+// -------------------------------------------------------------
+// Model Builder (no fabrication)
+// -------------------------------------------------------------
 export function distributeUserStoriesToFeatures(featureTitles, userStoryTitles) {
   const features = Array.isArray(featureTitles) ? featureTitles.filter(Boolean) : []
-  if (features.length === 0) {
-    // No features available -> return empty list
-    return []
-  }
+  if (features.length === 0) return []
 
   const result = features.map((ft, i) => ({
     id: `FEAT-${i + 1}`,
@@ -142,40 +141,67 @@ export function distributeUserStoriesToFeatures(featureTitles, userStoryTitles) 
     user_stories: [],
   }))
 
-  // Only distribute real user stories if provided
-  if (Array.isArray(userStoryTitles) && userStoryTitles.length > 0) {
-    userStoryTitles.forEach((ust, idx) => {
-      const fIdx = idx % result.length
-      result[fIdx].user_stories.push({
-        id: `US-${idx + 1}`,
-        title: ust || `User Story ${idx + 1}`,
-        description: '',
-        test_cases: [],
-      })
+  const stories = Array.isArray(userStoryTitles) ? userStoryTitles.filter(Boolean) : []
+  stories.forEach((ust, idx) => {
+    const fIdx = idx % result.length
+    result[fIdx].user_stories.push({
+      id: `US-${idx + 1}`,
+      title: ust || `User Story ${idx + 1}`,
+      description: '',
+      test_cases: [],
     })
-  }
+  })
 
   return result
 }
 
-/**
- * STRICT build: uses ONLY what backend provides (no inference, no defaults).
- * - If there are features, user stories attach under them (as provided).
- * - If there are NO features but "User Stories" exist, they become standalone user stories.
- * - Test cases attach ONLY if at least one user story exists (feature-attached or standalone).
- * - Steps alone do not fabricate test cases.
- */
-export function buildModelFromGraphContext(text) {
+/** Try to extract "As a/As an ..." phrase from TC line (only if inference is enabled) */
+function extractUserStoryFromTcLine(line) {
+  if (!line) return null
+  const t = String(line)
+
+  // Inline
+  let m = t.match(/\bAs\s+(?:a|an)\b[^|\t]{0,500}?(?=(?:\t| {2,}|\||$))/i)
+  if (m && m[0]) return m[0].trim()
+
+  // Split and scan
+  const cols = t.split(/\t+|\s{2,}|\s?\|\s?/).map(c => c.trim()).filter(Boolean)
+  for (const col of cols) {
+    const mm = col.match(/\bAs\s+(?:a|an)\b.{0,500}$/i)
+    if (mm && mm[0]) return mm[0].trim()
+  }
+  return null
+}
+
+/** TEXT path builder (fallback) */
+export function buildModelFromGraphContext(text, opts = {}) {
+  const { inferUserStoriesFromTC = false } = opts
   const b = parseGraphContextToBuckets(text)
   const epicTitle = (b.epicTitle || '').trim()
-
-  // 1) Build feature-attached stories (no defaults)
   const features = distributeUserStoriesToFeatures(b.features, b.userStories)
 
-  // 2) Build standalone user stories ONLY if there are user stories in backend and no features
+  const tcTitles = Array.isArray(b.testCases) ? b.testCases : []
+  const steps    = Array.isArray(b.testSteps) ? b.testSteps : []
+
+  let inferredUserStories = []
+  if (inferUserStoriesFromTC && !(Array.isArray(b.userStories) && b.userStories.length > 0)) {
+    const inferredSet = new Map()
+    tcTitles.forEach(line => {
+      const us = extractUserStoryFromTcLine(line)
+      if (us && !inferredSet.has(us)) inferredSet.set(us, true)
+    })
+    inferredUserStories = Array.from(inferredSet.keys())
+  }
+
   const standalone_user_stories = []
-  if ((!features || features.length === 0) && Array.isArray(b.userStories) && b.userStories.length > 0) {
-    b.userStories.forEach((ust, idx) => {
+  const shouldUseStandalone =
+    (!features || features.length === 0) &&
+    ((Array.isArray(b.userStories) && b.userStories.length > 0) ||
+      (inferUserStoriesFromTC && inferredUserStories.length > 0))
+
+  if (shouldUseStandalone) {
+    const source = (Array.isArray(b.userStories) && b.userStories.length > 0) ? b.userStories : inferredUserStories
+    source.forEach((ust, idx) => {
       standalone_user_stories.push({
         id: `US-${idx + 1}`,
         title: ust || `User Story ${idx + 1}`,
@@ -185,95 +211,196 @@ export function buildModelFromGraphContext(text) {
     })
   }
 
-  // 3) Attach test cases ONLY if we have user stories (feature-attached or standalone)
-  const tcTitles = Array.isArray(b.testCases) ? b.testCases : []
-  const steps = Array.isArray(b.testSteps) ? b.testSteps : []
-
   const featureStories = []
   features.forEach(f => (f.user_stories || []).forEach(us => featureStories.push(us)))
 
-  const attachTargets = featureStories.length > 0
-    ? featureStories
-    : (standalone_user_stories.length > 0 ? standalone_user_stories : [])
+  const targets =
+    featureStories.length > 0 ? featureStories :
+    standalone_user_stories.length > 0 ? standalone_user_stories : []
 
-  if (attachTargets.length > 0 && tcTitles.length > 0) {
+  if (targets.length > 0 && tcTitles.length > 0) {
+    const byTitle = new Map(targets.map(s => [(s.title || '').toLowerCase(), s]))
     tcTitles.forEach((tct, idx) => {
-      const sIdx = idx % attachTargets.length
-      attachTargets[sIdx].test_cases.push({
+      let target = null
+      if (inferUserStoriesFromTC) {
+        const extracted = extractUserStoryFromTcLine(tct)
+        if (extracted) target = byTitle.get(extracted.toLowerCase()) || null
+      }
+      if (!target) target = targets[idx % targets.length]
+      target.test_cases.push({
         id: `TC-${idx + 1}`,
         title: tct || `Test Case ${idx + 1}`,
         description: '',
         priority: '',
         type: '',
         sub_type: '',
-        // Only the first TC gets steps if provided; do not fabricate TCs from steps alone
         steps: (idx === 0 && steps.length > 0) ? steps : [],
       })
     })
   }
-  // If only steps exist but no TC titles and no stories, do nothing (no fabrication).
 
-  // 4) Build defects and try to link to any test case (feature or standalone)
-  const allStoriesForLinking = [...featureStories, ...standalone_user_stories]
-  const defects = (b.defects || []).map((d, i) => {
-    const lower = (d || '').toLowerCase()
-    let linkedId
-    for (const st of allStoriesForLinking) {
-      for (const tc of st.test_cases || []) {
-        if (lower && tc.title && lower.includes(tc.title.toLowerCase().slice(0, 8))) {
-          linkedId = tc.id
-          break
-        }
-      }
-      if (linkedId) break
-    }
-    return {
+  const epicTitleStr = epicTitle ? `Epic: ${epicTitle}` : ''
+  return {
+    requirement_title: epicTitle,
+    epic: { id: 'EPIC-1', title: epicTitleStr, description: '', features },
+    standalone_user_stories,
+    defects: (b.defects || []).map((d, i) => ({
       id: `BUG-${i + 1}`,
       title: d || `Defect ${i + 1}`,
       severity: '',
-      linked_tc_id: linkedId,
-    }
-  })
+      linked_tc_id: undefined,
+    })),
+  }
+}
 
-  const epicTitleStr = epicTitle ? `Epic: ${epicTitle}` : ''
+/** STRUCTURED path builder (backend graph) */
+export function buildModelFromStructuredGraph(graph, opts = {}) {
+  const { inferUserStoriesFromTC = false } = opts
+
+  // epic can be string or object
+  const epicTitle = (typeof graph?.epic === 'string')
+    ? decodeHtmlEntities(graph.epic.trim())
+    : decodeHtmlEntities((graph?.epic?.title || graph?.epic?.name || '').trim())
+
+  const featureTitles = normalizeStringArray(graph?.features)
+
+  // Some payloads echo the feature title in user_stories; filter duplicate titles
+  const allUserStoryTitles = normalizeStringArray(graph?.user_stories)
+  const featureSet = new Set(featureTitles.map(t => t.toLowerCase()))
+  const userStoryTitles = allUserStoryTitles.filter(t => !featureSet.has(t.toLowerCase()))
+
+  const tcItems  = Array.isArray(graph?.test_cases) ? graph.test_cases : []
+  const tcTitles = tcItems.map(t => decodeHtmlEntities(
+    typeof t === 'string' ? t : (t?.title || t?.name || '')
+  ).trim()).filter(Boolean)
+
+  const stepsFromGraph = Array.isArray(graph?.test_steps) ? normalizeStringArray(graph.test_steps) : []
+
+  const features = distributeUserStoriesToFeatures(featureTitles, userStoryTitles)
+
+  const standalone_user_stories = []
+  if ((!features || features.length === 0) && userStoryTitles.length > 0) {
+    userStoryTitles.forEach((ust, idx) => {
+      standalone_user_stories.push({
+        id: `US-${idx + 1}`,
+        title: ust,
+        description: '',
+        test_cases: [],
+      })
+    })
+  }
+
+  const featureStories = []
+  features.forEach(f => (f.user_stories || []).forEach(us => featureStories.push(us)))
+
+  const targets =
+    featureStories.length > 0 ? featureStories :
+    standalone_user_stories.length > 0 ? standalone_user_stories : []
+
+  if (targets.length > 0 && tcTitles.length > 0) {
+    const byTitle = new Map(targets.map(s => [(s.title || '').toLowerCase(), s]))
+    tcTitles.forEach((tct, idx) => {
+      let target = null
+      if (inferUserStoriesFromTC) {
+        const extracted = extractUserStoryFromTcLine(tct)
+        if (extracted) target = byTitle.get(extracted.toLowerCase()) || null
+      }
+      if (!target) target = targets[idx % targets.length]
+
+      const maybeSteps =
+        (typeof tcItems[idx] === 'object' && Array.isArray(tcItems[idx]?.test_steps))
+          ? normalizeStringArray(tcItems[idx].test_steps)
+          : []
+
+      target.test_cases.push({
+        id: `TC-${idx + 1}`,
+        title: tct || `Test Case ${idx + 1}`,
+        description: '',
+        priority: '',
+        type: '',
+        sub_type: '',
+        steps: maybeSteps.length > 0 ? maybeSteps : (idx === 0 ? stepsFromGraph : []),
+      })
+    })
+  }
+
+  const defects = Array.isArray(graph?.defects)
+    ? graph.defects.map((d, i) => {
+        const title = decodeHtmlEntities(
+          typeof d === 'object' ? (d.title || d.name || `Defect ${i + 1}`) : String(d)
+        )
+        return {
+          id: typeof d === 'object' ? (d.id || `BUG-${i + 1}`) : `BUG-${i + 1}`,
+          title,
+          severity: '',
+          linked_tc_id: undefined,
+        }
+      })
+    : []
 
   return {
     requirement_title: epicTitle,
     epic: {
-      id: 'EPIC-1',
-      title: epicTitleStr, // empty string if no epic title -> UI can hide Epic button
+      id: typeof graph?.epic === 'object' ? (graph?.epic?.id || 'EPIC-1') : 'EPIC-1',
+      title: epicTitle ? `Epic: ${epicTitle}` : '',
       description: '',
       features,
     },
-    // Standalone stories only when BACKEND provided user stories and no features were present
     standalone_user_stories,
     defects,
   }
 }
 
-/** ---------------------------
- * Selectors (Counts, Flattening)
- * --------------------------- */
+/** Preferred entry-point for UI */
+export function buildModelFromGraphPayload(payload, opts = {}) {
+  // Plain text fallback
+  if (typeof payload === 'string') {
+    return buildModelFromGraphContext(payload, opts)
+  }
 
-/**
- * Returns counts for Features, User Stories, Test Cases, and Defects.
- * - User Stories/Test Cases include BOTH feature-attached and standalone (backend-provided) items.
- * - If backend didn't provide user stories at all, counts for US/TC will be 0.
- */
+  const graph      = payload?.graph
+  const graphText  = payload?.graph_context
+
+  const hasStructuredData = graph && (
+    (Array.isArray(graph.user_stories) && graph.user_stories.length > 0) ||
+    (Array.isArray(graph.features) && graph.features.length > 0) ||
+    (Array.isArray(graph.test_cases) && graph.test_cases.length > 0) ||
+    (typeof graph.epic === 'string' ? !!graph.epic.trim() : !!(graph.epic && (graph.epic.title || graph.epic.name)))
+  )
+
+  if (hasStructuredData) {
+    return buildModelFromStructuredGraph(graph, opts)
+  }
+
+  if (typeof graphText === 'string' && graphText.trim().length > 0) {
+    return buildModelFromGraphContext(graphText, opts)
+  }
+
+  return {
+    requirement_title: '',
+    epic: { id: 'EPIC-1', title: '', description: '', features: [] },
+    standalone_user_stories: [],
+    defects: [],
+  }
+}
+
+// -------------------------------------------------------------
+// Selectors
+// -------------------------------------------------------------
 export function collectCountsFromModel(model) {
   const features = model?.epic?.features || []
   let userStories = 0
-  let testCases = 0
+  let testCases   = 0
 
   // Feature-attached
   features.forEach(f => {
     (f.user_stories || []).forEach(us => {
       userStories += 1
-      testCases += (us.test_cases || []).length
+      testCases   += (us.test_cases || []).length
     })
   })
 
-  // Standalone (backend-provided only in strict mode)
+  // Standalone
   const sus = model?.standalone_user_stories || []
   userStories += sus.length
   sus.forEach(us => {
@@ -284,14 +411,39 @@ export function collectCountsFromModel(model) {
   return { features: features.length, userStories, testCases, defects }
 }
 
-/**
- * Flattens test cases into row objects, merging feature-attached and standalone stories.
- */
+export function collectUserStoriesForTable(model) {
+  const rows = []
+
+  // Feature-attached
+  ;(model?.epic?.features || []).forEach(f => {
+    ;(f.user_stories || []).forEach(us => {
+      rows.push({
+        id: us.id,
+        title: us.title,
+        featureTitle: f.title || '',
+        tcCount: (us.test_cases || []).length,
+      })
+    })
+  })
+
+  // Standalone
+  ;(model?.standalone_user_stories || []).forEach(us => {
+    rows.push({
+      id: us.id,
+      title: us.title,
+      featureTitle: '',
+      tcCount: (us.test_cases || []).length,
+    })
+  })
+
+  return rows
+}
+
 export function flattenTestCasesFromModel(model) {
   const rows = []
   const epic = model?.epic
 
-  // From feature-attached stories
+  // Feature-attached
   if (epic) {
     ;(epic.features || []).forEach(f => {
       ;(f.user_stories || []).forEach(us => {
@@ -316,15 +468,14 @@ export function flattenTestCasesFromModel(model) {
     })
   }
 
-  // From standalone stories (no feature)
-  const sus = model?.standalone_user_stories || []
-  sus.forEach(us => {
+  // Standalone
+  ;(model?.standalone_user_stories || []).forEach(us => {
     ;(us.test_cases || []).forEach(tc => {
       rows.push({
         epic_id: epic?.id || '',
         epic_title: epic?.title || '',
-        feature_id: '', // no feature
-        feature_title: '', // no feature
+        feature_id: '',
+        feature_title: '',
         user_story_id: us.id,
         user_story_title: us.title,
         test_case_id: tc.id,
@@ -341,54 +492,16 @@ export function flattenTestCasesFromModel(model) {
   return rows
 }
 
-/**
- * Collect defects with resolved links to test case/user story/feature titles.
- */
 export function collectDefectsWithLinksFromModel(model) {
   const tcs = flattenTestCasesFromModel(model)
-  const mapById = new Map(tcs.map(r => [r.test_case_id, r]))
+  const byId = new Map(tcs.map(r => [r.test_case_id, r]))
   return (model?.defects || []).map(d => ({
     id: d.id,
     title: d.title,
     severity: d.severity || '',
     linked_tc_id: d.linked_tc_id,
-    linked_tc_title: mapById.get(d.linked_tc_id)?.test_case_title || '—',
-    linked_us_title: mapById.get(d.linked_tc_id)?.user_story_title || '—',
-    linked_feature_title: mapById.get(d.linked_tc_id)?.feature_title || '—',
+    linked_tc_title: byId.get(d.linked_tc_id)?.test_case_title || '—',
+    linked_us_title: byId.get(d.linked_tc_id)?.user_story_title || '—',
+    linked_feature_title: byId.get(d.linked_tc_id)?.feature_title || '—',
   }))
-}
-
-/**
- * Build unified rows for the "User Stories" table.
- * Returns: [{ id, title, featureTitle, tcCount }]
- * NOTE: In strict mode this only returns backend-provided stories (either feature-attached or standalone).
- */
-export function collectUserStoriesForTable(model) {
-  const rows = []
-
-  // Feature-attached stories
-  const features = model?.epic?.features || []
-  features.forEach(f => {
-    (f.user_stories || []).forEach(us => {
-      rows.push({
-        id: us.id,
-        title: us.title,
-        featureTitle: f.title || '',
-        tcCount: (us.test_cases || []).length,
-      })
-    })
-  })
-
-  // Standalone stories (backend-only; no inference)
-  const sus = model?.standalone_user_stories || []
-  sus.forEach(us => {
-    rows.push({
-      id: us.id,
-      title: us.title,
-      featureTitle: '',
-      tcCount: (us.test_cases || []).length,
-    })
-  })
-
-  return rows
 }
