@@ -78,9 +78,9 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           return 'Tests executed successfully'
         }
         return 'Evaluating scripts...'
-    case 'healer':
-      const healedCount = agentDetails.healed_tests ? agentDetails.healed_tests.length : 0
-      return healedCount > 0 ? `Healed ${healedCount} tests` : 'Healing completed'
+      case 'healer':
+        const healedCount = agentDetails.healed_tests ? agentDetails.healed_tests.length : 0
+        return healedCount > 0 ? `Healed ${healedCount} tests` : 'Healing completed'
       case 'reporter':
         const report = agentDetails.report || {}
         const stats = report.statistics || {}
@@ -101,8 +101,8 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
         return 'Generating test scripts...'
       case 'script_evaluator':
         return 'Evaluating scripts...'
-    case 'healer':
-      return 'Healing failing tests...'
+      case 'healer':
+        return 'Healing failing tests...'
       case 'reporter':
         return 'Generating reports...'
       default:
@@ -228,9 +228,9 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           setAgents({
             ui_reader: { status: 'idle', details: 'Waiting for workflow to start...' },
             generator: { status: 'idle', details: 'Waiting for execution...' },
-          script_evaluator: { status: 'idle', details: 'Waiting for execution...' },
-          healer: { status: 'idle', details: 'Waiting for execution...' },
-          reporter: { status: 'idle', details: 'Waiting for execution...' },
+            script_evaluator: { status: 'idle', details: 'Waiting for execution...' },
+            healer: { status: 'idle', details: 'Waiting for execution...' },
+            reporter: { status: 'idle', details: 'Waiting for execution...' },
           })
           if (isMounted && !isCompletedRef.current && sessionId) {
             pollTimeoutRef.current = setTimeout(pollStatus, 2000)
@@ -505,7 +505,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           return (
             <div
               key={agentKey}
-              className={`rounded-lg p-4 border-2 transition-all duration-300 ${isRunning
+              className={`flex flex-col h-[160px] overflow-hidden rounded-lg p-3 pt-4 border-2 transition-all duration-300 ${isRunning
                 ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-300 ring-opacity-50 animate-pulse'
                 : agentStatus === 'completed'
                   ? `${config.color} border-green-500`
@@ -514,26 +514,26 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
                     : `${config.color} border-gray-300`
                 }`}
             >
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">{config.icon}</span>
-                  <div>
-                    <div className="font-semibold text-gray-800">{config.name}</div>
-                    <div className="text-xs text-gray-600">{config.description}</div>
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-2xl flex-shrink-0">{config.icon}</span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-gray-800 truncate">{config.name}</div>
+                    <div className="text-xs text-gray-600 leading-tight line-clamp-2" title={config.description}>{config.description}</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 flex-shrink-0">
                   {getStatusIcon(agentStatus)}
-                  <span className="text-sm font-medium text-gray-700">
+                  <span className="text-sm font-medium text-gray-700 whitespace-nowrap">
                     {getStatusText(agentStatus)}
                   </span>
                 </div>
               </div>
 
-              <div className="transition-all duration-500">
+              <div className="transition-all duration-500 mt-auto">
                 {isRunning ? (
-                  <div className="mt-3 p-3 bg-blue-100 rounded border border-blue-200">
-                    <div className="flex items-center gap-3 text-blue-800 font-mono text-sm mb-2">
+                  <div className="mt-2 p-2 bg-blue-100 rounded border border-blue-200">
+                    <div className="flex items-center gap-3 text-blue-800 font-mono text-sm mb-1">
                       <div className="relative flex h-3 w-3 flex-shrink-0">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
@@ -554,7 +554,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
                   </div>
                 ) : (
                   agentDetails && (
-                    <div className="text-xs text-gray-600 mt-2 transition-opacity duration-300 line-clamp-3">
+                    <div className="text-xs text-gray-600 mt-2 transition-opacity duration-300 line-clamp-3 break-words overflow-hidden">
                       {agentDetails}
                     </div>
                   )
