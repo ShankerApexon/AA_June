@@ -1,7 +1,7 @@
 {
-  "total_test_cases": 720,
+  "total_test_cases": 725,
   "by_source": {
-    "paste": 482,
+    "paste": 487,
     "upload": 135,
     "jira": 0,
     "amplify": 100,
@@ -24,9 +24,9 @@
     "Healthcare": 10
   },
   "by_test_type": {
-    "Functional": 287,
-    "UI/UX": 70,
-    "API": 65,
+    "Functional": 301,
+    "UI/UX": 64,
+    "API": 64,
     "functional": 10,
     "integration": 10,
     "security": 10,
@@ -97,9 +97,25 @@
       "amplify": 0,
       "scripts": 8
     },
+    "2026-02-18": {
+      "test_cases": 10,
+      "paste": 10,
+      "upload": 0,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 0
+    },
+    "2026-02-19": {
+      "test_cases": 10,
+      "paste": 10,
+      "upload": 0,
+      "jira": 0,
+      "amplify": 0,
+      "scripts": 0
+    },
     "2026-02-20": {
-      "test_cases": 15,
-      "paste": 15,
+      "test_cases": 5,
+      "paste": 5,
       "upload": 0,
       "jira": 0,
       "amplify": 0,
@@ -107,5 +123,5 @@
     }
   },
   "first_activity_date": "2026-01-30",
-  "last_updated": "2026-02-20T15:05:01.806940"
+  "last_updated": "2026-02-20T18:50:58.074269"
 }

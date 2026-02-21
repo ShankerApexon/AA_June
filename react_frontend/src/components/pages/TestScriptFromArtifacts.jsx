@@ -605,11 +605,9 @@ export default function TestScriptFromArtifacts() {
                 </button>
 
                 <div className="mt-3">
-                  {kgFetched[i] && !hasData && (
-                    <div className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-4 py-3">
-                      No Additional context present for this input (ensure JSON with manual test cases to enrich KG).
-                    </div>
-                  )}
+                   {kgFetched && !kgLoading && !kgHasData && (
+  <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
+)}
 
                   {hasData && (
                     <>

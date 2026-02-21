@@ -1432,7 +1432,7 @@
     "type": "test_case_generation",
     "source": "paste",
     "count": 5,
-    "user_story_id": "US_202602162036161",
+    "user_story_id": "US_202602181630471",
     "domain": "Not Specified",
     "test_types": [
       "Functional"
@@ -1441,42 +1441,71 @@
       "Positive",
       "Negative"
     ],
-    "username": "Admin",
-    "timestamp": "2026-02-16T20:37:27.140716"
-  },
-  {
-    "type": "test_case_generation",
-    "source": "paste",
-    "count": 10,
-    "user_story_id": "US_202602201453421",
-    "domain": "Not Specified",
-    "test_types": [
-      "Functional",
-      "UI/UX"
-    ],
-    "sub_types": [
-      "Positive",
-      "Negative",
-      "Edge Case"
-    ],
-    "username": "Admin",
-    "timestamp": "2026-02-20T14:54:37.809035"
+    "username": "admin",
+    "timestamp": "2026-02-18T16:31:03.101307"
   },
   {
     "type": "test_case_generation",
     "source": "paste",
     "count": 5,
-    "user_story_id": "US_202602201504131",
+    "user_story_id": "US_202602181805571",
     "domain": "Not Specified",
     "test_types": [
-      "Functional",
-      "UI/UX",
-      "API"
+      "Functional"
     ],
     "sub_types": [
-      "Positive"
+      "Positive",
+      "Negative"
     ],
-    "username": "Admin",
-    "timestamp": "2026-02-20T15:05:01.806926"
+    "username": "admin",
+    "timestamp": "2026-02-18T18:06:11.360969"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602191120581",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "admin",
+    "timestamp": "2026-02-19T11:21:27.107919"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602191223411",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "admin",
+    "timestamp": "2026-02-19T12:23:58.238768"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602201850351",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "admin",
+    "timestamp": "2026-02-20T18:50:58.074269"
   }
 ]

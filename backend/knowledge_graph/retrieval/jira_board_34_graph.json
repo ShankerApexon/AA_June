@@ -1,0 +1,762 @@
+{
+  "nodes": [
+    {
+      "id": "PLAT-67",
+      "name": "Verify confirmation of successful data synchronization",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-66",
+      "name": "Verify system retry mechanism during synchronization failure",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-65",
+      "name": "Verify synchronization of urgent lab results from ACT-RT to LIMS without delay",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-64",
+      "name": "Verify synchronization of sample logistics data from ACT-LM to LIMS",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-63",
+      "name": "Verify real-time synchronization of patient enrollment data from ACT-MD to LIMS",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-62",
+      "name": "AI-Driven Predictive Maintenance Assistant for IoT and Digital Twin Systems",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-61",
+      "name": "Enable real-time data synchronization between LIMS and ACT modules for clinical trial workflows",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-60",
+      "name": "Real-Time Data Synchronization Between LIMS and ACT Modules",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-59",
+      "name": "Seamless Integration of LIMS with ACT Modules for Clinical Trials - Updated",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-58",
+      "name": "Verify recovery notification when station comes back online",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-57",
+      "name": "Verify default alert delivery when no notification preferences are set",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-56",
+      "name": "Verify push notification alert for station offline over one minute",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-55",
+      "name": "Verify failover mechanism for SMS alert delivery failure",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-54",
+      "name": "Verify real-time email alert for station offline over one minute",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-53",
+      "name": "Operational managers need real-time multi-channel alerts for stations offline over one minute to ensure quick action",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-52",
+      "name": "Alert system for offline stations",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-51",
+      "name": "Real-time monitoring of offline stations for service restoration",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-50",
+      "name": "As an operational staff, I want a real-time dashboard to monitor station statuses and offline durations.",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-49",
+      "name": "Real-time Station Status Monitoring",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-48",
+      "name": "Real-time monitoring of offline stations for service restoration",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-47",
+      "name": "As a site engineer, I want scalability to handle high-volume telemetry streams",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-46",
+      "name": "As an operations engineer, I want error handling for missing or corrupted telemetry data",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-45",
+      "name": "As a data engineer, I want a data normalization pipeline for consistent telemetry analysis",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-44",
+      "name": "As a platform engineer, I want a pluggable connector architecture for diverse protocol ingestion",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-43",
+      "name": "Multi-Protocol Data Ingestion and Normalization",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-42",
+      "name": "AI-Driven Root Cause Analysis for IoT and Digital Twin Systems",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-41",
+      "name": "Verify sorting by reasons for deferral works correctly",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-40",
+      "name": "As a shop manager, I want to view reasons for deferral in deferred services reports for better decision-making",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-39",
+      "name": "Deferred Services Report",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-38",
+      "name": "Enhancing Reporting Suite for Sharp Azure Pro with Advanced Features",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-37",
+      "name": "As a data engineer, I want to implement scalable time-series database for telemetry data storage and querying",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-36",
+      "name": "Telemetry Data Ingestion and Processing",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-35",
+      "name": "AI-Driven Predictive Maintenance for Charging Infrastructure",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-34",
+      "name": "As a content contributor, I want a style guide to ensure consistent tone across all destination summaries",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-33",
+      "name": "As a guest, I want to view concise destination summaries with local tips and fun facts for better insights",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-32",
+      "name": "As a content editor, I want to manage destination summaries with a lightweight CMS for quick updates",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-31",
+      "name": "General Overview Content Module",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-30",
+      "name": "Comprehensive Destination Experience Guide for Cruise Passengers",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-29",
+      "name": "As a passenger, I want to access concise destination summaries offline for seamless usability",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-28",
+      "name": "As a content editor, I want to manage destination summaries using a lightweight CMS for easy updates",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-27",
+      "name": "General Overview Content Module",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-26",
+      "name": "Comprehensive Destination Experience Guide for Cruise Passengers",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-25",
+      "name": "Verify audit log entry creation for a completed transaction",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-24",
+      "name": "As a compliance officer, I want detailed audit logging for all LIMS transactions to ensure regulatory adherence",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-23",
+      "name": "Compliance and Audit Logging for YPL and ZAT Standards",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-22",
+      "name": "Comprehensive Integration of LIMS with ACT Modules for Clinical Trials",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-21",
+      "name": "Verify real-time synchronization of patient enrollment data from ACT-MD to FTM and YPL",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-20",
+      "name": "As a clinical researcher, I want real-time synchronization of patient enrollment data across ACT-MD and external systems for seamless trial management.",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-19",
+      "name": "Real-Time Synchronization Between ACT Modules and External Systems",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-18",
+      "name": "Comprehensive LIMS Integration with ACT Ecosystem for Clinical Trials",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-17",
+      "name": "As an administrator, I want to monitor and log account lockout events for audit purposes.",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-16",
+      "name": "Account Lockout Mechanism",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-15",
+      "name": "Error message for invalid email or username",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-14",
+      "name": "Enforcing HTTPS for secure login",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-13",
+      "name": "Boundary test for maximum password length",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-12",
+      "name": "Validation error for empty required fields",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-11",
+      "name": "Successful JWT generation upon valid login",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-10",
+      "name": "API request with expired JWT",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-9",
+      "name": "Successful login using valid email and password",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-8",
+      "name": "Boundary test for JWT expiration time",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-7",
+      "name": "JWT includes user-specific claims for authorization",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-6",
+      "name": "Verify reasons for deferral are displayed in the deferred services report",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-5",
+      "name": "API request with invalid JWT",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-4",
+      "name": "As a user, I want to log in using email or username with secure password validation",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-3",
+      "name": "As a developer, I want to implement JWT-based authentication for secure and scalable login",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-2",
+      "name": "User Login Page with Email/Username Support",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-1",
+      "name": "Implement Secure and Scalable User Login System",
+      "type": "UserStory",
+      "description": "",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do",
+        "acceptance_criteria": []
+      }
+    },
+    {
+      "id": "PLAT-69",
+      "name": "False \"Failed\" Message on Successful ACT-LIMS Sync",
+      "type": "Defect",
+      "description": "DescriptionUpon completion of the ACT-LIMS data sync, the system triggers a red error modal stating: \"Error: Synchronization interrupted.\" However, backend verification and database queries confirm that 100% of the data records were successfully updated in both systems. The UI is failing to interpret the final success handshake from the LIMS API.Steps to ReproduceUpdate a set of records in the ACT Module (e.g., Patient Sample Data).Trigger the Manual Sync to LIMS.Observe the process until completion.Note the error message displayed at the end of the progress bar.Log into LIMS and verify if the data from Step 1 is present.Expected ResultThe system should display a Green Success Confirmation matching the actual state of the data transfer.Actual ResultThe system displays a Red Error Message: \"Synchronization failed. Please try again.\" despite the data being correctly synchronized.",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do"
+      }
+    },
+    {
+      "id": "PLAT-68",
+      "name": "Missing/Incorrect Sync Confirmation Message",
+      "type": "Defect",
+      "description": "Issue Summary: System fails to display a confirmation message upon successful completion of ACT-LIMS data synchronization.DescriptionThe system does not provide visual feedback or a confirmation message after the data synchronization process between ACT modules and LIMS reaches 100% completion. While data appears to have transferred successfully in the backend, the user remains on the sync screen without a \"Success\" notification, leading to uncertainty regarding the process status.Steps to ReproduceLog in to the ACT module.Navigate to the Data Integration/Sync settings.Initiate a synchronization with the LIMS system.Wait for the progress bar/process to reach completion.Observe the UI for a success notification or confirmation modal.Expected ResultThe system should display a clear confirmation message (e.g., \"Data synchronization completed successfully\") to inform the user that the process is finished.Actual ResultNo confirmation message is displayed. The screen either stays on the \"Processing\" state indefinitely or returns to the home dashboard without any status update.",
+      "attributes": {
+        "owner": "Karthikeyan",
+        "status": "To Do"
+      }
+    }
+  ],
+  "edges": []
+}
