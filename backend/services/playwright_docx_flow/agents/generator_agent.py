@@ -144,6 +144,12 @@ WAIT AND NAVIGATION RULES (CRITICAL):
 - After page.goto(), always add:
     await page.waitForLoadState('domcontentloaded');
 
+FORM INPUT AND VALUE RULES (CRITICAL):
+- When filling quantity fields or inputs, use `.fill()` without aggressively chaining extra asserts.
+- DO NOT add a `.toHaveValue` assertion *after* filling the field if the manual test step demands changing it.
+- CRITICAL: "Virtual gift card value" on the page (e.g., $25.00) is NOT an input box! It is plain text. The "Enter a quantity" box is for quantity, NOT gift card value.
+- If a test says "Verify virtual gift card value is not editable", simply verify the quantity input is present and the actual value text itself ($25.00) is a plain text element, NOT an input. DO NOT attempt to `.fill()` the gift card value.
+
 ASSERTION RULES (CRITICAL):
 - URL assertions MUST use regex, NEVER exact strings:
     await expect(page).toHaveURL(/gift-cards/);
@@ -246,6 +252,27 @@ def _postprocess_generated_code(code: str) -> str:
                         vis_match.group(2),
                         f"{vis_match.group(2)}.first()"
                     )
+                elif ".getBy" in locator_expr and ".first()" not in locator_expr:
+                    if "getByLabel(" not in locator_expr and "getByPlaceholder(" not in locator_expr:
+                        line = line.replace(
+                            vis_match.group(2),
+                            f"{vis_match.group(2)}.first()"
+                        )
+
+        act_match = action_pattern.search(line)
+        if act_match:
+            var_name = act_match.group(2)
+            if var_name in variable_locators:
+                line = line.replace(
+                    f"{var_name}{act_match.group(3)}",
+                    f"{var_name}.first(){act_match.group(3)}"
+                )
+
+        if "getBy" in line or "locator(" in line:
+            for action in [".click(", ".waitFor(", ".fill(", ".hover(", ".dblclick(", ".check(", ".uncheck("]:
+                if action in line and ".first()" + action not in line and "expect(" not in line:
+                    if "getByLabel" not in line and "getByPlaceholder" not in line:
+                        line = line.replace(action, ".first()" + action)
 
         final_lines.append(line)
 

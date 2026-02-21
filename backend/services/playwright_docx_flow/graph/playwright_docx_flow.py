@@ -40,7 +40,7 @@ def _notify(node_name: str, event: str, output: Optional[Dict[str, Any]] = None)
 async def _call_input_parser(state: PlaywrightDocxState) -> Dict[str, Any]:
     _notify("input_parser", "start")
     result = await process_input_parser(state)
-    _notify("input_parser", "complete")
+    _notify("input_parser", "complete", {"locator_map": result.get("locator_map", {})})
     return result
 
 
@@ -49,7 +49,7 @@ async def _call_generator(state: PlaywrightDocxState) -> Dict[str, Any]:
         return dict(state)
     _notify("generator", "start")
     result = await process_generator(state)
-    _notify("generator", "complete")
+    _notify("generator", "complete", {"destination_folder": result.get("output_dir", "tests")})
     return result
 
 
@@ -58,10 +58,21 @@ async def _call_evaluator(state: PlaywrightDocxState) -> Dict[str, Any]:
         return dict(state)
     _notify("evaluator", "start")
     result = await process_evaluator(state)
+    
+    tests = result.get("execution_results", [])
+    passed = sum(1 for t in tests if t.get("status") in ("passed", "expected"))
+    failed = sum(1 for t in tests if t.get("status") in ("failed", "unexpected", "timedOut"))
+    skipped = sum(1 for t in tests if t.get("status") == "skipped")
+
     eval_output = {
         "success": result.get("status") != "has_failures",
-        "execution_summary": result.get("execution_summary", {}),
+        "passed": passed,
+        "failed": failed,
+        "skipped": skipped,
+        "tests": tests,
         "failed_tests": result.get("failed_tests", []),
+        "errors": [t.get("error", "Test failed") for t in result.get("failed_tests", [])] if result.get("failed_tests") else [],
+        "evaluation_details": {"stdout": "Executed"}
     }
     _notify("evaluator", "complete", eval_output)
     return result
@@ -72,7 +83,7 @@ async def _call_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
         return dict(state)
     _notify("healer", "start")
     result = await process_healer(state)
-    _notify("healer", "complete")
+    _notify("healer", "complete", {"healed_tests": result.get("healed_tests", [])})
     return result
 
 
@@ -81,7 +92,12 @@ async def _call_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
         return dict(state)
     _notify("reporter", "start")
     result = await process_reporter(state)
-    _notify("reporter", "complete")
+    rep_output = {
+        "report": {
+            "statistics": result.get("execution_summary", {})
+        }
+    }
+    _notify("reporter", "complete", rep_output)
     return result
 
 
@@ -91,6 +107,7 @@ def _check_evaluator_result(state: PlaywrightDocxState) -> str:
         log.info("Evaluator found failures → routing to healer")
         return "healer"
     log.info("All tests passed → routing to reporter")
+    _notify("healer", "complete", {"healed_tests": [], "skipped": True, "details": "Skipped - no failures found"})
     return "reporter"
 
 

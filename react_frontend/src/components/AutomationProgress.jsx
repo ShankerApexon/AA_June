@@ -79,6 +79,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
         }
         return 'Evaluating scripts...'
       case 'healer':
+        if (agentDetails.skipped) return 'Skipped - no failures found'
         const healedCount = agentDetails.healed_tests ? agentDetails.healed_tests.length : 0
         return healedCount > 0 ? `Healed ${healedCount} tests` : 'Healing completed'
       case 'reporter':
