@@ -18,7 +18,7 @@ NODE_TO_UI_AGENT = {
     "input_parser": "ui_reader",
     "generator": "generator",
     "evaluator": "script_evaluator",
-    "healer": "script_evaluator",
+    "healer": "healer",
     "reporter": "reporter",
 }
 

@@ -22,6 +22,9 @@ async def run_shell_command(
     log.info(f"Running: {cmd_str} in {cwd}")
 
     loop = asyncio.get_running_loop()
+    env = os.environ.copy()
+    env["PW_TEST_HTML_REPORT_OPEN"] = "never"
+
     result = await loop.run_in_executor(
         None,
         lambda: subprocess.run(
@@ -30,6 +33,7 @@ async def run_shell_command(
             capture_output=True,
             text=True,
             timeout=timeout,
+            env=env,
         ),
     )
 
@@ -74,7 +78,6 @@ async def run_all_tests(
     extra_args: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     command = ["npx", "playwright", "test"]
-    command.extend(["--reporter=json,html"])
 
     if headed:
         command.append("--headed")
@@ -91,7 +94,9 @@ async def run_single_test(
     headed: bool = True,
 ) -> Dict[str, Any]:
     command = [
-        "npx", "playwright", "test",
+        "npx",
+        "playwright",
+        "test",
         test_file,
         "--reporter=json",
     ]

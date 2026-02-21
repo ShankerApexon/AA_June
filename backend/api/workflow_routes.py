@@ -299,7 +299,7 @@ async def get_workflow_status(session_id: str, email: str = Query(...)):
         agent_outputs = {}
         agent_details = {}
         
-        agent_names = ["ui_reader", "generator", "script_evaluator", "reporter"]
+        agent_names = ["ui_reader", "generator", "script_evaluator", "healer", "reporter"]
         
         for agent_name in agent_names:
             agent_data = workflow_state.state.get("agents", {}).get(agent_name, {})

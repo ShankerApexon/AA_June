@@ -91,13 +91,14 @@ def _setup_status_callback(workflow_state):
                 )
             try:
                 msg = json.dumps({"agent": agent_name, "event": event, "output": output})
+                log.info(f"Publishing WS message for session {workflow_state.session_id}: {msg}")
                 try:
                     asyncio.create_task(ws_mgr.send(workflow_state.session_id, msg))
                 except RuntimeError:
                     loop = asyncio.get_event_loop()
                     loop.create_task(ws_mgr.send(workflow_state.session_id, msg))
-            except Exception:
-                pass
+            except Exception as e:
+                log.warning(f"Failed to publish WS message: {e}")
         except Exception as e:
             log.warning(f"Status callback error for {agent_name}/{event}: {e}")
 

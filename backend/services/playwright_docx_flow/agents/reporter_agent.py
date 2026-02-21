@@ -105,6 +105,13 @@ async def process_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
                 log.info(f"Opened report in browser: {file_url}")
         except Exception as e:
             log.warning(f"Failed to open report in browser: {e}")
+        try:
+            if zip_path and os.path.exists(zip_path):
+                zip_url = Path(zip_path).absolute().as_uri()
+                webbrowser.open(zip_url)
+                log.info(f"Opened ZIP in browser (download prompt expected): {zip_url}")
+        except Exception as e:
+            log.warning(f"Failed to open ZIP in browser: {e}")
 
         log.info(
             f"Reporter complete: {execution_summary['total_tests']} total, "

@@ -15,6 +15,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
     ui_reader: { status: 'idle', details: '' },
     generator: { status: 'idle', details: '' },
     script_evaluator: { status: 'idle', details: '' },
+    healer: { status: 'idle', details: '' },
     reporter: { status: 'idle', details: '' },
   })
   const pollTimeoutRef = useRef(null)
@@ -42,6 +43,12 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       description: 'Evaluates and validates generated scripts',
       icon: '</>',
       color: 'bg-orange-100',
+    },
+    healer: {
+      name: 'Healer',
+      description: 'Attempts automated fixes for failing tests',
+      icon: '</>',
+      color: 'bg-yellow-100',
     },
     reporter: {
       name: 'Reporter',
@@ -71,6 +78,9 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           return 'Tests executed successfully'
         }
         return 'Evaluating scripts...'
+    case 'healer':
+      const healedCount = agentDetails.healed_tests ? agentDetails.healed_tests.length : 0
+      return healedCount > 0 ? `Healed ${healedCount} tests` : 'Healing completed'
       case 'reporter':
         const report = agentDetails.report || {}
         const stats = report.statistics || {}
@@ -91,6 +101,8 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
         return 'Generating test scripts...'
       case 'script_evaluator':
         return 'Evaluating scripts...'
+    case 'healer':
+      return 'Healing failing tests...'
       case 'reporter':
         return 'Generating reports...'
       default:
@@ -216,8 +228,9 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           setAgents({
             ui_reader: { status: 'idle', details: 'Waiting for workflow to start...' },
             generator: { status: 'idle', details: 'Waiting for execution...' },
-            script_evaluator: { status: 'idle', details: 'Waiting for execution...' },
-            reporter: { status: 'idle', details: 'Waiting for execution...' },
+          script_evaluator: { status: 'idle', details: 'Waiting for execution...' },
+          healer: { status: 'idle', details: 'Waiting for execution...' },
+          reporter: { status: 'idle', details: 'Waiting for execution...' },
           })
           if (isMounted && !isCompletedRef.current && sessionId) {
             pollTimeoutRef.current = setTimeout(pollStatus, 2000)
@@ -328,7 +341,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           data.status === 'not_found' ||
           reporterCompleted ||
           allAgentsCompleted ||
-          (completedCount >= 4 && !runningAgent && pollCountRef.current > 3)
+          (completedCount >= 5 && !runningAgent && pollCountRef.current > 3)
 
         if (shouldStop) {
           console.log('AutomationProgress: Workflow should stop, stopping polling', {

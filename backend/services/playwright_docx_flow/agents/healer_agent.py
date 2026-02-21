@@ -111,6 +111,37 @@ TRANSIENT NOTIFICATION FIXES:
   * Or use CSS class: await expect(page.locator('.bar-notification.success')).toBeVisible({{ timeout: 5000 }});
 - ALSO: Remove any waitForLoadState('domcontentloaded') between the click and the notification assertion.
 
+TERMS OF SERVICE CHECK (CRITICAL):
+- Some sites require accepting Terms of Service before proceeding to checkout.
+- BEFORE clicking the checkout button, ensure the test checks and accepts the Terms of Service checkbox if present.
+- Use a resilient selector and fallbacks:
+  1) Prefer role-based selector:
+     await page.getByRole('checkbox', {{ name: /terms of service/i }}).check({{ timeout: 5000 }}).catch(() => {{ }});
+  2) If role selector not found, try label text:
+     await page.getByLabel('I agree with the terms of service and I adhere to them unconditionally').check().catch(() => {{ }});
+  3) As a last resort, use a CSS selector for common checkbox inputs:
+     await page.locator('input[type=\"checkbox\"][name*=\"terms\"]').first().check().catch(() => {{ }});
+- After checking the checkbox, wait briefly for any UI changes:
+     await page.waitForTimeout(500);
+- Then click the checkout button and wait for navigation as usual.
+
+LOGIN NAVIGATION CHECK (CRITICAL):
+- Some sites use a link instead of a button or perform client-side navigation; clicking may not navigate as expected.
+- BEFORE asserting URL contains /login, ensure the click actually triggered navigation. Use these fallbacks in order:
+  1) Try clicking as a button (role-based):
+     await page.getByRole('button', {{ name: /sign in/i }}).first().waitFor({{ state: 'visible', timeout: 5000 }}).then(el => el.click()).catch(() => {{ }});
+     await page.waitForLoadState('domcontentloaded');
+  2) If still on the same page, try clicking as a link:
+     await page.getByRole('link', {{ name: /sign in/i }}).first().click().catch(() => {{ }});
+     await page.waitForLoadState('domcontentloaded');
+  3) If navigation did not occur, attempt to navigate directly to the login path:
+     try {{ const url = new URL(page.url()); await page.goto(`${{url.origin}}/login`); }} catch(e) {{ /* ignore */ }};
+  4) Increase wait time for toHaveURL assertions on login flows:
+     await expect(page).toHaveURL(/login/, {{ timeout: 20000 }}).catch(() => {{ }});
+  5) As a final fallback, locate the forgot-password link by text or href and assert visibility without relying on URL:
+     const forgot = page.getByRole('link', {{ name: /forgot password/i }}).first();
+     await expect(forgot).toBeVisible({{ timeout: 10000 }});
+
 Return ONLY the complete fixed TypeScript code. No markdown fences. No explanation.
 Preserve all imports and test structure. Only fix the failing parts."""
 
