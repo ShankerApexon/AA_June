@@ -5,8 +5,11 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 from uuid import uuid4
+from fastapi import HTTPException
+from pydantic import BaseModel
+
 
 import pandas as pd
 from api.app_utils import *
@@ -7716,10 +7719,6 @@ async def react_compat_duplication_analysis_post(request: dict):
 async def react_compat_export(request: ReactExportTestCasesRequest):
     return await react_export_test_cases(request)
 
-
-from fastapi import HTTPException
-from pydantic import BaseModel
-from typing import Any, Dict, Optional
 
 class KGRequest(BaseModel):
     query: str

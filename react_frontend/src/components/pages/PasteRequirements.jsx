@@ -763,12 +763,9 @@ function PasteRequirements({ sessionState, updateSessionState }) {
 
           {/* Preview area */}
           <div className="mt-4">
-            {kgFetched && !kgHasData && (
-              <div className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-4 py-3">
-                No Additional context present for the available input.
-              </div>
-            )}
-
+            {kgFetched && !kgLoading && !kgHasData && (
+  <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
+)}
             {kgHasData && (
               <>
                 <ToggleButtons

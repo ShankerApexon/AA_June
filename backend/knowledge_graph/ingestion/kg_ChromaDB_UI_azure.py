@@ -1,72 +1,42 @@
+# -*- coding: utf-8 -*-
 """
-ChromaDB UI Azure Remote Client
-Ingests knowledge graph into remote ChromaDB on Azure VM: 4.240.103.6:8000
-Based on kg_ChromaDB_UI.py but connects to Azure instead of local ChromaDB
+ChromaDB UI Azure Remote Client (MPNet - NEW COLLECTION)
+Creates a new collection and ingests the KG using MPNet (768-d) without touching the old one.
+
+- Embedding: sentence-transformers/all-mpnet-base-v2
+- New collection: "kg_nodes_mpnet" (versioned)
+- Credentials (host/port/url) from Postgres (no env)
+- Fresh collection creation (delete+create) is done ONLY for the *new* collection name
 """
 
-import os
+from __future__ import annotations
+
 import json
-import numpy as np
+from pathlib import Path
+from typing import Dict, Any, List
+
+import chromadb
 from sentence_transformers import SentenceTransformer
 
 
-import chromadb
-from chromadb.config import Settings
-from pathlib import Path
+# ================================
+# Config (edit if you want a different name/model)
+# ================================
+EMBEDDING_MODEL_NAME: str = "sentence-transformers/all-mpnet-base-v2"
+TARGET_COLLECTION_NAME: str = "kg_nodes_mpnet"  # NEW collection name
+BATCH_SIZE: int = 100
+NORMALIZE: bool = True
 
-# ============================================================
-# AZURE CHROMADB CONFIGURATION
-# ============================================================
-
-embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
-
+# Paths
 BASE_DIR = Path(__file__).resolve().parent.parent
-file_path = BASE_DIR / "kg_data" / "knowledge_graph.json"
-
-# ============================================================
-# REMOTE CHROMADB CONNECTION
-# ============================================================
-def load_chroma_store(chroma_creds):
-    """
-    Connect to remote ChromaDB on Azure VM.
-    Returns collection object.
-    """
-    print(f"🔗 Connecting to ChromaDB at {chroma_creds['url']}...")
-    
-    client = chromadb.HttpClient(
-        host=chroma_creds['host'],
-        port=chroma_creds['port']
-    )
-    
-    collection = client.get_or_create_collection(
-        name=chroma_creds['collection_name'],
-        metadata={"hnsw:space": "cosine"}
-    )
-    # Get all IDs
-    data = collection.get(include=[])
-
-    all_ids = data["ids"]
-
-    if all_ids:
-        collection.delete(ids=all_ids)
-        print(f"Deleted {len(all_ids)} records from collection.")
-    else:
-        print("Collection already empty.")
+FILE_PATH = BASE_DIR / "kg_data" / "knowledge_graph.json"
 
 
-    print(f"✓ Connected to remote ChromaDB on Azure")
-    print(f"  Host: {chroma_creds['host']}:{chroma_creds['port']}")
-    print(f"  Collection: {chroma_creds['collection_name']}")
-    
-    return collection
-
-
-def flatten_metadata(metadata: dict) -> dict:
-    """
-    Flatten metadata for ChromaDB compatibility.
-    Converts nested structures to strings.
-    """
-    flat = {}
+# ================================
+# Helpers
+# ================================
+def flatten_metadata(metadata: Dict[str, Any]) -> Dict[str, Any]:
+    flat: Dict[str, Any] = {}
     for k, v in metadata.items():
         if isinstance(v, (str, int, float, bool)) or v is None:
             flat[k] = v
@@ -75,34 +45,64 @@ def flatten_metadata(metadata: dict) -> dict:
     return flat
 
 
-def insert_kg_into_chroma(kg, collection, batch_size=100):
+def create_new_collection(client: chromadb.HttpClient, name: str):
     """
-    Inserts KG nodes into remote ChromaDB safely (no duplicates, metadata compatible).
-    
-    Args:
-        kg: Knowledge graph dict with "nodes" key
-        collection: ChromaDB collection object
-        batch_size: Number of nodes to insert per batch
+    Create a fresh *new* collection for MPNet. This will delete *that* new name if it already exists,
+    but it does NOT touch your old collection (different name).
     """
-    print(f"\n📤 Inserting KG nodes into remote ChromaDB...")
+    try:
+        client.delete_collection(name=name)
+        print(f"🗑️  Deleted existing collection (same name): {name}")
+    except Exception:
+        # OK if it didn't exist before
+        pass
 
-    existing = collection.get(ids=None)
-    existing_ids = set(existing["ids"]) if existing and existing.get("ids") else set()
+    collection = client.get_or_create_collection(
+        name=name,
+        metadata={
+            "hnsw:space": "cosine",
+            "embedding_model": EMBEDDING_MODEL_NAME,
+            "embedding_dim": 768,
+        },
+    )
+    return collection
+
+
+def load_chroma_store(chroma_creds: Dict[str, Any]):
+    """
+    Connect to remote ChromaDB on Azure and create the NEW versioned MPNet collection.
+    Only the new collection name is created; the old name is not referenced here.
+    """
+    print(f"🔗 Connecting to ChromaDB at {chroma_creds['url']}...")
+
+    client = chromadb.HttpClient(
+        host=chroma_creds["host"],
+        port=chroma_creds["port"],
+    )
+
+    # Force new, versioned collection name; this does not touch the old one
+    new_name = TARGET_COLLECTION_NAME
+    collection = create_new_collection(client, new_name)
+
+    print("✓ Connected to remote ChromaDB on Azure")
+    print(f"  Host: {chroma_creds['host']}:{chroma_creds['port']}")
+    print(f"  NEW Collection (fresh): {new_name}")
+    return collection
+
+
+def insert_kg_into_chroma(kg: Dict[str, Any], collection, embedding_model: SentenceTransformer, batch_size: int = BATCH_SIZE):
+    print("\n📤 Inserting KG nodes into NEW ChromaDB collection (MPNet 768-d)...")
+
     total_nodes = 0
-    new_ids = []
-    new_documents = []
-    new_metadatas = []
-    new_embeddings = []
+    new_ids: List[str] = []
+    new_documents: List[str] = []
+    new_metadatas: List[Dict[str, Any]] = []
+    new_embeddings: List[List[float]] = []
 
     for node in kg["nodes"]:
         doc_id = node["id"]
         print(doc_id)
-        # Skip duplicates if
-        # desired (uncomment to enable)
-        # if doc_id in existing_ids:
-        #     continue
 
-        # Build node text from all available fields
         node_text = " ".join([
             node.get("name", ""),
             node.get("type", ""),
@@ -110,165 +110,88 @@ def insert_kg_into_chroma(kg, collection, batch_size=100):
             " ".join(str(v) for v in node.get("attributes", {}).values()),
         ])
 
-        # Generate embedding using sentence transformer
-        embedding = embedding_model.encode(node_text, normalize_embeddings=True)
-
-        # Build metadata
+        emb = embedding_model.encode(node_text, normalize_embeddings=NORMALIZE)
         raw_metadata = {
             "doc_type": "node",
-            "node_type": node["type"],
-            "name": node["name"],
-            "description": node["description"],
+            "node_type": node.get("type", ""),
+            "name": node.get("name", ""),
+            "description": node.get("description", ""),
             "attributes": node.get("attributes", {}),
-            "source": node.get("source", {})
+            "source": node.get("source", {}),
         }
-
         safe_metadata = flatten_metadata(raw_metadata)
 
         new_ids.append(doc_id)
         new_documents.append(node_text)
         new_metadatas.append(safe_metadata)
-        new_embeddings.append(embedding.tolist())
+        new_embeddings.append(emb.tolist())
 
-        # Insert batch when reaching batch size
         if len(new_ids) >= batch_size:
-            total_nodes += len(new_ids)
             try:
                 collection.add(
                     ids=new_ids,
                     documents=new_documents,
                     metadatas=new_metadatas,
-                    embeddings=new_embeddings
+                    embeddings=new_embeddings,
                 )
+                total_nodes += len(new_ids)
                 print(f"  ✓ Batch: {len(new_ids)} nodes inserted")
             except Exception as e:
                 print(f"  ✗ Error inserting batch: {e}")
-            
             new_ids, new_documents, new_metadatas, new_embeddings = [], [], [], []
 
-    # Insert remaining nodes
     if new_ids:
-        total_nodes += len(new_ids)
         try:
             collection.add(
                 ids=new_ids,
                 documents=new_documents,
                 metadatas=new_metadatas,
-                embeddings=new_embeddings
+                embeddings=new_embeddings,
             )
+            total_nodes += len(new_ids)
             print(f"  ✓ Final batch: {len(new_ids)} nodes inserted")
         except Exception as e:
             print(f"  ✗ Error inserting final batch: {e}")
 
-    print(f"✅ {total_nodes} KG nodes inserted into Azure ChromaDB collection '{collection.name}' successfully.")
-    return total_nodes
+    # Verify count
+    try:
+        count = collection.count()
+    except Exception:
+        count = len(collection.get(include=["ids"])["ids"])
+
+    print(f"✅ Inserted: {total_nodes} | NEW Collection count now: {count}")
+    return total_nodes, count
 
 
-def retrieve_all_documents(collection):
-    """
-    Retrieves all documents from ChromaDB collection.
-    Returns list of document objects with id, text, and metadata.
-    """
-    print(f"\n📥 Retrieving all documents from collection '{collection.name}'...")
-    
-    results = collection.get()
-    documents = []
-
-    for doc_id, doc_text, metadata in zip(results["ids"], results["documents"], results["metadatas"]):
-        documents.append({
-            "id": doc_id,
-            "text": doc_text,
-            "metadata": metadata
-        })
-
-    print(f"✓ Retrieved {len(documents)} documents")
-    return documents
-
-
-def find_most_similar_node(collection, query: str, top_k: int = 5):
-    """
-    Find most similar nodes to a query using semantic search.
-    
-    Args:
-        collection: ChromaDB collection
-        query: Query string
-        top_k: Number of top results to return
-    
-    Returns:
-        List of similar documents with scores
-    """
-    print(f"\n🔍 Searching for: '{query}'")
-    
-    # Embed the query
-    query_embedding = embedding_model.encode(query, normalize_embeddings=True).tolist()
-    
-    # Query ChromaDB
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=top_k
-    )
-    
-    similar_docs = []
-    if results["ids"] and len(results["ids"]) > 0:
-        for doc_id, distance, metadata in zip(
-            results["ids"][0],
-            results["distances"][0],
-            results["metadatas"][0]
-        ):
-            similar_docs.append({
-                "id": doc_id,
-                "distance": distance,
-                "metadata": metadata
-            })
-        print(f"✓ Found {len(similar_docs)} similar documents")
-    else:
-        print("✗ No results found")
-    
-    return similar_docs
-
-
-def process_kg_chroma_pipeline(chroma_creds, KG):
-    """
-    Main pipeline to process knowledge graph and insert into remote ChromaDB.
-    
-    Args:
-        chroma_creds: ChromaDB credentials
-        KG: Knowledge graph dictionary
-    
-    Returns:
-        Tuple of (total_nodes_inserted, total_docs_in_collection)
-    """
-    print(f"\n{'='*60}")
-    print(f"🚀 Starting KG->ChromaDB pipeline (AZURE)")
-    print(f"{'='*60}")
+def process_kg_chroma_pipeline(chroma_creds: Dict[str, Any], KG: Dict[str, Any]):
+    print("\n" + "=" * 60)
+    print("🚀 Starting KG->ChromaDB pipeline (AZURE, NEW MPNet collection)")
+    print("=" * 60)
 
     collection = load_chroma_store(chroma_creds)
     print(f"Collection object: {collection}")
-    
-    total_nodes = insert_kg_into_chroma(KG, collection)
 
-    all_docs = retrieve_all_documents(collection)
-    print(f"\n📊 Pipeline Summary:")
+    model = SentenceTransformer(EMBEDDING_MODEL_NAME)
+    total_nodes, count = insert_kg_into_chroma(KG, collection, model)
+
+    print("\n📊 Pipeline Summary:")
     print(f"  - Total nodes inserted: {total_nodes}")
-    print(f"  - Total documents in collection: {len(all_docs)}")
-    
-    return total_nodes, len(all_docs)
+    print(f"  - Total documents in NEW collection: {count}")
+    return total_nodes, count
 
 
-# ============================================================
+# ================================
 # MAIN
-# ============================================================
-
+# ================================
 if __name__ == "__main__":
-    from setup_credentials_postgres import get_postgres_connection,get_credentials
-    print(f"Loading knowledge graph from {file_path}...")
+    from setup_credentials_postgres import get_postgres_connection, get_credentials
+
+    print(f"Loading knowledge graph from {FILE_PATH}...")
     conn = get_postgres_connection()
     chroma_creds = get_credentials(conn, "chromadb")
-    
-    
-    with open(file_path, "r", encoding="utf-8") as f:
-        KG = json.load(f)
-        
-    total_nodes, all_nodes = process_kg_chroma_pipeline(chroma_creds, KG)
-    print(f"\n✅ SUCCESS: Total nodes inserted: {total_nodes}, Total nodes in collection: {all_nodes}")
 
+    with open(FILE_PATH, "r", encoding="utf-8") as f:
+        KG = json.load(f)
+
+    total_nodes, all_nodes = process_kg_chroma_pipeline(chroma_creds, KG)
+    print(f"\n✅ SUCCESS: Total nodes inserted: {total_nodes}, Total nodes in NEW collection: {all_nodes}")

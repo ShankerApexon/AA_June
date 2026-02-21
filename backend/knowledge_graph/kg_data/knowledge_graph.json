@@ -1,218 +1,352 @@
 {
+  "metadata": {
+    "generated_by": "copilot-sample",
+    "node_count": 23,
+    "edge_count": 21,
+    "graph_style": "linear_requirement_based",
+    "covers_queries": [
+      "How does authentication work end-to-end in this system?",
+      "How does the system guarantee no data loss under spikes?"
+    ]
+  },
   "nodes": [
     {
-      "id": "EPIC-1",
-      "name": "User Authentication",
+      "id": "EPIC-AUTH",
+      "name": "End-to-End Authentication, RBAC & Auditing",
       "type": "Epic",
-      "description": "Manage login, logout, and session handling.",
-      "attributes": { "owner": "Security Team", "status": "Completed" }
+      "description": "Deliver end-to-end authentication (AuthN), authorization (RBAC), and auditability.",
+      "attributes": { "status": "To Do", "type": "Epic" }
     },
     {
-      "id": "FEAT-1",
-      "name": "Login Module",
+      "id": "EPIC-ING",
+      "name": "Lossless High-Throughput Ingestion Under Spikes",
+      "type": "Epic",
+      "description": "Guarantee no data loss at scale using backpressure, retries, idempotency, and recovery.",
+      "attributes": { "status": "To Do", "type": "Epic" }
+    },
+
+    {
+      "id": "FEAT-AUTH-001",
+      "name": "End-to-End Authentication, RBAC & Auditing",
       "type": "Feature",
-      "description": "Allow users to login using email and password.",
-      "attributes": { "status": "Completed" }
+      "description": "MFA, secure TLS, token lifecycle, policy enforcement, and complete auditing of privileged operations.",
+      "attributes": { "status": "To Do", "type": "Feature" }
     },
     {
-      "id": "US-1",
-      "name": "User Login",
-      "type": "UserStory",
-      "description": "User should login with valid credentials.",
-      "attributes": {
-        "status": "Closed",
-        "acceptance_criteria": [
-          "Valid email and password",
-          "JWT token generated",
-          "Session stored securely"
-        ]
-      }
-    },
-    {
-      "id": "TC-1",
-      "name": "Valid Login",
-      "type": "TestCase",
-      "description": "Verify login with valid credentials.",
-      "attributes": {
-        "priority": "High",
-        "type": "Functional",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-1",
-        "test_steps": [
-          "Enter valid email",
-          "Enter valid password",
-          "Click login",
-          "Verify dashboard loads",
-          "Verify token stored"
-        ]
-      }
-    },
-    {
-      "id": "TC-2",
-      "name": "Invalid Password",
-      "type": "TestCase",
-      "description": "Verify login fails with wrong password.",
-      "attributes": {
-        "priority": "High",
-        "type": "Validation",
-        "sub_type": "Negative",
-        "belongs_to_user_story": "US-1",
-        "test_steps": [
-          "Enter valid email",
-          "Enter invalid password",
-          "Click login",
-          "Verify error message displayed"
-        ]
-      }
-    },
-    {
-      "id": "BUG-1",
-      "name": "Login timeout issue",
-      "type": "Defect",
-      "description": "Login API times out under heavy load.",
-      "attributes": { "severity": "High", "status": "Closed" }
-    },
-    {
-      "id": "EPIC-2",
-      "name": "Order Tracking",
-      "type": "Epic",
-      "description": "Track customer orders in real time.",
-      "attributes": { "owner": "Operations", "status": "In Progress" }
-    },
-    {
-      "id": "FEAT-2",
-      "name": "Real-time Order Status",
+      "id": "FEAT-ING-001",
+      "name": "Lossless High-Throughput Ingestion Under Spikes",
       "type": "Feature",
-      "description": "Show real-time order progress.",
-      "attributes": { "status": "In Progress" }
+      "description": "Backpressure, retries, idempotency, and recovery to guarantee no data loss at scale.",
+      "attributes": { "status": "To Do", "type": "Feature" }
     },
+
     {
-      "id": "US-2",
-      "name": "Track Order Status",
+      "id": "US-AUTH-001",
+      "name": "As a user, I want secure MFA login so my account is protected end-to-end",
       "type": "UserStory",
-      "description": "User can track their order.",
+      "description": "Implement MFA with strong TLS, session/token lifecycle, and safe fallbacks.",
       "attributes": {
-        "status": "Open",
+        "status": "To Do",
+        "type": "User Story",
         "acceptance_criteria": [
-          "Show shipment status",
-          "Show estimated delivery",
-          "Auto refresh status"
+          "Given MFA is enabled, when user signs in, then a second factor is required.",
+          "Given TLS policies, when an old client attempts TLS<1.2, then connection is rejected.",
+          "Given token rotation policy, when token nears expiry, then rotation happens without session break."
         ]
       }
     },
     {
-      "id": "TC-3",
-      "name": "Verify Order Status Display",
-      "type": "TestCase",
-      "description": "Verify order tracking page loads correctly.",
-      "attributes": {
-        "priority": "High",
-        "type": "Functional",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-2",
-        "test_steps": [
-          "Login user",
-          "Navigate to order page",
-          "Verify status shown",
-          "Verify delivery date displayed"
-        ]
-      }
-    },
-    {
-      "id": "BUG-2",
-      "name": "Tracking delay",
-      "type": "Defect",
-      "description": "Order status updates delayed.",
-      "attributes": { "severity": "Medium", "status": "Open" }
-    },
-    {
-      "id": "EPIC-3",
-      "name": "Payments & Billing",
-      "type": "Epic",
-      "description": "Enable secure payment processing.",
-      "attributes": { "owner": "Finance", "status": "Planned" }
-    },
-    {
-      "id": "FEAT-3",
-      "name": "Credit Card Payments",
-      "type": "Feature",
-      "description": "Process credit card transactions.",
-      "attributes": { "status": "Planned" }
-    },
-    {
-      "id": "US-3",
-      "name": "Pay with Credit Card",
+      "id": "US-AUTH-002",
+      "name": "As an admin, I want RBAC enforcement and complete audit trails for privileged actions",
       "type": "UserStory",
-      "description": "User can pay using credit card.",
+      "description": "Ensure least-privilege access and record all administrative operations in audit logs.",
       "attributes": {
-        "status": "Open",
+        "status": "To Do",
+        "type": "User Story",
         "acceptance_criteria": [
-          "Card validated",
-          "Transaction ID generated",
-          "Payment confirmation shown"
+          "Given a Viewer, when calling admin APIs, then access is denied with 403.",
+          "Given a role update, when applied, then permission changes take effect immediately.",
+          "Given privileged actions, when executed, then audit logs capture who/what/when with integrity."
         ]
       }
     },
     {
-      "id": "TC-4",
-      "name": "Successful Payment",
-      "type": "TestCase",
-      "description": "Verify successful credit card payment.",
+      "id": "US-ING-001",
+      "name": "As a data engineer, I want lossless ingestion under spikes so no messages are dropped",
+      "type": "UserStory",
+      "description": "Provide backpressure, retries, idempotent processing, and robust recovery from outages.",
       "attributes": {
-        "priority": "High",
-        "type": "Functional",
-        "sub_type": "Positive",
-        "belongs_to_user_story": "US-3",
+        "status": "To Do",
+        "type": "User Story",
+        "acceptance_criteria": [
+          "Given 10k msgs/s spike, when sustained for 10 minutes, then produced == consumed counts.",
+          "Given broker rolling restart, when resumed, then backlog drains with zero loss.",
+          "Given consumer restart, when resumed, then duplicates are deduplicated idempotently."
+        ]
+      }
+    },
+
+    {
+      "id": "TC-AUTH-001",
+      "name": "MFA happy path: OTP challenge and success",
+      "type": "TestCase",
+      "description": "Verify login with password + OTP second factor.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-AUTH-001",
         "test_steps": [
-          "Enter valid card",
-          "Click pay",
-          "Verify success page",
-          "Verify transaction ID saved"
+          "Open login page over HTTPS (TLS1.2+).",
+          "Enter valid username/password and submit.",
+          "Receive OTP on configured factor (e.g., TOTP).",
+          "Enter valid OTP and submit.",
+          "Assert: 200 OK and session cookie/token issued."
         ]
       }
     },
     {
-      "id": "BUG-3",
-      "name": "Payment page crash",
+      "id": "TC-AUTH-002",
+      "name": "Reject TLS<1.2 and plaintext HTTP",
+      "type": "TestCase",
+      "description": "Enforce secure transport for authentication endpoints.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-AUTH-001",
+        "test_steps": [
+          "Attempt HTTP (no TLS) POST /login -> expect 403/upgrade required.",
+          "Attempt TLS1.0/TLS1.1 handshake -> expect handshake failure.",
+          "Attempt TLS1.2+ -> expect handshake success."
+        ]
+      }
+    },
+    {
+      "id": "TC-AUTH-003",
+      "name": "Token rotation without session break",
+      "type": "TestCase",
+      "description": "Long-lived session rotates tokens before expiry seamlessly.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-AUTH-001",
+        "test_steps": [
+          "Login to obtain access + refresh tokens.",
+          "Wait until access token near expiry.",
+          "Trigger silent refresh -> new token issued.",
+          "Assert: active requests remain authorized (no 401)."
+        ]
+      }
+    },
+    {
+      "id": "TC-AUTH-004",
+      "name": "Audit privileged admin actions",
+      "type": "TestCase",
+      "description": "Every admin action is recorded with actor, scope, timestamp, result.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-AUTH-002",
+        "test_steps": [
+          "Login as Admin over HTTPS.",
+          "Call POST /admin/users/{id}/grant-role Editor.",
+          "Verify API returns 200.",
+          "Fetch audit logs -> entry contains actor, target, action, timestamp, correlation-id."
+        ]
+      }
+    },
+    {
+      "id": "TC-AUTH-005",
+      "name": "RBAC denies Viewer calling admin APIs",
+      "type": "TestCase",
+      "description": "Viewer role must not reach privileged endpoints.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-AUTH-002",
+        "test_steps": [
+          "Login as Viewer.",
+          "Call POST /admin/users/{id}/grant-role.",
+          "Assert: HTTP 403 Forbidden and no side effects."
+        ]
+      }
+    },
+    {
+      "id": "TC-AUTH-006",
+      "name": "Audit pipeline outage: safe degradation & backfill",
+      "type": "TestCase",
+      "description": "When audit trail downstream is unavailable, events are queued and backfilled after recovery.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-AUTH-002",
+        "test_steps": [
+          "Disable audit log sink (simulate outage).",
+          "Perform two admin actions.",
+          "Re-enable audit log sink.",
+          "Verify queued audit events are flushed in order and marked as delayed."
+        ]
+      }
+    },
+
+    {
+      "id": "TC-ING-001",
+      "name": "Sustain 10k msgs/s for 10 minutes with <1s p95 latency",
+      "type": "TestCase",
+      "description": "Throughput + latency SLO under sustained spike.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-ING-001",
+        "test_steps": [
+          "Start load generator at 10k msgs/s for 10 minutes.",
+          "Record produced count and timestamps.",
+          "Record consumed count and end-to-end latency.",
+          "Assert: produced == consumed; p95 latency <1s."
+        ]
+      }
+    },
+    {
+      "id": "TC-ING-002",
+      "name": "Rolling restart of brokers: zero data loss",
+      "type": "TestCase",
+      "description": "Backlog accumulates and drains with exactly produced==consumed.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-ING-001",
+        "test_steps": [
+          "Start steady load at 5k msgs/s.",
+          "Perform rolling restart of brokers (one at a time).",
+          "Observe backlog growth during restarts.",
+          "After recovery, assert produced == consumed; no gaps in offsets."
+        ]
+      }
+    },
+    {
+      "id": "TC-ING-003",
+      "name": "Backpressure engages under burst and recovers",
+      "type": "TestCase",
+      "description": "Producers throttle and system stabilizes without loss.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-ING-001",
+        "test_steps": [
+          "Send burst at 20k msgs/s for 60s.",
+          "Verify producer throttling/backpressure signals.",
+          "Observe consumer lag increase then decrease.",
+          "Assert no data loss and latency returns to baseline."
+        ]
+      }
+    },
+    {
+      "id": "TC-ING-004",
+      "name": "Idempotent consumer deduplicates on restart",
+      "type": "TestCase",
+      "description": "Ensure at-least-once -> effect is exactly-once through idempotency.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-ING-001",
+        "test_steps": [
+          "Consume stream and persist records with idempotency keys.",
+          "Restart consumer mid-batch.",
+          "Re-consume last partition segment.",
+          "Assert dedup effective rows unchanged (no double-writes)."
+        ]
+      }
+    },
+    {
+      "id": "TC-ING-005",
+      "name": "Network partition: backlog drains with ordering guarantees",
+      "type": "TestCase",
+      "description": "Temporary disconnect should not corrupt ordering or drop data.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-ING-001",
+        "test_steps": [
+          "Start steady load at 3k msgs/s.",
+          "Simulate consumer network partition for 90s.",
+          "Restore connectivity.",
+          "Assert: all partitions drain in-order with no loss."
+        ]
+      }
+    },
+    {
+      "id": "TC-ING-006",
+      "name": "Produced==Consumed invariant with counters",
+      "type": "TestCase",
+      "description": "Cross-check counts and offset ranges to prove zero-loss.",
+      "attributes": {
+        "status": "To Do",
+        "type": "Test Case",
+        "belongs_to_user_story": "US-ING-001",
+        "test_steps": [
+          "Record produced count and offset ranges per partition.",
+          "Record consumed count and last committed offsets.",
+          "Assert parity across all partitions.",
+          "Persist audit snapshot of parity check."
+        ]
+      }
+    },
+
+    {
+      "id": "DEF-AUTH-001",
+      "name": "Audit log misses bulk admin updates",
       "type": "Defect",
-      "description": "Payment page crashes on Safari browser.",
-      "attributes": { "severity": "High", "status": "Open" }
+      "description": "Bulk role changes not captured in audit sink due to batching bug.",
+      "attributes": { "severity": "Medium", "status": "Open", "type": "Defect" }
     },
     {
-      "id": "EPIC-4",
-      "name": "Notification Management",
-      "type": "Epic",
-      "description": "Send email and push notifications.",
-      "attributes": { "owner": "Platform Team", "status": "In Progress" }
+      "id": "DEF-AUTH-002",
+      "name": "Legacy client bypasses MFA fallback",
+      "type": "Defect",
+      "description": "Old mobile client path skips OTP challenge under specific UA header.",
+      "attributes": { "severity": "High", "status": "Open", "type": "Defect" }
     },
     {
-      "id": "EPIC-5",
-      "name": "Reporting & Analytics",
-      "type": "Epic",
-      "description": "Provide business dashboards.",
-      "attributes": { "owner": "Data Team", "status": "Planned" }
+      "id": "DEF-ING-001",
+      "name": "Latency spikes during broker restarts",
+      "type": "Defect",
+      "description": "p95 rises to 3s for short windows under rolling restart.",
+      "attributes": { "severity": "Medium", "status": "Open", "type": "Defect" }
     },
     {
-      "id": "EPIC-6",
-      "name": "User Profile Management",
-      "type": "Epic",
-      "description": "Manage user profile and preferences.",
-      "attributes": { "owner": "Core Team", "status": "In Progress" }
+      "id": "DEF-ING-002",
+      "name": "Duplicate records on consumer restart",
+      "type": "Defect",
+      "description": "Idempotency key not applied on rare reconnection race.",
+      "attributes": { "severity": "High", "status": "Open", "type": "Defect" }
     }
   ],
   "edges": [
-    { "source": "EPIC-1", "relationship": "HAS_FEATURE", "target": "FEAT-1" },
-    { "source": "FEAT-1", "relationship": "HAS_USER_STORY", "target": "US-1" },
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-1" },
-    { "source": "US-1", "relationship": "HAS_TEST_CASE", "target": "TC-2" },
-    { "source": "TC-1", "relationship": "HAS_DEFECT", "target": "BUG-1" },
-    { "source": "EPIC-2", "relationship": "HAS_FEATURE", "target": "FEAT-2" },
-    { "source": "FEAT-2", "relationship": "HAS_USER_STORY", "target": "US-2" },
-    { "source": "US-2", "relationship": "HAS_TEST_CASE", "target": "TC-3" },
-    { "source": "TC-3", "relationship": "HAS_DEFECT", "target": "BUG-2" },
-    { "source": "EPIC-3", "relationship": "HAS_FEATURE", "target": "FEAT-3" },
-    { "source": "FEAT-3", "relationship": "HAS_USER_STORY", "target": "US-3" },
-    { "source": "US-3", "relationship": "HAS_TEST_CASE", "target": "TC-4" },
-    { "source": "TC-4", "relationship": "HAS_DEFECT", "target": "BUG-3" }
+
+    { "source": "EPIC-AUTH", "relationship": "HAS_FEATURE", "target": "FEAT-AUTH-001", "attributes": {} },
+    { "source": "EPIC-ING",  "relationship": "HAS_FEATURE", "target": "FEAT-ING-001",  "attributes": {} },
+
+
+    { "source": "FEAT-AUTH-001", "relationship": "HAS_USER_STORY", "target": "US-AUTH-001", "attributes": {} },
+    { "source": "FEAT-AUTH-001", "relationship": "HAS_USER_STORY", "target": "US-AUTH-002", "attributes": {} },
+    { "source": "FEAT-ING-001",  "relationship": "HAS_USER_STORY", "target": "US-ING-001",  "attributes": {} },
+
+
+    { "source": "US-AUTH-001", "relationship": "HAS_TEST_CASE", "target": "TC-AUTH-001", "attributes": {} },
+    { "source": "US-AUTH-001", "relationship": "HAS_TEST_CASE", "target": "TC-AUTH-002", "attributes": {} },
+    { "source": "US-AUTH-001", "relationship": "HAS_TEST_CASE", "target": "TC-AUTH-003", "attributes": {} },
+    { "source": "US-AUTH-002", "relationship": "HAS_TEST_CASE", "target": "TC-AUTH-004", "attributes": {} },
+    { "source": "US-AUTH-002", "relationship": "HAS_TEST_CASE", "target": "TC-AUTH-005", "attributes": {} },
+    { "source": "US-AUTH-002", "relationship": "HAS_TEST_CASE", "target": "TC-AUTH-006", "attributes": {} },
+    { "source": "US-ING-001", "relationship": "HAS_TEST_CASE", "target": "TC-ING-001", "attributes": {} },
+    { "source": "US-ING-001", "relationship": "HAS_TEST_CASE", "target": "TC-ING-002", "attributes": {} },
+    { "source": "US-ING-001", "relationship": "HAS_TEST_CASE", "target": "TC-ING-003", "attributes": {} },
+    { "source": "US-ING-001", "relationship": "HAS_TEST_CASE", "target": "TC-ING-004", "attributes": {} },
+    { "source": "US-ING-001", "relationship": "HAS_TEST_CASE", "target": "TC-ING-005", "attributes": {} },
+    { "source": "US-ING-001", "relationship": "HAS_TEST_CASE", "target": "TC-ING-006", "attributes": {} },
+
+    { "source": "TC-AUTH-004", "relationship": "HAS_DEFECT", "target": "DEF-AUTH-001", "attributes": {} },
+    { "source": "TC-AUTH-001", "relationship": "HAS_DEFECT", "target": "DEF-AUTH-002", "attributes": {} },
+    { "source": "TC-ING-002",  "relationship": "HAS_DEFECT", "target": "DEF-ING-001",  "attributes": {} },
+    { "source": "TC-ING-004",  "relationship": "HAS_DEFECT", "target": "DEF-ING-002",  "attributes": {} }
   ]
 }
