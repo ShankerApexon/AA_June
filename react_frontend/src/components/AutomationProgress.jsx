@@ -85,7 +85,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       case 'reporter':
         const report = agentDetails.report || {}
         const stats = report.statistics || {}
-        if (stats.total !== undefined) {
+        if (stats.total_tests !== undefined) {
           return `Report generated: ${stats.passed || 0} passed, ${stats.failed || 0} failed`
         }
         return 'Generating test reports...'
@@ -567,16 +567,19 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       </div>
 
       {/* Detailed Test Results Section */}
-      {status === 'completed' && (agents.script_evaluator?.status === 'completed' || agents.script_evaluator?.status === 'failed') && agents.script_evaluator?.summary && (
+      {status === 'completed' && (agents.script_evaluator?.status === 'completed' || agents.script_evaluator?.status === 'failed') && (agents.script_evaluator?.summary || agents.reporter?.summary) && (
         <div className="mt-6 border-t pt-6">
-          <h4 className="text-xl font-bold text-gray-800 mb-4">Script Evaluator Execution Results</h4>
+          <h4 className="text-xl font-bold text-gray-800 mb-4">
+            {agents.reporter?.status === 'completed' ? 'Final Test Execution Results' : 'Script Evaluator Execution Results'}
+          </h4>
           {(() => {
-            const agentOutput = agents.script_evaluator.summary || {}
+            const agentOutput = (agents.reporter?.status === 'completed' && agents.reporter.summary?.tests) ? agents.reporter.summary : (agents.script_evaluator?.summary || {})
             const executionResult = agentOutput.execution_result || {}
-            const nestedSummary = agentOutput.summary || executionResult.summary || {}
+            // for reporter, statistics is under report.statistics
+            const nestedSummary = agentOutput.report?.statistics || agentOutput.summary || executionResult.summary || {}
             const evaluationDetails = agentOutput.evaluation_details || {}
 
-            const stats = agentOutput.stats || nestedSummary.stats || {}
+            const stats = agentOutput.stats || nestedSummary.stats || nestedSummary || {}
             const tests = agentOutput.tests || nestedSummary.tests || []
             const failedTests = agentOutput.failed_tests || []
             const errors = agentOutput.errors || []

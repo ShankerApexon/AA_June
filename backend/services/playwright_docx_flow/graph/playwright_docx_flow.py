@@ -95,7 +95,8 @@ async def _call_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
     rep_output = {
         "report": {
             "statistics": result.get("execution_summary", {})
-        }
+        },
+        "tests": result.get("execution_results", [])
     }
     _notify("reporter", "complete", rep_output)
     return result

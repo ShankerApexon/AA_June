@@ -189,6 +189,36 @@ TRANSIENT NOTIFICATION / SUCCESS MESSAGE RULES (CRITICAL):
       await addToCartButton.click();
       await expect(page.locator('.bar-notification.success')).toBeVisible({{ timeout: 5000 }});
 
+POPUPS, MODALS, AND NEW TABS (CRITICAL):
+- DOM Modals & Floating Overlays (like Login Overlays): The agent MUST be capable of handling a floating Overlay instead of a separate page. Modals are NOT new pages. DO NOT wait for a URL change (toHaveURL) or page load (waitForLoadState) if an action just opens an overlay.
+  If clicking "Sign In" or "Login", ASSUME it opens a modal overlay and DO NOT generate a `toHaveURL(/login/)` assertion!
+  DO NOT blindly guess `page.getByRole('dialog')`. Many modern sites DO NOT use the `dialog` role! 
+  Instead, immediately look for a specific visible element you expect inside the modal (like a generic text heading or the email input box) and wait for IT to be visible:
+  `const emailInput = page.getByPlaceholder('Email').first(); await emailInput.waitFor({{ state: 'visible', timeout: 15000 }});`
+  Interact with elements natively inside the overlay wrapper, bypassing strict mode conflicts.
+- New Tabs / External Navigations: If clicking a link natively opens a new browser tab (target="_blank"), YOU MUST wait for the new page object using Promise.all or your script will crash:
+  const [newPage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.getByRole('link', {{ name: /partner site/i }}).click()
+  ]);
+  await newPage.waitForLoadState('domcontentloaded');
+  await expect(newPage).toHaveURL(/partner-site/); // MUST use newPage!
+- Iframes: Natively access elements trapped inside iframes using page.frameLocator:
+  await page.frameLocator('iframe[title="Payment"]').getByRole('button', {{ name: /pay/i }}).click();
+
+ADVANCED UI INTERACTION RULES (CRITICAL):
+- MULTI-STEP FORMS & CHECKOUTS: If a test explicitly says "Proceed to checkout and complete payment", you CANNOT just click "Checkout" and assume it navigates to `.order-completed`! Checkouts are almost always Multi-Step Accordions. You MUST generate steps to fill out "Billing Address", click "Continue", wait for "Shipping Method", click "Continue", wait for "Payment", etc.
+- OBSCURED / OVERLAPPING ELEMENTS: If a sticky header/footer or intercepting ad blocks an element, Playwright will fail the click.
+  Use `.scrollIntoViewIfNeeded()` before clicking, or wait for loading spinners (e.g., `await expect(page.locator('.spinner')).toBeHidden();`) to disappear. As an absolute last resort, use `click({{ force: true }})`.
+- GENERIC LOCATOR STRICT MODE: If you ever write `page.locator(...)` or `page.getByText(...)`, you MUST append `.first()` unconditionally unless you are explicitly writing an `expect(locator).toHaveCount(X)` assertion. Failure to follow this will crash the system with Strict Mode violations.
+- CUSTOM DROPDOWNS: Many modern sites use `div`/`ul`/`li` instead of `<select>`. DO NOT use `page.selectOption()` unless the target is a native `<select>` tag.
+  Instead, click the combobox, then click the option:
+  `await page.getByRole('combobox').click(); await page.getByRole('option', {{ name: /option text/i }}).click();`
+- SVG ICONS WITHOUT TEXT: If clicking icon buttons (like a magnifying glass for search or a hamburger menu) that lack accessible text, locate them via `aria-label`, `title`, or a resilient CSS class attribute instead of failing to guess a role.
+- HOVER MENUS: If a menu requires hovering to reveal sub-items, explicitly hover before clicking:
+  `await menuParent.hover(); await subMenuLink.click();`
+- DYNAMIC CONTENT: Always `await` expected state changes (like skeletons disappearing or badges updating) rather than hard-coding `page.waitForTimeout(5000);`.
+
 Return ONLY valid TypeScript code. No markdown fences. No explanation."""
 
 

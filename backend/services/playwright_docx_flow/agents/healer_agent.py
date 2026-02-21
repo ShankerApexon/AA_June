@@ -125,22 +125,40 @@ TERMS OF SERVICE CHECK (CRITICAL):
      await page.waitForTimeout(500);
 - Then click the checkout button and wait for navigation as usual.
 
-LOGIN NAVIGATION CHECK (CRITICAL):
-- Some sites use a link instead of a button or perform client-side navigation; clicking may not navigate as expected.
-- BEFORE asserting URL contains /login, ensure the click actually triggered navigation. Use these fallbacks in order:
-  1) Try clicking as a button (role-based):
-     await page.getByRole('button', {{ name: /sign in/i }}).first().waitFor({{ state: 'visible', timeout: 5000 }}).then(el => el.click()).catch(() => {{ }});
-     await page.waitForLoadState('domcontentloaded');
-  2) If still on the same page, try clicking as a link:
-     await page.getByRole('link', {{ name: /sign in/i }}).first().click().catch(() => {{ }});
-     await page.waitForLoadState('domcontentloaded');
-  3) If navigation did not occur, attempt to navigate directly to the login path:
-     try {{ const url = new URL(page.url()); await page.goto(`${{url.origin}}/login`); }} catch(e) {{ /* ignore */ }};
-  4) Increase wait time for toHaveURL assertions on login flows:
-     await expect(page).toHaveURL(/login/, {{ timeout: 20000 }}).catch(() => {{ }});
-  5) As a final fallback, locate the forgot-password link by text or href and assert visibility without relying on URL:
-     const forgot = page.getByRole('link', {{ name: /forgot password/i }}).first();
-     await expect(forgot).toBeVisible({{ timeout: 10000 }});
+MODALS, POPUPS, AND NEW WINDOWS FIXES (CRITICAL):
+- DOM Modals / Floating Overlays (e.g., Login popups): The agent MUST be capable of handling a floating Overlay instead of a separate page. These are just elements in the DOM. DO NOT use `toHaveURL` assertions or `waitForLoadState` if clicking a button just opens an overlay instead of navigating.
+  If a test failed on `expect(page).toHaveURL(/.../)` immediately after clicking a "Sign In" or "Login" button, THIS MEANS IT IS AN OVERLAY. You MUST UNCONDITIONALLY REMOVE the URL assertion and the `waitForLoadState` line. 
+  DO NOT blindly guess `page.getByRole('dialog')` to target the modal, as many modern sites do not use the dialog role! 
+  Instead, replace the URL assertion with an assertion on a specific visible element you expect to be inside the modal:
+  `const emailInput = page.getByPlaceholder('Email').first(); await emailInput.waitFor({{ state: 'visible', timeout: 15000 }});`
+  Interact with elements natively inside the overlay wrapper, bypassing strict mode conflicts.
+- New Tabs / External Links: If clicking a link opens a new tab (e.g. target="_blank"), you MUST capture the new page object using Promise.all or the test will fail on subsequent actions:
+  const [newPage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.getByRole('link', {{ name: /partner site/i }}).click()
+  ]);
+  await newPage.waitForLoadState('domcontentloaded');
+  // Then use `newPage` instead of `page` for all subsequent assertions and actions!
+  await expect(newPage).toHaveURL(/partner-site/);
+- Native Browser Alerts/Dialogs: If clicking a button triggers a javascript alert(), confirm(), or prompt(), Playwright auto-dismisses them by default! To accept it instead:
+  page.once('dialog', dialog => dialog.accept());
+  await button.click();
+- Iframes: If the popup or element is inside an iframe (like third-party payment gateways or captcha), you must use frameLocator:
+  await page.frameLocator('iframe[title="Payment"]').getByRole('button', {{ name: /pay/i }}).click();
+
+ADVANCED UI INTERACTION RULES (CRITICAL):
+- MULTI-STEP FORMS & CHECKOUTS: If a test fails trying to reach an `.order-completed` page, it is likely because checkouts are multi-step accordions! You must explicitly navigate through "Billing Address", click "Continue", wait for "Shipping Method", click "Continue", etc., instead of assuming one click finishes the flow.
+- GENERIC LOCATOR STRICT MODE: If a test fails with a "Strict Mode Violation" (resolved to multiple elements), you MUST fix it by appending `.first()` to the locator, OR by scoping it inside a more specific container (like `getByRole('main')`). Example fix: `await page.getByText('Submit').first().click();`.
+- OBSCURED / OVERLAPPING ELEMENTS: If the test fails because an element "is intercepted by" another element (like a sticky header, footer, or popup ad):
+  First try: `await element.scrollIntoViewIfNeeded(); await element.click();`
+  If a loading spinner/skeleton is blocking the page: `await expect(page.locator('.spinner')).toBeHidden({{ timeout: 10000 }});`
+  If it absolutely refuses to click due to interception, force the click: `await element.click({{ force: true }});`
+- CUSTOM DROPDOWNS: If `<select>` fails, it means the dropdown is a custom `div`/`ul` structure. Do NOT use `selectOption()`.
+  Fix: Replace `selectOption` with two separate clicks:
+  `await page.getByRole('combobox').click(); await page.getByRole('option', {{ name: /option text/i }}).click();`
+- SVG ICONS WITHOUT TEXT: If a click on an icon fails because guessing a role failed, use `locator` to target its `aria-label`, `title`, or a unique wrapper class instead.
+- HOVER MENUS: If a sub-menu click failed because it was invisible, ensure you explicitly hover the parent first:
+  `await parentMenu.hover(); await subMenuLink.click();`
 
 Return ONLY the complete fixed TypeScript code. No markdown fences. No explanation.
 Preserve all imports and test structure. Only fix the failing parts."""
@@ -270,11 +288,21 @@ async def process_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
                     test_info["healed_on_attempt"] = current_attempts
                     test_info["status"] = "healed"
                     healed_tests.append(test_info)
+                    
+                    # Also update the master execution_results so the reporter/UI knows it passed!
+                    exec_results = list(state.get("execution_results", []))
+                    for index, t in enumerate(exec_results):
+                        if t.get("name") == test_name or t.get("file") == test_info.get("file"):
+                            new_t = dict(t)
+                            new_t["status"] = "passed"
+                            new_t["error"] = ""
+                            exec_results[index] = new_t
+                    state["execution_results"] = exec_results
+                    updated_exec_results = True
                     healed = True
                 else:
-                    stderr = rerun_result.get("stderr", "")
-                    stdout = rerun_result.get("stdout", "")
-                    test_info["error"] = stderr or stdout or test_info.get("error", "")
+                    # Remove the logic that overwrites error with raw stdout.
+                    # Retain the previous error string so UI doesn't crash trying to parse stdout logs.
                     log.info(
                         f"Test '{test_name}' still failing after attempt {current_attempts}"
                     )
@@ -297,6 +325,7 @@ async def process_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
             "healed_tests": healed_tests,
             "retry_tracker": retry_tracker,
             "permanent_failures": permanent_failures,
+            "execution_results": state.get("execution_results", []),
             "status": "healing_complete",
             "current_node": "healer",
         })
