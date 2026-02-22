@@ -3,20 +3,8 @@
 
 """
 KG Retrieval (Neo4j, hybrid: strict + augmentation)
----------------------------------------------------
-- Neighborhood (0..5 hops) from a seed node.
-- Buckets: Epic (Requirement treated as Epic), Feature, UserStory, TestCase, Defect.
-- Coalesces test steps from n.test_steps or n.attributes.test_steps.
-- If buckets are empty or incomplete, augment based on seed type:
-  * From UserStory: infer TestCases mentioning the story key in name/description; pull Defects.
-  * From TestCase: climb up to Stories/Epics; gather sibling tests/defects.
-  * From Defect: climb up to TestCases -> Stories -> Epics.
-- Always returns present types; others are empty arrays.
-
-CLI:
-  python kg_neo4j_retrieval.py CAD-63 --uri bolt://HOST:7687 --user neo4j --password "PWD"
-or set env:
-  NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD
+- Buckets: Epic/Requirement, Feature, UserStory, TestCase, Defect
+- Test steps pulled safely via keys(n) guards to avoid warnings
 """
 
 from neo4j import GraphDatabase
@@ -24,7 +12,6 @@ from typing import Dict, List, Tuple, Any, Optional
 import html
 import sys
 import os
-import argparse
 
 # ============================================================
 # GLOBAL DRIVER (Singleton)
@@ -33,12 +20,7 @@ import argparse
 _driver = None
 
 def get_driver(neo4j_creds: dict):
-    """
-    Create/reuse a singleton driver.
-    neo4j_creds = {"uri": "...", "user": "...", "password": "..."}
-    """
     global _driver
-
     if _driver is None:
         print(f"🔗 Connecting to Neo4j at {neo4j_creds['uri']}...")
         _driver = GraphDatabase.driver(
@@ -46,14 +28,10 @@ def get_driver(neo4j_creds: dict):
             auth=(neo4j_creds["user"], neo4j_creds["password"]),
         )
         print("✓ Connected to Neo4j")
-
     return _driver
 
 # ============================================================
-# CYPHER (Neo4j 5+ safe)
-# - Uses IS NOT NULL (no deprecated exists())
-# - Treats Requirement as Epic-equivalent
-# - Includes seed in neighborhood
+# CYPHER (Neo4j 5+, with keys(n) guards)
 # ============================================================
 
 SUBGRAPH_QUERY = """
@@ -88,7 +66,11 @@ WITH
    | {
        id: n.id,
        name: coalesce(n.name, n.id),
-       test_steps: coalesce(n.test_steps, n.attributes.test_steps, [])
+       test_steps: CASE
+         WHEN 'test_steps' IN keys(n) THEN n['test_steps']
+         WHEN 'attr_test_steps' IN keys(n) THEN n['attr_test_steps']
+         ELSE []
+       END
      }] AS testcases_raw,
 
   [n IN nodes
@@ -111,7 +93,6 @@ RETURN epics_raw AS epics,
        defects
 """
 
-# Minimal seed fetch (no type filtering)
 SEED_MIN_QUERY = """
 MATCH (n)
 WHERE toString(n.id) = toString($node_id)
@@ -120,9 +101,6 @@ RETURN n.id AS id, coalesce(n.name, n.id) AS name, n.type AS type, labels(n) AS 
 LIMIT 1
 """
 
-# -------- Augmentation Queries (fixed grouping for Neo4j 5) --------
-
-# From a UserStory seed: bring Epics/Requirements, testcases (explicit + text-inferred), defects
 AUGMENT_FROM_STORY = """
 MATCH (seed)
 WHERE toString(seed.id) = toString($node_id)
@@ -145,8 +123,7 @@ WHERE (tc_txt.type='TestCase' OR 'TestCase' IN labels(tc_txt) OR 'TestCaseWithSt
   AND (toString(tc_txt.description) CONTAINS toString(seed.id) OR toString(tc_txt.name) CONTAINS toString(seed.id))
 WITH seed, epics_raw, tc_explicit, collect(DISTINCT tc_txt) AS tc_text_list
 
-// Merge lists correctly (no mixed aggregation)
-WITH epics_raw, tc_explicit, tc_text_list
+// Merge and expand
 WITH epics_raw, tc_explicit + tc_text_list AS tcs_all
 UNWIND tcs_all AS t
 
@@ -154,7 +131,11 @@ WITH epics_raw,
      collect(DISTINCT {
        id: t.id,
        name: coalesce(t.name,t.id),
-       test_steps: coalesce(t.test_steps, t.attributes.test_steps, [])
+       test_steps: CASE
+         WHEN 'test_steps' IN keys(t) THEN t['test_steps']
+         WHEN 'attr_test_steps' IN keys(t) THEN t['attr_test_steps']
+         ELSE []
+       END
      }) AS testcases,
      tcs_all
 
@@ -166,30 +147,25 @@ RETURN epics_raw AS epics,
        collect(DISTINCT {id:d.id, name:coalesce(d.name,d.id)}) AS defects
 """
 
-# From a TestCase seed: climb to Stories/Epics, pull sibling tests, defects
 AUGMENT_FROM_TESTCASE = """
 MATCH (seed)
 WHERE toString(seed.id) = toString($node_id)
    OR toLower(trim(seed.name)) = toLower(trim($node_id))
 WITH DISTINCT seed
 
-// Up: find stories that own this test
 OPTIONAL MATCH (s)-[:HAS_TEST_CASE]->(seed)
 WITH seed, collect(DISTINCT s) AS stories
 
-// Up: epics/requirements pointing to those stories
 UNWIND stories AS s
 OPTIONAL MATCH (r)-[:HAS_USER_STORY]->(s)
 WHERE (r.type IS NOT NULL AND r.type IN ['Requirement','Epic'])
    OR 'Requirement' IN labels(r) OR 'Epic' IN labels(r) OR r.id='UNCATEGORIZED'
 WITH seed, collect(DISTINCT {id:r.id, name: coalesce(r.name,r.id)}) AS epics_raw, collect(DISTINCT s) AS stories2
 
-// Down: explicit test cases under those stories
 UNWIND stories2 AS s2
 OPTIONAL MATCH (s2)-[:HAS_TEST_CASE]->(tc)
 WITH seed, epics_raw, collect(DISTINCT tc) AS tc_list
 
-// Merge with seed as a testcase
 WITH seed, epics_raw, tc_list
 WITH epics_raw, tc_list + [seed] AS tcs_all
 UNWIND tcs_all AS t
@@ -198,7 +174,11 @@ WITH epics_raw,
      collect(DISTINCT {
         id: t.id,
         name: coalesce(t.name,t.id),
-        test_steps: coalesce(t.test_steps, t.attributes.test_steps, [])
+        test_steps: CASE
+          WHEN 'test_steps' IN keys(t) THEN t['test_steps']
+          WHEN 'attr_test_steps' IN keys(t) THEN t['attr_test_steps']
+          ELSE []
+        END
      }) AS testcases,
      tcs_all
 
@@ -210,23 +190,19 @@ RETURN epics_raw AS epics,
        collect(DISTINCT {id:d.id, name:coalesce(d.name,d.id)}) AS defects
 """
 
-# From a Defect seed: climb to TestCases -> Stories -> Epics
 AUGMENT_FROM_DEFECT = """
 MATCH (seed)
 WHERE toString(seed.id) = toString($node_id)
    OR toLower(trim(seed.name)) = toLower(trim($node_id))
 WITH DISTINCT seed
 
-// Up: tests that raise this defect
 OPTIONAL MATCH (t)-[:HAS_DEFECT]->(seed)
 WITH seed, collect(DISTINCT t) AS t_nodes
 
-// Up: stories over these tests
 UNWIND t_nodes AS tn
 OPTIONAL MATCH (s)-[:HAS_TEST_CASE]->(tn)
 WITH seed, collect(DISTINCT s) AS stories, collect(DISTINCT tn) AS t_all
 
-// Up: epics/requirements over those stories
 UNWIND stories AS s2
 OPTIONAL MATCH (r)-[:HAS_USER_STORY]->(s2)
 WHERE (r.type IS NOT NULL AND r.type IN ['Requirement','Epic'])
@@ -238,7 +214,11 @@ WITH epics_raw,
      collect(DISTINCT {
         id: t.id,
         name: coalesce(t.name,t.id),
-        test_steps: coalesce(t.test_steps, t.attributes.test_steps, [])
+        test_steps: CASE
+          WHEN 'test_steps' IN keys(t) THEN t['test_steps']
+          WHEN 'attr_test_steps' IN keys(t) THEN t['attr_test_steps']
+          ELSE []
+        END
      }) AS testcases,
      seed
 
@@ -247,7 +227,6 @@ RETURN epics_raw AS epics,
        [{id: seed.id, name: coalesce(seed.name, seed.id)}] AS defects
 """
 
-# Generic inbound parents (type-agnostic) to treat as Epic-equivalent
 PARENTS_GENERIC = """
 MATCH (seed)
 WHERE toString(seed.id) = toString($node_id)
@@ -419,20 +398,12 @@ def _format_context(trace: Dict[str, Any]) -> str:
 # ============================================================
 
 def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, Any], str]:
-    """
-    Returns (trace_dict, context_str).
-    trace_dict keys:
-      epic (str|None), features (List[str]), user_stories (List[str]),
-      test_cases (List[str]), test_steps (List[str]), defects (List[str])
-    """
     driver = get_driver(neo4j_creds)
 
     try:
         with driver.session(database="neo4j") as session:
-            # 1) Neighborhood buckets
             buckets = session.execute_read(_fetch_subgraph, node_id)
 
-            # 2) Augment (hybrid) if missing epics or tests
             need_epic = not buckets.get("epics")
             need_tests = not buckets.get("testcases")
 
@@ -472,7 +443,7 @@ def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, A
                         if aug.get("defects"):
                             buckets["defects"] = (buckets.get("defects") or []) + aug["defects"]
 
-            # 3) Always include the seed itself in the right bucket; bring generic parents as Epic-equivalent
+            # Include seed in bucket + generic parents if needed
             seed = session.execute_read(_fetch_seed_minimal, node_id)
             if seed:
                 sid = seed.get("id")
@@ -480,17 +451,13 @@ def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, A
                 stype = (seed.get("type") or "").lower()
                 slabels = [s.lower() for s in seed.get("labels", [])]
 
-                # Seed → UserStory bucket
                 if stype == "userstory" or "userstory" in slabels:
                     buckets["userstories"] = _dedupe_by_id((buckets.get("userstories") or []) + [{"id": sid, "name": sname}])
-
-                    # If still no epic, fetch generic parents and treat as Epic-equivalent
                     if not buckets.get("epics"):
                         parents = session.execute_read(_fetch_parents_generic, node_id)
                         if parents:
                             buckets["epics"] = _dedupe_by_id((buckets.get("epics") or []) + parents)
 
-                # Seed → TestCase bucket
                 elif stype == "testcase" or "testcase" in slabels or "testcasewithsteps" in slabels:
                     buckets["testcases"] = _dedupe_by_id((buckets.get("testcases") or []) + [{
                         "id": sid,
@@ -502,15 +469,12 @@ def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, A
                         if parents:
                             buckets["epics"] = _dedupe_by_id((buckets.get("epics") or []) + parents)
 
-                # Seed → Defect bucket
                 elif stype == "defect" or "defect" in slabels:
                     buckets["defects"] = _dedupe_by_id((buckets.get("defects") or []) + [{"id": sid, "name": sname}])
 
-                # Seed → Requirement/UNCATEGORIZED → treat as Epic
                 elif sid == "UNCATEGORIZED" or stype == "requirement" or "requirement" in slabels:
                     buckets["epics"] = _dedupe_by_id((buckets.get("epics") or []) + [{"id": sid, "name": sname}])
 
-                # Otherwise, default to UserStory (so valid seed always returns something)
                 else:
                     buckets["userstories"] = _dedupe_by_id((buckets.get("userstories") or []) + [{"id": sid, "name": sname}])
 
@@ -518,18 +482,12 @@ def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, A
         print(f"❌ Neo4j error: {e}")
         raise
 
-    # Build final trace + context
     trace = _build_trace_from_buckets(buckets)
     context = _format_context(trace)
     return trace, context
 
 def get_traceability_cloud_payload(node_id: str, neo4j_creds: dict) -> Dict[str, Any]:
-    """
-    Returns { "graph": <trace_dict>, "graph_context": <string> }
-    """
     trace, context = get_traceability_cloud(node_id, neo4j_creds)
-
-    # Unescape defensively
     trace = {
         **trace,
         "features": [html.unescape(x) for x in trace.get("features", [])],
@@ -540,16 +498,11 @@ def get_traceability_cloud_payload(node_id: str, neo4j_creds: dict) -> Dict[str,
         "test_steps": [html.unescape(x) for x in trace.get("test_steps", [])],
     }
     context = html.unescape(context or "")
-
-    return {
-        "graph": trace,
-        "graph_context": context,
-    }
+    return {"graph": trace, "graph_context": context}
 
 # ============================================================
 # CLI
 # ============================================================
-
 if __name__ == "__main__":
     sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'ingestion')))
     from setup_credentials_postgres import get_postgres_connection, get_credentials
