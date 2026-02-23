@@ -15,14 +15,15 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
     ui_reader: { status: 'idle', details: '' },
     generator: { status: 'idle', details: '' },
     script_evaluator: { status: 'idle', details: '' },
+    healer: { status: 'idle', details: '' },
     reporter: { status: 'idle', details: '' },
   })
   const pollTimeoutRef = useRef(null)
   const isCompletedRef = useRef(false)
   const pollCountRef = useRef(0)
-  const maxPollsRef = useRef(300)
+  const maxPollsRef = useRef(900)
   const startTimeRef = useRef(null)
-  const maxPollingDuration = 600000
+  const maxPollingDuration = 1800000
 
   const agentConfig = {
     ui_reader: {
@@ -42,6 +43,12 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       description: 'Evaluates and validates generated scripts',
       icon: '</>',
       color: 'bg-orange-100',
+    },
+    healer: {
+      name: 'Healer',
+      description: 'Attempts automated fixes for failing tests',
+      icon: '</>',
+      color: 'bg-yellow-100',
     },
     reporter: {
       name: 'Reporter',
@@ -71,10 +78,14 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           return 'Tests executed successfully'
         }
         return 'Evaluating scripts...'
+      case 'healer':
+        if (agentDetails.skipped) return 'Skipped - no failures found'
+        const healedCount = agentDetails.healed_tests ? agentDetails.healed_tests.length : 0
+        return healedCount > 0 ? `Healed ${healedCount} tests` : 'Healing completed'
       case 'reporter':
         const report = agentDetails.report || {}
         const stats = report.statistics || {}
-        if (stats.total !== undefined) {
+        if (stats.total_tests !== undefined) {
           return `Report generated: ${stats.passed || 0} passed, ${stats.failed || 0} failed`
         }
         return 'Generating test reports...'
@@ -91,6 +102,8 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
         return 'Generating test scripts...'
       case 'script_evaluator':
         return 'Evaluating scripts...'
+      case 'healer':
+        return 'Healing failing tests...'
       case 'reporter':
         return 'Generating reports...'
       default:
@@ -217,6 +230,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
             ui_reader: { status: 'idle', details: 'Waiting for workflow to start...' },
             generator: { status: 'idle', details: 'Waiting for execution...' },
             script_evaluator: { status: 'idle', details: 'Waiting for execution...' },
+            healer: { status: 'idle', details: 'Waiting for execution...' },
             reporter: { status: 'idle', details: 'Waiting for execution...' },
           })
           if (isMounted && !isCompletedRef.current && sessionId) {
@@ -328,7 +342,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           data.status === 'not_found' ||
           reporterCompleted ||
           allAgentsCompleted ||
-          (completedCount >= 4 && !runningAgent && pollCountRef.current > 3)
+          (completedCount >= 5 && !runningAgent && pollCountRef.current > 3)
 
         if (shouldStop) {
           console.log('AutomationProgress: Workflow should stop, stopping polling', {
@@ -492,35 +506,35 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
           return (
             <div
               key={agentKey}
-              className={`rounded-lg p-4 border-2 transition-all duration-300 ${isRunning
-                  ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-300 ring-opacity-50 animate-pulse'
-                  : agentStatus === 'completed'
-                    ? `${config.color} border-green-500`
-                    : agentStatus === 'failed'
-                      ? `${config.color} border-red-500 bg-red-50`
-                      : `${config.color} border-gray-300`
+              className={`flex flex-col h-[160px] overflow-hidden rounded-lg p-3 pt-4 border-2 transition-all duration-300 ${isRunning
+                ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-300 ring-opacity-50 animate-pulse'
+                : agentStatus === 'completed'
+                  ? `${config.color} border-green-500`
+                  : agentStatus === 'failed'
+                    ? `${config.color} border-red-500 bg-red-50`
+                    : `${config.color} border-gray-300`
                 }`}
             >
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">{config.icon}</span>
-                  <div>
-                    <div className="font-semibold text-gray-800">{config.name}</div>
-                    <div className="text-xs text-gray-600">{config.description}</div>
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-2xl flex-shrink-0">{config.icon}</span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-gray-800 truncate">{config.name}</div>
+                    <div className="text-xs text-gray-600 leading-tight line-clamp-2" title={config.description}>{config.description}</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 flex-shrink-0">
                   {getStatusIcon(agentStatus)}
-                  <span className="text-sm font-medium text-gray-700">
+                  <span className="text-sm font-medium text-gray-700 whitespace-nowrap">
                     {getStatusText(agentStatus)}
                   </span>
                 </div>
               </div>
 
-              <div className="transition-all duration-500">
+              <div className="transition-all duration-500 mt-auto">
                 {isRunning ? (
-                  <div className="mt-3 p-3 bg-blue-100 rounded border border-blue-200">
-                    <div className="flex items-center gap-3 text-blue-800 font-mono text-sm mb-2">
+                  <div className="mt-2 p-2 bg-blue-100 rounded border border-blue-200">
+                    <div className="flex items-center gap-3 text-blue-800 font-mono text-sm mb-1">
                       <div className="relative flex h-3 w-3 flex-shrink-0">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
@@ -541,7 +555,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
                   </div>
                 ) : (
                   agentDetails && (
-                    <div className="text-xs text-gray-600 mt-2 transition-opacity duration-300 line-clamp-3">
+                    <div className="text-xs text-gray-600 mt-2 transition-opacity duration-300 line-clamp-3 break-words overflow-hidden">
                       {agentDetails}
                     </div>
                   )
@@ -553,16 +567,19 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       </div>
 
       {/* Detailed Test Results Section */}
-      {status === 'completed' && (agents.script_evaluator?.status === 'completed' || agents.script_evaluator?.status === 'failed') && agents.script_evaluator?.summary && (
+      {status === 'completed' && (agents.script_evaluator?.status === 'completed' || agents.script_evaluator?.status === 'failed') && (agents.script_evaluator?.summary || agents.reporter?.summary) && (
         <div className="mt-6 border-t pt-6">
-          <h4 className="text-xl font-bold text-gray-800 mb-4">Script Evaluator Execution Results</h4>
+          <h4 className="text-xl font-bold text-gray-800 mb-4">
+            {agents.reporter?.status === 'completed' ? 'Final Test Execution Results' : 'Script Evaluator Execution Results'}
+          </h4>
           {(() => {
-            const agentOutput = agents.script_evaluator.summary || {}
+            const agentOutput = (agents.reporter?.status === 'completed' && agents.reporter.summary?.tests) ? agents.reporter.summary : (agents.script_evaluator?.summary || {})
             const executionResult = agentOutput.execution_result || {}
-            const nestedSummary = agentOutput.summary || executionResult.summary || {}
+            // for reporter, statistics is under report.statistics
+            const nestedSummary = agentOutput.report?.statistics || agentOutput.summary || executionResult.summary || {}
             const evaluationDetails = agentOutput.evaluation_details || {}
 
-            const stats = agentOutput.stats || nestedSummary.stats || {}
+            const stats = agentOutput.stats || nestedSummary.stats || nestedSummary || {}
             const tests = agentOutput.tests || nestedSummary.tests || []
             const failedTests = agentOutput.failed_tests || []
             const errors = agentOutput.errors || []

@@ -223,53 +223,66 @@ export default function TestScriptFromArtifacts() {
 
     if (!sessionId) return
 
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/workflow/download/${sessionId}?email=${encodeURIComponent(email)}`,
-        { credentials: 'include' }
-      )
+    const maxRetries = 10
+    const retryDelay = 3000
 
-      if (response.status === 202) {
-        console.log('Workflow still in progress')
-        return
-      }
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/workflow/download/${sessionId}?email=${encodeURIComponent(email)}`,
+          { credentials: 'include' }
+        )
 
-      if (!response.ok) {
-        // 🔧 FIXED: removed stray closing brace that caused the parse error
-        const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }))
-        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`)
-      }
-
-      let downloadFilename = file?.name?.split('.')[0] || 'test_scripts'
-      const contentDisposition = response.headers.get('Content-Disposition')
-      if (contentDisposition) {
-        const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
-        if (filenameMatch && filenameMatch[1]) {
-          downloadFilename = filenameMatch[1].replace(/['"]/g, '').replace('.zip', '')
+        if (response.status === 202) {
+          console.log(`Download not ready yet, retrying in ${retryDelay / 1000}s (attempt ${attempt + 1}/${maxRetries})`)
+          await new Promise(resolve => setTimeout(resolve, retryDelay))
+          continue
         }
-      }
 
-      const blob = await response.blob()
-      downloadFun(blob, downloadFilename)
+        if (response.status === 404 && attempt < maxRetries - 1) {
+          console.log(`Download not found yet, retrying in ${retryDelay / 1000}s (attempt ${attempt + 1}/${maxRetries})`)
+          await new Promise(resolve => setTimeout(resolve, retryDelay))
+          continue
+        }
 
-      const messageDiv1Elements = document.getElementsByClassName('messageDiv1')
-      const messageDiv2Elements = document.getElementsByClassName('messageDiv2')
-      const loopDiv = document.getElementById('loopDiv')
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }))
+          throw new Error(errorData.detail || `HTTP error! status: ${response.status}`)
+        }
 
-      if (messageDiv1Elements[i]) {
-        messageDiv1Elements[i].innerHTML =
-          'Workflow completed successfully!<br>Your test suite with locators and execution results is ready.'
+        let downloadFilename = file?.name?.split('.')[0] || 'test_scripts'
+        const contentDisposition = response.headers.get('Content-Disposition')
+        if (contentDisposition) {
+          const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
+          if (filenameMatch && filenameMatch[1]) {
+            downloadFilename = filenameMatch[1].replace(/['"]/g, '').replace('.zip', '')
+          }
+        }
+
+        const blob = await response.blob()
+        downloadFun(blob, downloadFilename)
+
+        const messageDiv1Elements = document.getElementsByClassName('messageDiv1')
+        const messageDiv2Elements = document.getElementsByClassName('messageDiv2')
+        const loopDiv = document.getElementById('loopDiv')
+
+        if (messageDiv1Elements[i]) {
+          messageDiv1Elements[i].innerHTML =
+            'Workflow completed successfully!<br>Your test suite with locators and execution results is ready.'
+        }
+        if (messageDiv2Elements[i]) {
+          messageDiv2Elements[i].innerHTML =
+            `<b>TIPS</b>: <i>Kindly access the Test Suite at ${downloadFilename}.zip in your downloads folder<br>` +
+            'The ZIP includes test scripts, locator maps, and execution results.</i>'
+        }
+        if (loopDiv) {
+          loopDiv.style.display = 'block'
+        }
+        return
+      } catch (error) {
+        console.error('Error downloading result:', error)
+        if (attempt >= maxRetries - 1) return
       }
-      if (messageDiv2Elements[i]) {
-        messageDiv2Elements[i].innerHTML =
-          `<b>TIPS</b>: <i>Kindly access the Test Suite at ${downloadFilename}.zip in your downloads folder<br>` +
-          'The ZIP includes test scripts, locator maps, and execution results.</i>'
-      }
-      if (loopDiv) {
-        loopDiv.style.display = 'block'
-      }
-    } catch (error) {
-      console.error('Error downloading result:', error)
     }
   }
 
