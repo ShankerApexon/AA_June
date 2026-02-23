@@ -1,14 +1,22 @@
 // src/kg/KGApi.jsx
-// Fetch-and-transform API for KG context
+// Fetch-and-transform API for KG context based on the NEW structured backend response
 
-import { buildModelFromGraphContext, collectCountsFromModel } from './KgUtils'
+import { buildUIModelFromEpicBundle, collectCountsFromModel } from './KgUtils'
 
 /**
- * Query the KG service and convert the response into a renderable model.
- * Does not mutate caller state; returns raw context + model + counts.
+ * Query the KG service (/api/kg-data) which returns the reshaped bundle:
+ * {
+ *   epic: {id,name,description}|null,
+ *   features: [{id,name,description}],
+ *   user_stories: [{id,name,description,feature_id}],
+ *   test_cases: [{id,name,description,test_steps,story_id}],
+ *   defects: [{id,name,description,lined_workitem,attributes:{severity,status}}]
+ * }
+ *
+ * Returns UI-ready model + counts.
  *
  * @param {string} requirementText
- * @param {string} [endpoint='/api/kg-data']  // default: same-origin API path (no localhost)
+ * @param {string} [endpoint='/api/kg-data']
  * @returns {Promise<{ rawGraphContext: string, kgModel: any|null, counts: {features:number,userStories:number,testCases:number,defects:number} }>}
  */
 export async function getKnowledgeGraphModel(requirementText, endpoint = '/api/kg-data') {
@@ -22,28 +30,17 @@ export async function getKnowledgeGraphModel(requirementText, endpoint = '/api/k
     body: JSON.stringify({ query: requirementText }),
   })
 
-  // Network / transport error handling (HTTP != 2xx)
   if (!res.ok) {
     const txt = await res.text().catch(() => '')
     throw new Error(`KG API error (${res.status}): ${txt || res.statusText}`)
   }
 
-  // Parse JSON
   const data = await res.json()
 
-  // Support Jira-style envelope: { status, message, graph, graph_context }
-  // If your backend already returns plain { graph_context }, this still works.
-  const status = data?.status
-  const message = data?.message
+  // Build nested UI model from JSON (NOT from text/graph_context)
+  const kgModel = buildUIModelFromEpicBundle(data)
 
-  // If backend uses status/message, ensure it's "success"
-  if (typeof status === 'string' && status !== 'success') {
-    throw new Error(message || 'KG query failed')
-  }
-
-  const graphContext = (data?.graph_context || '').trim()
-
-  if (!graphContext) {
+  if (!kgModel) {
     return {
       rawGraphContext: '',
       kgModel: null,
@@ -51,8 +48,7 @@ export async function getKnowledgeGraphModel(requirementText, endpoint = '/api/k
     }
   }
 
-  const kgModel = buildModelFromGraphContext(graphContext)
   const counts = collectCountsFromModel(kgModel)
-
-  return { rawGraphContext: graphContext, kgModel, counts }
+  // rawGraphContext kept for compatibility; with new API it's unused (empty)
+  return { rawGraphContext: '', kgModel, counts }
 }

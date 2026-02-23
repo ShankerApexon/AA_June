@@ -1,0 +1,126 @@
+PostgreSQL Installation and Configuration on Azure Ubuntu VM
+
+Target VM
+VM Public IP: 4.240.103.6
+VM Username: aa_user
+VM New Password (optional): #######
+
+Postgres / Application Details
+DB Username: AssureAlpha_UAT
+DB Password: #######
+Database: AssureAlpha_UAT
+Schema: assurealpha
+Port: 5432
+
+1. SSH to the VM
+ssh aa_user@4.240.103.6
+
+2. (Optional) Change VM user password
+passwd
+# or non-interactive (requires sudo)
+echo 'aa_user:#######' | sudo chpasswd
+
+3. Update OS packages
+sudo apt update && sudo apt upgrade -y
+
+4. Install PostgreSQL (distro package)
+sudo apt install -y postgresql postgresql-contrib
+
+Optional: Install a specific PostgreSQL version (example: 15)
+sudo apt install -y wget ca-certificates gnupg lsb-release
+wget -qO- https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
+echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+sudo apt update
+sudo apt install -y postgresql-15 postgresql-client-15
+
+5. Enable and start PostgreSQL
+sudo systemctl enable --now postgresql
+sudo systemctl status postgresql
+
+6. Verify installation and basic checks
+psql --version
+sudo -u postgres psql -c "SELECT version();"
+sudo -u postgres psql -c "\l"
+pg_isready -h localhost -p 5432
+sudo ss -ltnp | grep 5432
+
+7. Set postgres superuser password (optional)
+sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD '#######';"
+
+8. Create application role, database and schema (using provided credentials)
+sudo -u postgres psql -c "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'AssureAlpha_UAT') THEN CREATE ROLE \"AssureAlpha_UAT\" WITH LOGIN SUPERUSER PASSWORD '#######'; ELSE ALTER ROLE \"AssureAlpha_UAT\" WITH SUPERUSER PASSWORD '#######'; END IF; END $$;"
+sudo -u postgres psql -c "CREATE DATABASE \"AssureAlpha_UAT\" OWNER \"AssureAlpha_UAT\";"
+sudo -u postgres psql -d "AssureAlpha_UAT" -c "CREATE SCHEMA IF NOT EXISTS assurealpha AUTHORIZATION \"AssureAlpha_UAT\";"
+sudo -u postgres psql -d "AssureAlpha_UAT" -c "GRANT ALL ON SCHEMA assurealpha TO \"AssureAlpha_UAT\";"
+
+9. Test local login as the application user
+PGPASSWORD=####### psql -h localhost -U AssureAlpha_UAT -d AssureAlpha_UAT -c '\conninfo'
+
+10. Configure remote access (ONLY if remote connections are required)
+- Edit listen_addresses in postgresql.conf to allow external interfaces:
+sudo sed -ri "s/^#?\s*listen_addresses\s*=.*/listen_addresses = '*'/" /etc/postgresql/*/main/postgresql.conf
+
+- Add client auth in pg_hba.conf (replace <YOUR_CLIENT_IP> with your public IP)
+echo "host    all    all    <YOUR_CLIENT_IP>/32    md5" | sudo tee -a /etc/postgresql/*/main/pg_hba.conf
+
+sudo systemctl restart postgresql
+
+11. Configure Ubuntu firewall (UFW) — restrict access to your IP
+sudo ufw allow OpenSSH
+sudo ufw allow from <YOUR_CLIENT_IP>/32 to any port 5432 proto tcp
+sudo ufw enable
+sudo ufw status verbose
+
+12. Configure Azure Network Security Group (NSG)
+- In Azure Portal: open the VM's Networking → Network security group → Inbound security rules → Add
+  - Source: IP Addresses (your public IP)
+  - Source IP: <YOUR_CLIENT_IP>/32
+  - Destination port: 5432
+  - Protocol: TCP
+  - Action: Allow
+  - Priority: e.g., 1000
+
+- OR using az CLI (replace placeholders):
+az network nsg rule create \
+  --resource-group <RESOURCE_GROUP> \
+  --nsg-name <NSG_NAME> \
+  --name Allow-Postgres-5432 \
+  --priority 1000 \
+  --protocol Tcp \
+  --direction Inbound \
+  --source-address-prefixes <YOUR_CLIENT_IP>/32 \
+  --destination-port-ranges 5432 \
+  --access Allow
+
+13. Remote test from client machine
+nc -vz 4.240.103.6 5432
+psql -h 4.240.103.6 -p 5432 -U AssureAlpha_UAT -d AssureAlpha_UAT -W -c '\conninfo'
+
+14. Recommended secure alternative: SSH tunnel (recommended instead of opening port wide)
+On your local machine:
+ssh -L 5432:localhost:5432 aa_user@4.240.103.6
+# then locally:
+PGPASSWORD=####### psql -h localhost -p 5432 -U AssureAlpha_UAT -d AssureAlpha_UAT -c '\conninfo'
+
+15. Logs and troubleshooting
+sudo journalctl -u postgresql --no-pager -n 200
+sudo tail -n 200 /var/log/postgresql/postgresql-*.log
+
+16. Backups (example)
+pg_dump -U AssureAlpha_UAT -h localhost -Fc AssureAlpha_UAT > AssureAlpha_UAT.dump
+pg_restore -U AssureAlpha_UAT -d AssureAlpha_UAT AssureAlpha_UAT.dump
+
+17. Final security checklist
+- Do NOT open port 5432 to 0.0.0.0/0 in NSG.
+- Restrict pg_hba.conf to known CIDRs.
+- Prefer SSH tunnel or VPN for remote admin.
+- Use strong passwords and consider enabling SSL for Postgres connections.
+
+18. Useful verification summary commands
+sudo systemctl status postgresql
+sudo -u postgres psql -c "\l"
+sudo -u postgres psql -c "SELECT rolname, rolsuper FROM pg_roles WHERE rolname='AssureAlpha_UAT';"
+sudo ss -ltnp | grep 5432
+pg_isready -h localhost -p 5432 -U AssureAlpha_UAT
+
+End of document.

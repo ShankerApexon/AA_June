@@ -163,7 +163,8 @@ function UploadRequirements({ sessionState, updateSessionState }) {
         }))
       }
 
-      setDomains(Array.isArray(domainsData) ? domainsData : [])
+      setDomains(Array.isArray(domainsData) ? domainsData : []
+      )
       setDomainSuccess(`Loaded ${domainsData.length} domain${domainsData.length !== 1 ? 's' : ''}`)
     } catch (err) {
       console.error('Failed to load domains:', err)
@@ -226,7 +227,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
   const handleContextFileChange = (e) => {
     const file = e.target.files[0]
     if (file) {
-      if (validateContextFile(file)) {
+    if (validateContextFile(file)) {
         setSelectedContextFile(file)
         setError('')
       } else {
@@ -944,10 +945,10 @@ function UploadRequirements({ sessionState, updateSessionState }) {
 
           {/* Preview area */}
           <div className="mt-4">
+            {kgFetched && !kgLoading && !kgHasData && (
+              <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
+            )}
 
-           {kgFetched && !kgLoading && !kgHasData && (
-  <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
-)}
             {kgHasData && (
               <>
                 <ToggleButtons
@@ -1013,7 +1014,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                   </Collapsible>
                 )}
 
-                {/* FEATURES */}
+                {/* FEATURES (updated to Paste logic) */}
                 {kgCounts.features > 0 && kgShow.feature && (
                   <Collapsible
                     title="Features"
@@ -1025,25 +1026,21 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                       <table className="w-full text-sm border border-gray-300 rounded-md">
                         <thead className="bg-gray-100">
                           <tr>
-                            <th className="border px-3 py-2 text-left w-28">Feature ID</th>
-                            <th className="border px-3 py-2 text-left">Feature Title</th>
-                            <th className="border px-3 py-2 text-left w-36">User Stories</th>
-                            <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                            <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
+                            <th className="border px-3 py-2 text-left">Description</th>
+                            <th className="border px-3 py-2 text-left w-40">User Story Count</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(kgModel.epic.features || []).map((f) => {
                             const usCount = (f.user_stories || []).length
-                            const tcCount = (f.user_stories || []).reduce(
-                              (acc, us) => acc + (us.test_cases || []).length,
-                              0
-                            )
                             return (
                               <tr key={f.id}>
                                 <td className="border px-3 py-2">{f.id}</td>
                                 <td className="border px-3 py-2">{f.title}</td>
+                                <td className="border px-3 py-2">{f.description || '—'}</td>
                                 <td className="border px-3 py-2">{usCount}</td>
-                                <td className="border px-3 py-2">{tcCount}</td>
                               </tr>
                             )
                           })}
@@ -1060,7 +1057,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                   </Collapsible>
                 )}
 
-                {/* USER STORIES */}
+                {/* USER STORIES (updated to Paste logic) */}
                 {kgCounts.userStories > 0 && kgShow.userStory && (
                   <Collapsible
                     title="User Stories"
@@ -1072,10 +1069,11 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                       <table className="w-full text-sm border border-gray-300 rounded-md">
                         <thead className="bg-gray-100">
                           <tr>
-                            <th className="border px-3 py-2 text-left w-28">US ID</th>
-                            <th className="border px-3 py-2 text-left">User Story Title</th>
-                            <th className="border px-3 py-2 text-left">Feature</th>
-                            <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                            <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
+                            <th className="border px-3 py-2 text-left">Description</th>
+                            <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
+                            <th className="border px-3 py-2 text-left w-40">TestcaseCount</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1084,14 +1082,15 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                               <tr key={us.id}>
                                 <td className="border px-3 py-2">{us.id}</td>
                                 <td className="border px-3 py-2">{us.title}</td>
-                                <td className="border px-3 py-2">{f.title}</td>
+                                <td className="border px-3 py-2">{us.description || '—'}</td>
+                                <td className="border px-3 py-2">{f.id}</td>
                                 <td className="border px-3 py-2">{(us.test_cases || []).length}</td>
                               </tr>
                             ))
                           )}
                           {kgCounts.userStories === 0 && (
                             <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
+                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={5}>
                                 No user stories found.
                               </td>
                             </tr>
@@ -1102,7 +1101,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                   </Collapsible>
                 )}
 
-                {/* TEST CASES */}
+                {/* TEST CASES (updated to Paste logic) */}
                 {kgCounts.testCases > 0 && kgShow.testCase && (
                   <Collapsible
                     title="Test Cases (with Steps)"
@@ -1114,15 +1113,12 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                       <table className="w-full text-sm border border-gray-300 rounded-md">
                         <thead className="bg-gray-100">
                           <tr>
-                            <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                            <th className="border px-3 py-2 text-left">Title</th>
+                            <th className="border px-3 py-2 text-left w-28">Testcase_ID</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
                             <th className="border px-3 py-2 text-left">Description</th>
-                            <th className="border px-3 py-2 text-left w-24">Priority</th>
-                            <th className="border px-3 py-2 text-left w-28">Type</th>
-                            <th className="border px-3 py-2 text-left w-28">Sub-Type</th>
-                            <th className="border px-3 py-2 text-left w-28">User Story</th>
-                            <th className="border px-3 py-2 text-left w-28">Feature</th>
-                            <th className="border px-3 py-2 text-left w-24">Steps</th>
+                            <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
+                            <th className="border px-3 py-2 text-left w-40">Teststeps</th>
+                            <th className="border px-3 py-2 text-left w-40">Expected Result</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1131,27 +1127,27 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                               <td className="border px-3 py-2">{r.test_case_id}</td>
                               <td className="border px-3 py-2">{r.test_case_title}</td>
                               <td className="border px-3 py-2">{r.test_case_description || '—'}</td>
-                              <td className="border px-3 py-2">{r.priority || '—'}</td>
-                              <td className="border px-3 py-2">{r.type || '—'}</td>
-                              <td className="border px-3 py-2">{r.sub_type || '—'}</td>
-                              <td className="border px-3 py-2">{r.user_story_title}</td>
-                              <td className="border px-3 py-2">{r.feature_title}</td>
+                              <td className="border px-3 py-2">{r.user_story_id}</td>
                               <td className="border px-3 py-2">
-                                {r.steps.length > 0 ? (
+                                {Array.isArray(r.steps) && r.steps.length > 0 ? (
                                   <ol className="list-decimal list-inside space-y-1">
-                                    {r.steps.map((s, idx) => (
-                                      <li key={idx}>{s}</li>
-                                    ))}
+                                    {r.steps.map((s, idx) => (<li key={idx}>{s}</li>))}
                                   </ol>
                                 ) : (
                                   <span className="text-gray-500">No steps</span>
                                 )}
                               </td>
+                              <td className="border px-3 py-2">
+                                {r.expected_result
+                                  ? (<pre className="whitespace-pre-wrap text-sm text-gray-800">{r.expected_result}</pre>)
+                                  : (<span className="text-gray-500">—</span>)
+                                }
+                              </td>
                             </tr>
                           ))}
                           {kgTcRows.length === 0 && (
                             <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={9}>
+                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>
                                 No test cases found.
                               </td>
                             </tr>
@@ -1162,7 +1158,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                   </Collapsible>
                 )}
 
-                {/* DEFECTS */}
+                {/* DEFECTS (updated to Paste logic; no Expected Result) */}
                 {kgCounts.defects > 0 && kgShow.defects && (
                   <Collapsible
                     title="Defects"
@@ -1175,12 +1171,11 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                         <thead className="bg-gray-100">
                           <tr>
                             <th className="border px-3 py-2 text-left w-28">Defect ID</th>
-                            <th className="border px-3 py-2 text-left">Title</th>
-                            <th className="border px-3 py-2 text-left w-24">Severity</th>
-                            <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                            <th className="border px-3 py-2 text-left w-48">Test Case Title</th>
-                            <th className="border px-3 py-2 text-left w-48">User Story</th>
-                            <th className="border px-3 py-2 text-left w-48">Feature</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
+                            <th className="border px-3 py-2 text-left">Description</th>
+                            <th className="border px-3 py-2 text-left w-32">UserStoryID</th>
+                            <th className="border px-3 py-2 text-left w-32">FeatureID</th>
+                            <th className="border px-3 py-2 text-left w-32">Impacted Testcase</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1188,16 +1183,15 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                             <tr key={d.id}>
                               <td className="border px-3 py-2">{d.id}</td>
                               <td className="border px-3 py-2">{d.title}</td>
-                              <td className="border px-3 py-2">{d.severity || '—'}</td>
+                              <td className="border px-3 py-2">{d.description || '—'}</td>
+                              <td className="border px-3 py-2">{d.linked_user_story_id || '—'}</td>
+                              <td className="border px-3 py-2">{d.linked_feature_id || '—'}</td>
                               <td className="border px-3 py-2">{d.linked_tc_id || '—'}</td>
-                              <td className="border px-3 py-2">{d.linked_tc_title}</td>
-                              <td className="border px-3 py-2">{d.linked_us_title}</td>
-                              <td className="border px-3 py-2">{d.linked_feature_title}</td>
                             </tr>
                           ))}
                           {kgDefectRows.length === 0 && (
                             <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={7}>
+                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>
                                 No defects found.
                               </td>
                             </tr>

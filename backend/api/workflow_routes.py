@@ -1,7 +1,10 @@
 import asyncio
 import base64
 import json
+import os
+import re
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -16,8 +19,7 @@ from fastapi import (
 )
 from fastapi.responses import Response
 from logger import putlog
-from services.langgraph_agents_updated.langgraph_workflow_updated import get_workflow_app
-from services.langgraph_agents_updated.workflow_state import WorkflowState
+from services.playwright_docx_flow.workflow_state import WorkflowState
 
 log = putlog("WorkflowRoutes")
 router = APIRouter(prefix="/api/workflow", tags=["Workflow"])
@@ -43,43 +45,89 @@ async def run_workflow_background(
     file_name: str,
     workflow_state: WorkflowState
 ):
+    framework = initial_state.get("framework", "")
+
+    if framework == "playwright":
+        await _run_playwright_docx_background(
+            initial_state, session_id, file_name, workflow_state
+        )
+        return
+
     try:
-        app = get_workflow_app(agents=["ui_reader", "generator", "script_evaluator", "reporter"])
-        final_state = await app.ainvoke(initial_state)
-        
-        if final_state.get("status") == "failed":
-            error_msg = final_state.get("error", "Workflow execution failed")
-            log.error(f"LangGraph workflow failed: {error_msg}")
-            workflow_results[session_id] = {"status": "failed", "error": error_msg}
-            return
-        
-        workflow_state.update_status("completed")
-        zip_data = final_state.get("zip_data")
-        
-        if not zip_data:
-            log.error("Failed to generate ZIP file")
-            workflow_results[session_id] = {"status": "failed", "error": "Failed to generate ZIP file"}
-            return
-        
-        base_name = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
-        zip_file_name = f"{base_name}.zip"
-        
-        import re
-        safe_zip_name = re.sub("[^\\w\\-_.]", "_", zip_file_name)
-        if not safe_zip_name.endswith(".zip"):
-            safe_zip_name += ".zip"
-        
-        workflow_results[session_id] = {
-            "status": "completed",
-            "zip_data": zip_data,
-            "zip_file_name": safe_zip_name
-        }
-        log.info(f"Workflow {session_id} completed successfully")
+        log.error(f"Framework '{framework}' is not supported because legacy langgraph workflows were deprecated.")
+        workflow_results[session_id] = {"status": "failed", "error": f"Framework '{framework}' is not supported."}
+        workflow_state.update_status("failed")
+        return
         
     except Exception as e:
         log.error(f"Error in background workflow: {e}", exc_info=True)
         workflow_state.update_status("failed")
         workflow_results[session_id] = {"status": "failed", "error": str(e)}
+
+
+async def _run_playwright_docx_background(
+    initial_state: dict,
+    session_id: str,
+    file_name: str,
+    workflow_state: WorkflowState,
+):
+    from services.playwright_docx_flow.main import run_playwright_docx_flow
+
+    tmp_path: Optional[str] = None
+    try:
+        file_buffer: bytes = initial_state["document_file"]
+        application_url: str = initial_state.get("application_url") or ""
+
+        if not application_url:
+            raise ValueError("application_url is required for the Playwright docx flow")
+
+        suffix = Path(file_name).suffix or ".docx"
+        stem = Path(file_name).stem
+
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=suffix, prefix=f"{stem}_")
+        with os.fdopen(tmp_fd, "wb") as f:
+            f.write(file_buffer)
+        log.info(f"Saved uploaded docx to temp path: {tmp_path}")
+
+        result = await run_playwright_docx_flow(tmp_path, application_url, workflow_state)
+
+        if result.get("status") != "completed":
+            error_msg = result.get("error") or "Playwright docx flow did not complete"
+            log.error(f"Playwright docx flow failed: {error_msg}")
+            workflow_state.update_status("failed")
+            workflow_results[session_id] = {"status": "failed", "error": error_msg}
+            return
+
+        zip_path = result.get("zip_path", "")
+        if not zip_path or not os.path.exists(zip_path):
+            raise FileNotFoundError(f"ZIP not found at: {zip_path}")
+
+        with open(zip_path, "rb") as f:
+            zip_data = f.read()
+
+        base_name = stem
+        safe_zip_name = re.sub("[^\\w\\-_.]", "_", f"{base_name}.zip")
+        if not safe_zip_name.endswith(".zip"):
+            safe_zip_name += ".zip"
+
+        workflow_state.update_status("completed")
+        workflow_results[session_id] = {
+            "status": "completed",
+            "zip_data": zip_data,
+            "zip_file_name": safe_zip_name,
+        }
+        log.info(f"Playwright docx workflow {session_id} completed — ZIP: {safe_zip_name}")
+
+    except Exception as e:
+        log.error(f"Error in Playwright docx background workflow: {e}", exc_info=True)
+        workflow_state.update_status("failed")
+        workflow_results[session_id] = {"status": "failed", "error": str(e)}
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
 
 
 @router.post("/start")
@@ -224,7 +272,7 @@ async def get_workflow_status(session_id: str, email: str = Query(...)):
         agent_outputs = {}
         agent_details = {}
         
-        agent_names = ["ui_reader", "generator", "script_evaluator", "reporter"]
+        agent_names = ["ui_reader", "generator", "script_evaluator", "healer", "reporter"]
         
         for agent_name in agent_names:
             agent_data = workflow_state.state.get("agents", {}).get(agent_name, {})
@@ -316,14 +364,14 @@ async def cleanup_completed_workflows(email: Optional[str] = Query(None)):
                 with open(workflow_state_file, "r", encoding="utf-8") as f:
                     state = json.load(f)
                 status = state.get("status", "")
-                agent5_output = (
-                    state.get("agents", {}).get("agent5", {}).get("output", {})
+                reporter_output = (
+                    state.get("agents", {}).get("reporter", {}).get("output", {})
                 )
                 if email:
                     state_email = state.get("email", "")
                     if state_email != email:
                         continue
-                if status in ["completed", "agent5_completed"] or agent5_output.get(
+                if status in ["completed", "reporter_completed"] or reporter_output.get(
                     "zip_file"
                 ):
                     try:

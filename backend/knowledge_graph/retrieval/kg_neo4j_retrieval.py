@@ -1,522 +1,501 @@
-#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-
 """
-KG Retrieval (Neo4j, hybrid: strict + augmentation)
-- Buckets: Epic/Requirement, Feature, UserStory, TestCase, Defect
-- Test steps pulled safely via keys(n) guards to avoid warnings
+KG Retrieval (Neo4j)
+- Returns a structured UI bundle with all required fields and relationships:
+  epic{id,name,description},
+  features[{id,name,description}],
+  user_stories[{id,name,description,feature_id}],
+  test_cases[{id,name,description,test_steps,expected_result,story_id}],
+  defects[{id,name,description,lined_workitem,attributes{severity,status}}]
+
+- AUTH-prefixed re-ID + reference rewrites (feature_id, story_id, lined_workitem).
+- HTML entities unescaped in all names/descriptions and test steps/results.
+- Deduplicates entities discovered through multiple graph paths.
+- No FastAPI/router code. CLI prints only the dict.
+
+Notes:
+- Pure-Cypher (no APOC).
+- Avoids querying non-existent 'keywords' to reduce warnings.
+- 'test_steps'/'expected_result' are probed via keys() guards; Neo4j may still warn if the properties
+  aren't present globally (safe to ignore).
 """
 
+from __future__ import annotations
+from typing import Dict, List, Any, Optional
 from neo4j import GraphDatabase
-from typing import Dict, List, Tuple, Any, Optional
-import html
+from neo4j.exceptions import ServiceUnavailable, SessionExpired, Neo4jError
 import sys
 import os
+import html
+import json
 
 # ============================================================
-# GLOBAL DRIVER (Singleton)
+# GLOBAL DRIVER (Singleton) + Resiliency
 # ============================================================
 
 _driver = None
 
+def _reset_driver():
+    """Close and clear the global driver (used on defunct connection retry)."""
+    global _driver
+    try:
+        if _driver is not None:
+            _driver.close()
+    except Exception:
+        pass
+    _driver = None
+
 def get_driver(neo4j_creds: dict):
+    """
+    Returns a global singleton driver with hardened settings.
+    Reuses if already initialized.
+    """
     global _driver
     if _driver is None:
-        print(f"🔗 Connecting to Neo4j at {neo4j_creds['uri']}...")
+        uri = neo4j_creds["uri"]    # e.g., bolt://host:7687  (or neo4j:// for routing)
+        user = neo4j_creds["user"]
+        pwd  = neo4j_creds["password"]
+        print(f"🔗 Connecting to Neo4j at {uri}...")
+        # NOTE: The following kwargs are safe across neo4j-driver 4.x/5.x
         _driver = GraphDatabase.driver(
-            neo4j_creds["uri"],
-            auth=(neo4j_creds["user"], neo4j_creds["password"]),
+            uri,
+            auth=(user, pwd),
+            max_connection_lifetime=120,  # seconds; keep lower than LB idle timeout
+            max_connection_pool_size=50,
+            connection_timeout=15.0,
         )
+        # Verify once to fail fast if creds/URI are wrong
+        _driver.verify_connectivity()
         print("✓ Connected to Neo4j")
     return _driver
 
 # ============================================================
-# CYPHER (Neo4j 5+, with keys(n) guards)
+# CYPHER QUERIES
 # ============================================================
 
-SUBGRAPH_QUERY = """
-MATCH (seed)
-WHERE toString(seed.id) = toString($node_id)
-   OR toLower(trim(seed.name)) = toLower(trim($node_id))
-WITH DISTINCT seed
-
-OPTIONAL MATCH (seed)-[*0..5]-(x)
-WITH seed, collect(DISTINCT x) + seed AS nodes
-
-WITH
-  [n IN nodes
-     WHERE ((n.type IS NOT NULL AND n.type IN ['Epic','Requirement'])
-            OR 'Epic' IN labels(n) OR 'Requirement' IN labels(n))
-   | {id: n.id, name: coalesce(n.name, n.id)}] AS epics_raw,
-
-  [n IN nodes
-     WHERE ((n.type IS NOT NULL AND n.type = 'Feature')
-            OR 'Feature' IN labels(n))
-   | {id: n.id, name: coalesce(n.name, n.id)}] AS features_raw,
-
-  [n IN nodes
-     WHERE ((n.type IS NOT NULL AND n.type = 'UserStory')
-            OR 'UserStory' IN labels(n))
-   | {id: n.id, name: coalesce(n.name, n.id)}] AS userstories_raw,
-
-  [n IN nodes
-     WHERE ((n.type IS NOT NULL AND n.type = 'TestCase')
-            OR 'TestCase' IN labels(n)
-            OR 'TestCaseWithSteps' IN labels(n))
-   | {
-       id: n.id,
-       name: coalesce(n.name, n.id),
-       test_steps: CASE
-         WHEN 'test_steps' IN keys(n) THEN n['test_steps']
-         WHEN 'attr_test_steps' IN keys(n) THEN n['attr_test_steps']
-         ELSE []
-       END
-     }] AS testcases_raw,
-
-  [n IN nodes
-     WHERE ((n.type IS NOT NULL AND n.type = 'Defect')
-            OR 'Defect' IN labels(n))
-   | {id: n.id, name: coalesce(n.name, n.id)}] AS defects_raw
-
-UNWIND testcases_raw AS t
-WITH epics_raw, features_raw, userstories_raw, defects_raw,
-     collect(DISTINCT t) AS testcases
-
-UNWIND defects_raw AS d
-WITH epics_raw, features_raw, userstories_raw, testcases,
-     collect(DISTINCT d) AS defects
-
-RETURN epics_raw AS epics,
-       features_raw AS features,
-       userstories_raw AS userstories,
-       testcases,
-       defects
+# Conservative predicate (no 'keywords' to avoid noisy warnings)
+SEED_PREDICATE = """
+(toString(seed.id) = toString($node_id))
+OR (toLower(trim(seed.name)) = toLower(trim($node_id)))
+OR (toLower(seed.name) CONTAINS toLower($node_id))
+OR (toLower(coalesce(seed.description, '')) CONTAINS toLower($node_id))
 """
 
-SEED_MIN_QUERY = """
-MATCH (n)
-WHERE toString(n.id) = toString($node_id)
-   OR toLower(trim(n.name)) = toLower(trim($node_id))
-RETURN n.id AS id, coalesce(n.name, n.id) AS name, n.type AS type, labels(n) AS labels, n.description AS description
-LIMIT 1
-"""
-
-AUGMENT_FROM_STORY = """
+# Use a template string (NOT an f-string) and inject the predicate via replace
+EPIC_BUNDLE_QUERY_TEMPLATE = """
 MATCH (seed)
-WHERE toString(seed.id) = toString($node_id)
-   OR toLower(trim(seed.name)) = toLower(trim($node_id))
+WHERE {SEED_PREDICATE}
 WITH DISTINCT seed
 
-// Up: epics/requirements
+// Resolve epic/requirement root if seed isn't one
+OPTIONAL MATCH (e)
+WHERE seed = e AND (
+  toLower(coalesce(e.type, '')) IN ['epic','requirement']
+  OR 'Epic' IN labels(e) OR 'Requirement' IN labels(e)
+)
+
 OPTIONAL MATCH (r)-[:HAS_USER_STORY]->(seed)
-WHERE (r.type IS NOT NULL AND r.type IN ['Requirement','Epic'])
-   OR 'Requirement' IN labels(r) OR 'Epic' IN labels(r) OR r.id='UNCATEGORIZED'
-WITH seed, collect(DISTINCT {id:r.id, name: coalesce(r.name, r.id)}) AS epics_raw
+WHERE (toLower(coalesce(r.type, '')) IN ['epic','requirement']
+   OR 'Epic' IN labels(r) OR 'Requirement' IN labels(r))
 
-// Explicit test cases
-OPTIONAL MATCH (seed)-[:HAS_TEST_CASE]->(tc_exp)
-WITH seed, epics_raw, collect(DISTINCT tc_exp) AS tc_explicit
+OPTIONAL MATCH (s_tc)-[:HAS_TEST_CASE]->(seed)
+OPTIONAL MATCH (r2)-[:HAS_USER_STORY]->(s_tc)
+WHERE (toLower(coalesce(r2.type, '')) IN ['epic','requirement']
+   OR 'Epic' IN labels(r2) OR 'Requirement' IN labels(r2))
 
-// Text-linked testcases
-OPTIONAL MATCH (tc_txt)
-WHERE (tc_txt.type='TestCase' OR 'TestCase' IN labels(tc_txt) OR 'TestCaseWithSteps' IN labels(tc_txt))
-  AND (toString(tc_txt.description) CONTAINS toString(seed.id) OR toString(tc_txt.name) CONTAINS toString(seed.id))
-WITH seed, epics_raw, tc_explicit, collect(DISTINCT tc_txt) AS tc_text_list
+OPTIONAL MATCH (t_def)-[:HAS_DEFECT]->(seed)
+OPTIONAL MATCH (s_tc2)-[:HAS_TEST_CASE]->(t_def)
+OPTIONAL MATCH (r3)-[:HAS_USER_STORY]->(s_tc2)
+WHERE (toLower(coalesce(r3.type, '')) IN ['epic','requirement']
+   OR 'Epic' IN labels(r3) OR 'Requirement' IN labels(r3))
 
-// Merge and expand
-WITH epics_raw, tc_explicit + tc_text_list AS tcs_all
-UNWIND tcs_all AS t
+WITH coalesce(e, r, r2, r3, seed) AS epic
 
-WITH epics_raw,
-     collect(DISTINCT {
-       id: t.id,
-       name: coalesce(t.name,t.id),
-       test_steps: CASE
-         WHEN 'test_steps' IN keys(t) THEN t['test_steps']
-         WHEN 'attr_test_steps' IN keys(t) THEN t['attr_test_steps']
-         ELSE []
-       END
-     }) AS testcases,
-     tcs_all
+// Features directly under epic
+OPTIONAL MATCH (epic)-[:HAS_FEATURE]->(f)
+WITH epic, collect(DISTINCT f) AS f_list
 
-UNWIND tcs_all AS t2
-OPTIONAL MATCH (t2)-[:HAS_DEFECT]->(d)
+// Stories directly under epic
+OPTIONAL MATCH (epic)-[:HAS_USER_STORY]->(us_from_epic)
+WITH epic, f_list, collect(DISTINCT us_from_epic) AS us_from_epic_list
 
-RETURN epics_raw AS epics,
-       testcases,
-       collect(DISTINCT {id:d.id, name:coalesce(d.name,d.id)}) AS defects
+// Stories under each feature
+UNWIND f_list AS fx
+OPTIONAL MATCH (fx)-[:HAS_USER_STORY]->(us_from_feat)
+WITH epic, f_list, us_from_epic_list, collect(DISTINCT us_from_feat) AS us_from_feat_list
+
+// Combine story lists
+WITH epic, f_list, us_from_epic_list + us_from_feat_list AS us_list
+
+// Deduplicate & compact stories
+UNWIND us_list AS us
+WITH epic, f_list, collect(DISTINCT us) AS userstories
+
+// Build story-feature pairs for feature_id (if any)
+UNWIND userstories AS us
+OPTIONAL MATCH (f2)-[:HAS_USER_STORY]->(us)
+WITH epic, f_list, userstories, collect(DISTINCT {us: us, f: f2}) AS us_pairs
+
+// Test cases and their owning story
+UNWIND userstories AS us2
+OPTIONAL MATCH (us2)-[:HAS_TEST_CASE]->(tc)
+WITH epic, f_list, userstories, us_pairs, collect(DISTINCT {tc: tc, us: us2}) AS tc_pairs
+
+// Defects attached to those test cases
+UNWIND tc_pairs AS p
+WITH epic, f_list, userstories, us_pairs, tc_pairs, p, p.tc AS tc
+OPTIONAL MATCH (tc)-[:HAS_DEFECT]->(d)
+WITH epic, f_list, userstories, us_pairs, tc_pairs, collect(DISTINCT {d: d, tc: tc}) AS defect_pairs
+
+RETURN
+  epic{ .id, .name, .description } AS epic,
+  [x IN f_list WHERE x IS NOT NULL |
+    x{ .id, .name, .description }
+  ] AS features,
+  [up IN us_pairs |
+    {
+      id: up.us.id,
+      name: coalesce(up.us.name, up.us.id),
+      description: coalesce(up.us.description, ''),
+      feature_id: CASE WHEN up.f IS NULL THEN null ELSE up.f.id END
+    }
+  ] AS userstories,
+  [p IN tc_pairs WHERE p.tc IS NOT NULL |
+    {
+      id: p.tc.id,
+      name: coalesce(p.tc.name, p.tc.id),
+      description: coalesce(p.tc.description, ''),
+      test_steps: CASE
+        WHEN 'test_steps' IN keys(p.tc) THEN p.tc['test_steps']
+        WHEN 'attr_test_steps' IN keys(p.tc) THEN p.tc['attr_test_steps']
+        WHEN (p.tc.attributes IS NOT NULL AND p.tc.attributes.test_steps IS NOT NULL) THEN p.tc.attributes.test_steps
+        ELSE []
+      END,
+      expected_result: CASE
+        WHEN 'expected_result' IN keys(p.tc) THEN p.tc['expected_result']
+        WHEN 'attr_expected_result' IN keys(p.tc) THEN p.tc['attr_expected_result']
+        WHEN (p.tc.attributes IS NOT NULL AND p.tc.attributes.expected_result IS NOT NULL) THEN p.tc.attributes.expected_result
+        ELSE []
+      END,
+      story_id: p.us.id
+    }
+  ] AS testcases,
+  [dp IN defect_pairs WHERE dp.d IS NOT NULL |
+    {
+      id: dp.d.id,
+      name: coalesce(dp.d.name, dp.d.id),
+      description: coalesce(dp.d.description, ''),
+      lined_workitem: dp.tc.id
+    }
+  ] AS defects
 """
 
-AUGMENT_FROM_TESTCASE = """
-MATCH (seed)
-WHERE toString(seed.id) = toString($node_id)
-   OR toLower(trim(seed.name)) = toLower(trim($node_id))
-WITH DISTINCT seed
-
-OPTIONAL MATCH (s)-[:HAS_TEST_CASE]->(seed)
-WITH seed, collect(DISTINCT s) AS stories
-
-UNWIND stories AS s
-OPTIONAL MATCH (r)-[:HAS_USER_STORY]->(s)
-WHERE (r.type IS NOT NULL AND r.type IN ['Requirement','Epic'])
-   OR 'Requirement' IN labels(r) OR 'Epic' IN labels(r) OR r.id='UNCATEGORIZED'
-WITH seed, collect(DISTINCT {id:r.id, name: coalesce(r.name,r.id)}) AS epics_raw, collect(DISTINCT s) AS stories2
-
-UNWIND stories2 AS s2
-OPTIONAL MATCH (s2)-[:HAS_TEST_CASE]->(tc)
-WITH seed, epics_raw, collect(DISTINCT tc) AS tc_list
-
-WITH seed, epics_raw, tc_list
-WITH epics_raw, tc_list + [seed] AS tcs_all
-UNWIND tcs_all AS t
-
-WITH epics_raw,
-     collect(DISTINCT {
-        id: t.id,
-        name: coalesce(t.name,t.id),
-        test_steps: CASE
-          WHEN 'test_steps' IN keys(t) THEN t['test_steps']
-          WHEN 'attr_test_steps' IN keys(t) THEN t['attr_test_steps']
-          ELSE []
-        END
-     }) AS testcases,
-     tcs_all
-
-UNWIND tcs_all AS tn
-OPTIONAL MATCH (tn)-[:HAS_DEFECT]->(d)
-
-RETURN epics_raw AS epics,
-       testcases,
-       collect(DISTINCT {id:d.id, name:coalesce(d.name,d.id)}) AS defects
-"""
-
-AUGMENT_FROM_DEFECT = """
-MATCH (seed)
-WHERE toString(seed.id) = toString($node_id)
-   OR toLower(trim(seed.name)) = toLower(trim($node_id))
-WITH DISTINCT seed
-
-OPTIONAL MATCH (t)-[:HAS_DEFECT]->(seed)
-WITH seed, collect(DISTINCT t) AS t_nodes
-
-UNWIND t_nodes AS tn
-OPTIONAL MATCH (s)-[:HAS_TEST_CASE]->(tn)
-WITH seed, collect(DISTINCT s) AS stories, collect(DISTINCT tn) AS t_all
-
-UNWIND stories AS s2
-OPTIONAL MATCH (r)-[:HAS_USER_STORY]->(s2)
-WHERE (r.type IS NOT NULL AND r.type IN ['Requirement','Epic'])
-   OR 'Requirement' IN labels(r) OR 'Epic' IN labels(r) OR r.id='UNCATEGORIZED'
-WITH seed, collect(DISTINCT {id:r.id, name: coalesce(r.name,r.id)}) AS epics_raw, t_all
-
-UNWIND t_all AS t
-WITH epics_raw,
-     collect(DISTINCT {
-        id: t.id,
-        name: coalesce(t.name,t.id),
-        test_steps: CASE
-          WHEN 'test_steps' IN keys(t) THEN t['test_steps']
-          WHEN 'attr_test_steps' IN keys(t) THEN t['attr_test_steps']
-          ELSE []
-        END
-     }) AS testcases,
-     seed
-
-RETURN epics_raw AS epics,
-       testcases,
-       [{id: seed.id, name: coalesce(seed.name, seed.id)}] AS defects
-"""
-
-PARENTS_GENERIC = """
-MATCH (seed)
-WHERE toString(seed.id) = toString($node_id)
-   OR toLower(trim(seed.name)) = toLower(trim($node_id))
-WITH DISTINCT seed
-OPTIONAL MATCH (r)-[:HAS_USER_STORY]->(seed)
-RETURN collect(DISTINCT {id: r.id, name: coalesce(r.name, r.id)}) AS parents
-"""
+EPIC_BUNDLE_QUERY = EPIC_BUNDLE_QUERY_TEMPLATE.replace("{SEED_PREDICATE}", SEED_PREDICATE)
 
 # ============================================================
 # HELPERS
 # ============================================================
 
-def _fetch_subgraph(tx, node_id: str):
-    rec = tx.run(SUBGRAPH_QUERY, node_id=node_id).single()
-    if not rec:
-        return {"epics": [], "features": [], "userstories": [], "testcases": [], "defects": []}
-    return {
-        "epics": rec.get("epics") or [],
-        "features": rec.get("features") or [],
-        "userstories": rec.get("userstories") or [],
-        "testcases": rec.get("testcases") or [],
-        "defects": rec.get("defects") or [],
-    }
-
-def _fetch_seed_minimal(tx, node_id: str) -> Optional[Dict[str, Any]]:
-    rec = tx.run(SEED_MIN_QUERY, node_id=node_id).single()
-    if not rec:
-        return None
-    return {
-        "id": rec.get("id"),
-        "name": rec.get("name"),
-        "type": (rec.get("type") or "").strip(),
-        "labels": rec.get("labels") or [],
-        "description": rec.get("description") or "",
-    }
-
-def _augment_from_story(tx, node_id: str):
-    rec = tx.run(AUGMENT_FROM_STORY, node_id=node_id).single()
-    if not rec:
-        return {"epics": [], "testcases": [], "defects": []}
-    return {
-        "epics": rec.get("epics") or [],
-        "testcases": rec.get("testcases") or [],
-        "defects": rec.get("defects") or [],
-    }
-
-def _augment_from_testcase(tx, node_id: str):
-    rec = tx.run(AUGMENT_FROM_TESTCASE, node_id=node_id).single()
-    if not rec:
-        return {"epics": [], "testcases": [], "defects": []}
-    return {
-        "epics": rec.get("epics") or [],
-        "testcases": rec.get("testcases") or [],
-        "defects": rec.get("defects") or [],
-    }
-
-def _augment_from_defect(tx, node_id: str):
-    rec = tx.run(AUGMENT_FROM_DEFECT, node_id=node_id).single()
-    if not rec:
-        return {"epics": [], "testcases": [], "defects": []}
-    return {
-        "epics": rec.get("epics") or [],
-        "testcases": rec.get("testcases") or [],
-        "defects": rec.get("defects") or [],
-    }
-
-def _fetch_parents_generic(tx, node_id: str) -> List[Dict[str, Any]]:
-    rec = tx.run(PARENTS_GENERIC, node_id=node_id).single()
-    if not rec:
+def _normalize_steps(val) -> List[str]:
+    if not val:
         return []
-    return rec.get("parents") or []
-
-def _unescape(s: Optional[str]) -> str:
-    return html.unescape(str(s)) if s else ""
-
-def _dedupe_names_keep_order(names: List[str]) -> List[str]:
-    seen = set()
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
     out = []
-    for n in names:
-        k = (n or "").strip()
-        if k and k not in seen:
-            seen.add(k)
-            out.append(k)
+    for line in str(val).replace("\r", "").split("\n"):
+        line = line.strip()
+        if line:
+            out.append(line)
     return out
 
-def _normalize_steps(steps_val: Any) -> List[str]:
-    if steps_val is None:
+def _normalize_list(val) -> List[str]:
+    if not val:
         return []
-    if isinstance(steps_val, (list, tuple)):
-        return [str(s).strip() for s in steps_val if str(s).strip()]
-    s = str(steps_val).strip()
-    if not s:
-        return []
-    parts = []
-    for token in s.replace("\r", "").split("\n"):
-        for piece in token.split(";"):
-            piece = piece.strip(" •-").strip()
-            if piece:
-                parts.append(piece)
-    return parts
-
-def _dedupe_by_id(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    seen = set()
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
     out = []
-    for it in items or []:
-        iid = (it or {}).get("id")
-        if not iid:
-            continue
-        if iid in seen:
-            continue
-        seen.add(iid)
-        out.append(it)
+    for line in str(val).replace("\r", "").split("\n"):
+        line = line.strip()
+        if line:
+            out.append(line)
     return out
 
-def _build_trace_from_buckets(buckets: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
-    epics = sorted(buckets.get("epics", []), key=lambda x: str(x.get("id") or ""))
-    features = sorted(buckets.get("features", []), key=lambda x: str(x.get("id") or ""))
-    userstories = sorted(buckets.get("userstories", []), key=lambda x: str(x.get("id") or ""))
-    testcases = sorted(buckets.get("testcases", []), key=lambda x: str(x.get("id") or ""))
-    defects = sorted(buckets.get("defects", []), key=lambda x: str(x.get("id") or ""))
+def _unescape_text(s: Optional[str]) -> str:
+    return html.unescape(s or "")
 
-    epic_name = _unescape(epics[0].get("name")) if epics else None
+def _merge_user_stories(stories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Merge duplicate stories by id, prefer non-null feature_id and non-empty description."""
+    acc: Dict[str, Dict[str, Any]] = {}
+    for s in stories:
+        k = s.get("id")
+        if not k:
+            continue
+        prev = acc.get(k)
+        if not prev:
+            acc[k] = s
+            continue
+        if not prev.get("feature_id") and s.get("feature_id"):
+            prev["feature_id"] = s["feature_id"]
+        if not prev.get("description") and s.get("description"):
+            prev["description"] = s["description"]
+    return list(acc.values())
 
-    feature_names = _dedupe_names_keep_order([_unescape(x.get("name")) for x in features])
-    us_names = _dedupe_names_keep_order([_unescape(x.get("name")) for x in userstories])
-    tc_names = _dedupe_names_keep_order([_unescape(x.get("name")) for x in testcases])
-    defect_names = _dedupe_names_keep_order([_unescape(x.get("name")) for x in defects])
+def _merge_test_cases(tcs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Merge duplicate test cases by id, choose a single story_id (min), merge steps/results, prefer non-empty description."""
+    acc: Dict[str, Dict[str, Any]] = {}
+    for t in tcs:
+        k = t.get("id")
+        if not k:
+            continue
+        prev = acc.get(k)
+        if not prev:
+            acc[k] = t
+            continue
+        sid = t.get("story_id")
+        if sid and (not prev.get("story_id") or sid < prev["story_id"]):
+            prev["story_id"] = sid
+        if not prev.get("description") and t.get("description"):
+            prev["description"] = t["description"]
+        # merge steps
+        prev_steps = prev.get("test_steps", []) or []
+        for step in t.get("test_steps", []) or []:
+            if step not in prev_steps:
+                prev_steps.append(step)
+        prev["test_steps"] = prev_steps
+        # merge expected_result
+        prev_er = prev.get("expected_result", []) or []
+        for er in t.get("expected_result", []) or []:
+            if er not in prev_er:
+                prev_er.append(er)
+        prev["expected_result"] = prev_er
+    return list(acc.values())
 
-    steps_agg = []
-    seen_steps = set()
-    for t in testcases:
-        for s in _normalize_steps(t.get("test_steps")):
-            if s not in seen_steps:
-                seen_steps.add(s)
-                steps_agg.append(s)
+def _merge_defects(defs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Merge duplicate defects by id, pick a single lined_workitem (min), prefer non-empty description, keep severity/status."""
+    acc: Dict[str, Dict[str, Any]] = {}
+    for d in defs:
+        k = d.get("id")
+        if not k:
+            continue
+        prev = acc.get(k)
+        if not prev:
+            acc[k] = d
+            continue
+        lw = d.get("lined_workitem")
+        if lw and (not prev.get("lined_workitem") or lw < prev["lined_workitem"]):
+            prev["lined_workitem"] = lw
+        if not prev.get("description") and d.get("description"):
+            prev["description"] = d["description"]
+        prev_attrs = prev.get("attributes", {})
+        attrs = d.get("attributes", {})
+        for k2 in ("severity", "status"):
+            if k2 in attrs and k2 not in prev_attrs:
+                prev_attrs[k2] = attrs[k2]
+        prev["attributes"] = prev_attrs
+    return list(acc.values())
 
-    return {
-        "epic": epic_name,
-        "features": feature_names,
-        "user_stories": us_names,
-        "test_cases": tc_names,
-        "test_steps": steps_agg,
-        "defects": defect_names,
+def _apply_auth_ids(bundle: dict, prefix: str = "AUTH") -> dict:
+    """
+    Remap ids to FEAT/US/TC/DEF-AUTH-### and rewrite references:
+      - user_stories[*].feature_id -> FEAT-AUTH-###
+      - test_cases[*].story_id -> US-AUTH-###
+      - defects[*].lined_workitem -> TC-AUTH-###
+    Also include defect attributes without 'type' (keep severity/status only).
+    """
+    out = {
+        "epic": bundle.get("epic"),
+        "features": bundle.get("features") or [],
+        "user_stories": bundle.get("user_stories") or [],
+        "test_cases": bundle.get("test_cases") or [],
+        "defects": bundle.get("defects") or [],
     }
 
-def _format_context(trace: Dict[str, Any]) -> str:
-    lines = []
-    if trace.get("epic"):
-        lines.append(f"Epic: {trace['epic']}")
-    for section, label in [
-        ("features", "Features"),
-        ("user_stories", "User Stories"),
-        ("test_cases", "Test Cases"),
-        ("defects", "Defects"),
-    ]:
-        if trace.get(section):
-            lines.append(f"{label}:")
-            for item in trace[section]:
-                lines.append(f"  • {item}")
-    if trace.get("test_steps"):
-        lines.append("Test Steps:")
-        for i, step in enumerate(trace["test_steps"], start=1):
-            lines.append(f"  {i}. {step}")
-    return "\n".join(lines)
+    # Stable ordering by name for deterministic numbering
+    feats = sorted(out["features"], key=lambda x: (x.get("name") or "").lower())
+    stories = sorted(out["user_stories"], key=lambda x: (x.get("name") or "").lower())
+    tcs = sorted(out["test_cases"], key=lambda x: (x.get("name") or "").lower())
+    defs = sorted(out["defects"], key=lambda x: (x.get("name") or "").lower())
+
+    fmap, smap, tcmap, dmap = {}, {}, {}, {}
+
+    def mkid(kind: str, i: int) -> str:
+        return f"{kind}-{prefix}-{i:03d}"
+
+    for i, f in enumerate(feats, start=1):
+        fmap[f["id"]] = mkid("FEAT", i)
+    for i, s in enumerate(stories, start=1):
+        smap[s["id"]] = mkid("US", i)
+    for i, t in enumerate(tcs, start=1):
+        tcmap[t["id"]] = mkid("TC", i)
+    for i, d in enumerate(defs, start=1):
+        dmap[d["id"]] = mkid("DEF", i)
+
+    # Apply feature ids
+    out["features"] = [{**f, "id": fmap.get(f["id"], f["id"])} for f in feats]
+
+    # Apply user story ids
+    out["user_stories"] = [{**s, "id": smap.get(s["id"], s["id"])} for s in stories]
+
+    # Apply test case ids and rewrite story_id
+    new_tcs = []
+    for t in tcs:
+        new_t = dict(t)
+        new_t["id"] = tcmap.get(t["id"], t["id"])
+        if t.get("story_id"):
+            new_t["story_id"] = smap.get(t["story_id"], t["story_id"])
+        new_tcs.append(new_t)
+    out["test_cases"] = new_tcs
+
+    # Apply defect ids and rewrite lined_workitem; add attributes (no 'type')
+    new_defs = []
+    for d in defs:
+        new_d = dict(d)
+        new_d["id"] = dmap.get(d["id"], d["id"])
+        if d.get("lined_workitem"):
+            new_d["lined_workitem"] = tcmap.get(d["lined_workitem"], d["lined_workitem"])
+        attrs = dict(new_d.get("attributes") or {})
+        if "type" in attrs:
+            del attrs["type"]
+        attrs.setdefault("severity", attrs.get("severity", "Medium"))
+        attrs.setdefault("status", attrs.get("status", "Open"))
+        new_d["attributes"] = attrs
+        new_defs.append(new_d)
+    out["defects"] = new_defs
+
+    # Rewrite user_story.feature_id to remapped FEAT ids (if present)
+    for s in out["user_stories"]:
+        fid = s.get("feature_id")
+        if fid:
+            s["feature_id"] = fmap.get(fid, fid)
+
+    return out
+
+def _fetch_features_by_ids(session, ids: List[str]) -> List[Dict[str, Any]]:
+    if not ids:
+        return []
+    q = """
+    MATCH (f)
+    WHERE f.id IN $ids
+    RETURN f.id AS id, coalesce(f.name, f.id) AS name, coalesce(f.description, '') AS description
+    """
+    rows = session.run(q, ids=ids).data()
+    out = [{"id": r["id"], "name": r["name"], "description": r["description"]} for r in rows]
+    # Unescape here for consistency
+    for f in out:
+        f["name"] = _unescape_text(f["name"])
+        f["description"] = _unescape_text(f["description"])
+    return out
 
 # ============================================================
-# PUBLIC API
+# PUBLIC: Epic bundle (UI-ready) with defunct-connection retry
 # ============================================================
 
-def get_traceability_cloud(node_id: str, neo4j_creds: dict) -> Tuple[Dict[str, Any], str]:
-    driver = get_driver(neo4j_creds)
+def get_epic_bundle(node_id: str, neo4j_creds: dict, database: str = "neo4j") -> Dict[str, Any]:
+    """
+    Returns UI-ready dictionary with all descriptions + relationship fields:
+      - epic: {id,name,description}
+      - features: [{id,name,description}]
+      - user_stories: [{id,name,description,feature_id}]
+      - test_cases: [{id,name,description,test_steps,expected_result,story_id}]
+      - defects: [{id,name,description,lined_workitem,attributes{severity,status}}]
+    IDs are remapped to FEAT/US/TC/DEF-AUTH-### and references updated.
 
-    try:
-        with driver.session(database="neo4j") as session:
-            buckets = session.execute_read(_fetch_subgraph, node_id)
+    Retries once by resetting the driver if the connection is defunct/closed.
+    """
+    def _is_transient_conn_error(exc: Exception) -> bool:
+        msg = (str(exc) or "").lower()
+        return (
+            isinstance(exc, (ServiceUnavailable, SessionExpired, Neo4jError, OSError, ConnectionResetError))
+            and ("defunct" in msg or "closed by the remote host" in msg or "reset" in msg)
+        )
 
-            need_epic = not buckets.get("epics")
-            need_tests = not buckets.get("testcases")
+    for attempt in range(2):  # try once; on failure due to defunct socket, reset and retry
+        try:
+            driver = get_driver(neo4j_creds)
+            with driver.session(database=database) as session:
+                rec = session.run(EPIC_BUNDLE_QUERY, node_id=node_id).single()
+                if not rec:
+                    return {"epic": None, "features": [], "user_stories": [], "test_cases": [], "defects": []}
 
-            if need_epic or need_tests:
-                seed = session.execute_read(_fetch_seed_minimal, node_id)
-                if seed:
-                    stype = (seed.get("type") or "").lower()
-                    slabels = [s.lower() for s in seed.get("labels", [])]
+                bundle = {
+                    "epic": rec.get("epic"),
+                    "features": rec.get("features") or [],
+                    "user_stories": rec.get("userstories") or [],
+                    "test_cases": rec.get("testcases") or [],
+                    "defects": rec.get("defects") or []
+                }
 
-                    # From story (also if we just need tests)
-                    if stype == "userstory" or "userstory" in slabels or need_tests:
-                        aug = session.execute_read(_augment_from_story, node_id)
-                        if need_epic and aug.get("epics"):
-                            buckets["epics"] = (buckets.get("epics") or []) + aug["epics"]
-                        if need_tests and aug.get("testcases"):
-                            buckets["testcases"] = (buckets.get("testcases") or []) + aug["testcases"]
-                        if aug.get("defects"):
-                            buckets["defects"] = (buckets.get("defects") or []) + aug["defects"]
+                # Normalize and unescape steps & expected_result
+                for t in bundle["test_cases"]:
+                    t["test_steps"] = _normalize_steps(t.get("test_steps"))
+                    t["test_steps"] = [_unescape_text(s) for s in t["test_steps"]]
 
-                    # From testcase
-                    if stype == "testcase" or "testcase" in slabels or "testcasewithsteps" in slabels:
-                        aug = session.execute_read(_augment_from_testcase, node_id)
-                        if need_epic and aug.get("epics"):
-                            buckets["epics"] = (buckets.get("epics") or []) + aug["epics"]
-                        if need_tests and aug.get("testcases"):
-                            buckets["testcases"] = (buckets.get("testcases") or []) + aug["testcases"]
-                        if aug.get("defects"):
-                            buckets["defects"] = (buckets.get("defects") or []) + aug["defects"]
+                    t["expected_result"] = _normalize_list(t.get("expected_result"))
+                    t["expected_result"] = [_unescape_text(s) for s in t["expected_result"]]
 
-                    # From defect
-                    if stype == "defect" or "defect" in slabels:
-                        aug = session.execute_read(_augment_from_defect, node_id)
-                        if need_epic and aug.get("epics"):
-                            buckets["epics"] = (buckets.get("epics") or []) + aug["epics"]
-                        if need_tests and aug.get("testcases"):
-                            buckets["testcases"] = (buckets.get("testcases") or []) + aug["testcases"]
-                        if aug.get("defects"):
-                            buckets["defects"] = (buckets.get("defects") or []) + aug["defects"]
+                # Unescape names/descriptions BEFORE mapping (safe to do twice)
+                if bundle["epic"]:
+                    bundle["epic"]["name"] = _unescape_text(bundle["epic"]["name"])
+                    bundle["epic"]["description"] = _unescape_text(bundle["epic"]["description"])
+                for arr in ["features", "user_stories", "test_cases", "defects"]:
+                    for item in bundle[arr]:
+                        if "name" in item:
+                            item["name"] = _unescape_text(item["name"])
+                        if "description" in item:
+                            item["description"] = _unescape_text(item["description"])
 
-            # Include seed in bucket + generic parents if needed
-            seed = session.execute_read(_fetch_seed_minimal, node_id)
-            if seed:
-                sid = seed.get("id")
-                sname = seed.get("name") or sid
-                stype = (seed.get("type") or "").lower()
-                slabels = [s.lower() for s in seed.get("labels", [])]
+                # Ensure features include any feature_id referenced by stories (even if not directly under epic)
+                have = {f["id"] for f in bundle["features"]}
+                needed = {s["feature_id"] for s in bundle["user_stories"] if s.get("feature_id")}
+                missing = list(needed - have)
+                if missing:
+                    extra = _fetch_features_by_ids(session, missing)
+                    bundle["features"].extend(extra)
+                    # Dedupe features by id
+                    uniq = {}
+                    for f in bundle["features"]:
+                        uniq[f["id"]] = f
+                    bundle["features"] = list(uniq.values())
 
-                if stype == "userstory" or "userstory" in slabels:
-                    buckets["userstories"] = _dedupe_by_id((buckets.get("userstories") or []) + [{"id": sid, "name": sname}])
-                    if not buckets.get("epics"):
-                        parents = session.execute_read(_fetch_parents_generic, node_id)
-                        if parents:
-                            buckets["epics"] = _dedupe_by_id((buckets.get("epics") or []) + parents)
+                # Ensure defect attributes shell exists (we'll keep only severity/status after mapping)
+                for d in bundle["defects"]:
+                    d.setdefault("attributes", {})
 
-                elif stype == "testcase" or "testcase" in slabels or "testcasewithsteps" in slabels:
-                    buckets["testcases"] = _dedupe_by_id((buckets.get("testcases") or []) + [{
-                        "id": sid,
-                        "name": sname,
-                        "test_steps": []
-                    }])
-                    if not buckets.get("epics"):
-                        parents = session.execute_read(_fetch_parents_generic, node_id)
-                        if parents:
-                            buckets["epics"] = _dedupe_by_id((buckets.get("epics") or []) + parents)
+                # AUTH id mapping + reference rewriting
+                bundle = _apply_auth_ids(bundle, prefix="AUTH")
 
-                elif stype == "defect" or "defect" in slabels:
-                    buckets["defects"] = _dedupe_by_id((buckets.get("defects") or []) + [{"id": sid, "name": sname}])
+                # Deduplicate by id (after mapping) and reconcile references
+                bundle["user_stories"] = _merge_user_stories(bundle["user_stories"])
+                bundle["test_cases"]  = _merge_test_cases(bundle["test_cases"])
+                bundle["defects"]     = _merge_defects(bundle["defects"])
 
-                elif sid == "UNCATEGORIZED" or stype == "requirement" or "requirement" in slabels:
-                    buckets["epics"] = _dedupe_by_id((buckets.get("epics") or []) + [{"id": sid, "name": sname}])
+                # Optional: sort for stable output (by id)
+                for k in ["features", "user_stories", "test_cases", "defects"]:
+                    bundle[k] = sorted(bundle[k], key=lambda x: x.get("id", ""))
 
-                else:
-                    buckets["userstories"] = _dedupe_by_id((buckets.get("userstories") or []) + [{"id": sid, "name": sname}])
+                return bundle
 
-    except Exception as e:
-        print(f"❌ Neo4j error: {e}")
-        raise
-
-    trace = _build_trace_from_buckets(buckets)
-    context = _format_context(trace)
-    return trace, context
-
-def get_traceability_cloud_payload(node_id: str, neo4j_creds: dict) -> Dict[str, Any]:
-    trace, context = get_traceability_cloud(node_id, neo4j_creds)
-    trace = {
-        **trace,
-        "features": [html.unescape(x) for x in trace.get("features", [])],
-        "user_stories": [html.unescape(x) for x in trace.get("user_stories", [])],
-        "test_cases": [html.unescape(x) for x in trace.get("test_cases", [])],
-        "defects": [html.unescape(x) for x in trace.get("defects", [])],
-        "epic": html.unescape(trace.get("epic") or "") or None,
-        "test_steps": [html.unescape(x) for x in trace.get("test_steps", [])],
-    }
-    context = html.unescape(context or "")
-    return {"graph": trace, "graph_context": context}
+        except Exception as e:
+            if attempt == 0 and _is_transient_conn_error(e):
+                # Close and recreate the driver, then retry once on fresh connection
+                _reset_driver()
+                continue
+            raise
 
 # ============================================================
-# CLI
+# CLI — print ONLY DICT (no text)
 # ============================================================
+
 if __name__ == "__main__":
+    # Read creds via your existing helpers
     sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'ingestion')))
     from setup_credentials_postgres import get_postgres_connection, get_credentials
 
     conn = get_postgres_connection()
     neo4j_creds = get_credentials(conn, "neo4j")
 
-    node_id = sys.argv[1] if len(sys.argv) > 1 else input("Enter node ID or name to trace: ").strip()
+    node_id = sys.argv[1] if len(sys.argv) > 1 else input("Enter node ID or query: ").strip()
 
-    print("\n== TRACEABILITY ==")
-    payload = get_traceability_cloud_payload(node_id, neo4j_creds)
+    out = get_epic_bundle(node_id, neo4j_creds)
 
-    import pprint
-    pprint.pprint(payload)
-
-    print("\nGRAPH_CONTEXT:\n")
-    print(payload["graph_context"])
+    print(json.dumps(out, indent=2))

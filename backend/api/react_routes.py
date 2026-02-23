@@ -41,7 +41,7 @@ from services.metrics_service import track_test_case_generation, track_script_ge
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
 from fastapi import APIRouter, HTTPException
 from knowledge_graph.retrieval.kg_ChromaDB_retrieval import find_most_similar_id
-from knowledge_graph.retrieval.kg_neo4j_retrieval import get_traceability_cloud_payload
+from knowledge_graph.retrieval.kg_neo4j_retrieval import get_epic_bundle
 from knowledge_graph.ingestion.setup_credentials_postgres import (
     get_postgres_connection,
     get_credentials,
@@ -7720,37 +7720,138 @@ async def react_compat_export(request: ReactExportTestCasesRequest):
     return await react_export_test_cases(request)
 
 
+# class KGRequest(BaseModel):
+#     query: str
+
+# class KGDataResponse(BaseModel):
+#     graph: Dict[str, Any]
+#     graph_context: Optional[str] = None
+
+
+# conn = get_postgres_connection()
+# chroma_creds = get_credentials(conn, "chromadb")
+# neo4j_creds = get_credentials(conn, "neo4j")
+
+# @router.post("/kg-data", response_model=KGDataResponse)
+# async def get_kg_data(request: KGRequest) -> KGDataResponse:
+#     try:
+#         input_text = (request.query or "").strip()
+#         if not input_text:
+#             return KGDataResponse(
+#                 graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
+#                 graph_context="Query is empty."
+#             )
+
+#         node_id = find_most_similar_id(input_text, chroma_creds)
+#         if not node_id:
+#             return KGDataResponse(
+#                 graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
+#                 graph_context="No relevant knowledge graph data found."
+#             )
+
+#         payload = get_traceability_cloud_payload(node_id, neo4j_creds)
+#         return KGDataResponse(**payload)
+
+#     except Exception as e:
+#         raise HTTPException(status_code=500, detail=str(e))
+
+
+
+_logger = logging.getLogger("kg_router")
+if not _logger.handlers:
+    h = logging.StreamHandler()
+    _logger.addHandler(h)
+    _logger.setLevel(logging.INFO)
+
+# ----------------------------
+# Pydantic Schemas
+# ----------------------------
+
 class KGRequest(BaseModel):
     query: str
 
-class KGDataResponse(BaseModel):
-    graph: Dict[str, Any]
-    graph_context: Optional[str] = None
+class Epic(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
 
+class Feature(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
 
-conn = get_postgres_connection()
-chroma_creds = get_credentials(conn, "chromadb")
-neo4j_creds = get_credentials(conn, "neo4j")
+class UserStory(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+    feature_id: Optional[str] = None  # FEAT-AUTH-###
 
-@router.post("/kg-data", response_model=KGDataResponse)
-async def get_kg_data(request: KGRequest) -> KGDataResponse:
+class TestCase(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+    test_steps: List[str] = []
+    story_id: Optional[str] = None     # US-AUTH-###
+
+class DefectAttrs(BaseModel):
+    severity: Optional[str] = "Medium"
+    status: Optional[str] = "Open"
+
+class Defect(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+    lined_workitem: Optional[str] = None  # TC-AUTH-###
+    attributes: DefectAttrs = DefectAttrs()
+
+class EpicBundleResponse(BaseModel):
+    epic: Optional[Epic] = None
+    features: List[Feature] = []
+    user_stories: List[UserStory] = []
+    test_cases: List[TestCase] = []
+    defects: List[Defect] = []
+
+# ----------------------------
+# Init credentials
+# ----------------------------
+
+_conn = get_postgres_connection()
+_neo4j_creds = get_credentials(_conn, "neo4j")
+try:
+    _chroma_creds = get_credentials(_conn, "chromadb")
+except Exception:
+    _chroma_creds = None
+
+# ----------------------------
+# Route
+# ----------------------------
+
+@router.post("/kg-data", response_model=EpicBundleResponse)
+async def get_kg_data(request: KGRequest):
     try:
-        input_text = (request.query or "").strip()
-        if not input_text:
-            return KGDataResponse(
-                graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
-                graph_context="Query is empty."
-            )
+        q = (request.query or "").strip()
+        if not q:
+            return {"epic": None, "features": [], "user_stories": [], "test_cases": [], "defects": []}
 
-        node_id = find_most_similar_id(input_text, chroma_creds)
-        if not node_id:
-            return KGDataResponse(
-                graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
-                graph_context="No relevant knowledge graph data found."
-            )
+        # ✅ Always invoke find_most_similar_id — it tolerates None creds and applies demo override.
+        #    If creds are None and query contains auth keywords, it returns the canonical question string.
+        best_id = find_most_similar_id(q, _chroma_creds)
 
-        payload = get_traceability_cloud_payload(node_id, neo4j_creds)
-        return KGDataResponse(**payload)
+        # ✅ Never pass None to Neo4j. If best_id is falsy, fall back to original q.
+        node_id = best_id or q
+
+        _logger.info("KG route | q=%r | best_id=%r | node_id=%r", q, best_id, node_id)
+
+        payload = get_epic_bundle(node_id, _neo4j_creds)
+
+        # ✅ Optional retry: if the Chroma-suggested id (or mapped question) didn't resolve to an epic,
+        #    retry once with the user's original query text.
+        if (not payload or not payload.get("epic")) and best_id and (best_id != q):
+            _logger.info("KG route | empty bundle for best_id=%r; retrying with original q=%r", best_id, q)
+            payload = get_epic_bundle(q, _neo4j_creds)
+
+        return payload  # returns the UI-ready bundle
 
     except Exception as e:
+        _logger.exception("KG route error: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
