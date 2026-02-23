@@ -19,8 +19,7 @@ from fastapi import (
 )
 from fastapi.responses import Response
 from logger import putlog
-from services.langgraph_agents_updated.langgraph_workflow_updated import get_workflow_app
-from services.langgraph_agents_updated.workflow_state import WorkflowState
+from services.playwright_docx_flow.workflow_state import WorkflowState
 
 log = putlog("WorkflowRoutes")
 router = APIRouter(prefix="/api/workflow", tags=["Workflow"])
@@ -55,36 +54,10 @@ async def run_workflow_background(
         return
 
     try:
-        app = get_workflow_app(agents=["ui_reader", "generator", "script_evaluator", "reporter"])
-        final_state = await app.ainvoke(initial_state)
-        
-        if final_state.get("status") == "failed":
-            error_msg = final_state.get("error", "Workflow execution failed")
-            log.error(f"LangGraph workflow failed: {error_msg}")
-            workflow_results[session_id] = {"status": "failed", "error": error_msg}
-            return
-        
-        workflow_state.update_status("completed")
-        zip_data = final_state.get("zip_data")
-        
-        if not zip_data:
-            log.error("Failed to generate ZIP file")
-            workflow_results[session_id] = {"status": "failed", "error": "Failed to generate ZIP file"}
-            return
-        
-        base_name = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
-        zip_file_name = f"{base_name}.zip"
-        
-        safe_zip_name = re.sub("[^\\w\\-_.]", "_", zip_file_name)
-        if not safe_zip_name.endswith(".zip"):
-            safe_zip_name += ".zip"
-        
-        workflow_results[session_id] = {
-            "status": "completed",
-            "zip_data": zip_data,
-            "zip_file_name": safe_zip_name
-        }
-        log.info(f"Workflow {session_id} completed successfully")
+        log.error(f"Framework '{framework}' is not supported because legacy langgraph workflows were deprecated.")
+        workflow_results[session_id] = {"status": "failed", "error": f"Framework '{framework}' is not supported."}
+        workflow_state.update_status("failed")
+        return
         
     except Exception as e:
         log.error(f"Error in background workflow: {e}", exc_info=True)
@@ -391,14 +364,14 @@ async def cleanup_completed_workflows(email: Optional[str] = Query(None)):
                 with open(workflow_state_file, "r", encoding="utf-8") as f:
                     state = json.load(f)
                 status = state.get("status", "")
-                agent5_output = (
-                    state.get("agents", {}).get("agent5", {}).get("output", {})
+                reporter_output = (
+                    state.get("agents", {}).get("reporter", {}).get("output", {})
                 )
                 if email:
                     state_email = state.get("email", "")
                     if state_email != email:
                         continue
-                if status in ["completed", "agent5_completed"] or agent5_output.get(
+                if status in ["completed", "reporter_completed"] or reporter_output.get(
                     "zip_file"
                 ):
                     try:

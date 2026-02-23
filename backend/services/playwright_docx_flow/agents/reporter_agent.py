@@ -8,6 +8,7 @@ from typing import Any, Dict
 
 from services.playwright_docx_flow.graph.playwright_docx_state import PlaywrightDocxState
 from services.playwright_docx_flow.services.executor import run_all_tests
+from services.playwright_docx_flow.agents.evaluator_node import _parse_results_json
 from services.playwright_docx_flow.utils.pw_logger import get_logger
 from services.playwright_docx_flow.utils.zip_utils import create_zip
 
@@ -28,8 +29,27 @@ async def process_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
         execution_results = state.get("execution_results", [])
         retry_tracker = state.get("retry_tracker", {})
 
-        log.info("Running final test pass for HTML report generation...")
-        await run_all_tests(output_dir, headed=False, extra_args=["--reporter=html"])
+        log.info("Running final test pass for HTML & JSON report generation...")
+        await run_all_tests(output_dir, headed=False)
+
+        results_json_path = os.path.join(output_dir, "playwright-results.json")
+        final_results = _parse_results_json(results_json_path)
+
+        if final_results.get("tests"):
+            for final_t in final_results.get("tests", []):
+                mapped_status = "passed" if final_t.get("status") in ["passed", "expected"] else "failed"
+                for t in execution_results:
+                    if t.get("name") == final_t.get("name"):
+                        t["status"] = mapped_status
+                        if mapped_status == "passed":
+                            t["error"] = ""
+                            pf_idx = next((i for i, pf in enumerate(permanent_failures) if pf.get("name") == t.get("name")), None)
+                            if pf_idx is not None:
+                                permanent_failures.pop(pf_idx)
+                                healed_tests.append({"name": t.get("name"), "healed_on_attempt": "headless_pass"})
+                        else:
+                            t["error"] = final_t.get("error", "Failed in final headless run")
+                        break
 
         report_src = os.path.join(output_dir, "playwright-report", "index.html")
         report_dest = os.path.join(output_dir, "index.html")
@@ -62,7 +82,7 @@ async def process_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
         execution_summary = {
             "timestamp": datetime.now().isoformat(),
             "total_tests": total_tests,
-            "passed": passed_count + healed_count,
+            "passed": passed_count,
             "failed": permanent_fail_count,
             "healed_count": healed_count,
             "initial_failures": failed_initial,

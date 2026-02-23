@@ -301,11 +301,34 @@ async def process_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
                     updated_exec_results = True
                     healed = True
                 else:
-                    # Remove the logic that overwrites error with raw stdout.
-                    # Retain the previous error string so UI doesn't crash trying to parse stdout logs.
-                    log.info(
-                        f"Test '{test_name}' still failing after attempt {current_attempts}"
-                    )
+                    log.info(f"Test '{test_name}' still failing after attempt {current_attempts}")
+                    # Attempt to extract the updated error from the JSON output of run_single_test
+                    output_str = rerun_result.get("output", "")
+                    try:
+                        json_start = output_str.find("{")
+                        if json_start != -1:
+                            import json
+                            parsed = json.loads(output_str[json_start:])
+                            
+                            def find_error(suites):
+                                for suite in suites:
+                                    for spec in suite.get("specs", []):
+                                        for t in spec.get("tests", []):
+                                            for res in t.get("results", []):
+                                                if res.get("status") == "failed":
+                                                    err = res.get("error", {})
+                                                    return err.get("message", str(err)) if isinstance(err, dict) else str(err)
+                                    if "suites" in suite:
+                                        found = find_error(suite["suites"])
+                                        if found: return found
+                                return None
+
+                            new_err = find_error(parsed.get("suites", []))
+                            if new_err:
+                                test_info["error"] = new_err
+                                log.info(f"Extracted updated error for next attempt.")
+                    except Exception as e:
+                        log.warning(f"Could not parse updated error for {test_name}: {e}")
 
             if not healed:
                 test_info["total_attempts"] = current_attempts
