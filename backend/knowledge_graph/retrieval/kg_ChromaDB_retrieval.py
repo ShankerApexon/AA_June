@@ -1,12 +1,13 @@
-# # -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
-kg_ChromaDB_retrieval.py (MPNet, idempotent; "no-match => None")
+kg_ChromaDB_retrieval.py (MPNet, idempotent; acronym-aware; adaptive thresholds)
 
 - Embedding: sentence-transformers/all-mpnet-base-v2 (768-d)
 - ChromaDB HNSW (cosine)
 - Optional Cross-Encoder re-ranking
-- Hardened: OOD/gibberish guards; thresholds
+- Hardened: OOD/gibberish guards; adaptive thresholds
 - Self-heal: re-resolve collection by NAME and retry once if stale UUID (404)
+- Keyword-aware: includes `keywords` + `id` in candidate text
 """
 
 from __future__ import annotations
@@ -16,18 +17,18 @@ import re
 import time
 import logging
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import chromadb
 from chromadb import HttpClient
 from sentence_transformers import SentenceTransformer
 
 # Optional CrossEncoder
-_CROSS_ENCODER_AVAILABLE = True
+_CE_AVAILABLE = True
 try:
     from sentence_transformers import CrossEncoder  # type: ignore
 except Exception:
-    _CROSS_ENCODER_AVAILABLE = False
+    _CE_AVAILABLE = False
 
 # ================================
 # Config
@@ -37,23 +38,39 @@ TOP_K: int = 16
 DOC_TYPE_FILTER: Optional[str] = "node"
 NORMALIZE_QUERY: bool = True
 
+# If you always use a single collection, pin it
 FORCE_COLLECTION_NAME: Optional[str] = "demo_kg"
 
 # Cross-encoder reranking (optional)
 RERANK_ENABLE: bool = True
 CROSS_ENCODER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 RERANK_TOP_K: int = 20
-RERANK_MIN_NORM_SCORE: float = 0.15
+RERANK_MIN_NORM_SCORE: float = 0.15  # 0..1 normalized
 
-# Thresholds
-RAW_COSINE_MIN: float = 0.40
-MIN_SIMILARITY: float = 0.50
+# Thresholds (adaptive in code below)
+RAW_COSINE_MIN_DEFAULT: float = 0.40
+MIN_SIMILARITY_DEFAULT: float = 0.50
+EPS: float = 1e-6
 
 # Light lexical nudge (for ranking only)
-LEXICAL_MAX_BONUS: float = 0.03
+LEXICAL_MAX_BONUS_SHORT: float = 0.08   # higher for 1-2 word queries
+LEXICAL_MAX_BONUS_LONG: float = 0.03
 
 # Simple gibberish detection toggle
 ENABLE_GIBBERISH_GUARD: bool = True
+
+# Known acronym expansions for short queries
+ACRONYM_EXPANSIONS = {
+    "rbac": ["role based access control", "roles", "permissions", "authorization"],
+    "oauth": ["oauth 2.0", "oauth2", "open authorization"],
+    "oidc": ["openid connect", "oauth2", "id token"],
+    "mfa": ["multi factor authentication", "otp", "totp", "2fa"],
+    "authn": ["authentication", "login", "identity"],
+    "authz": ["authorization", "access control", "permissions"],
+}
+
+# Debug: log top N
+DEBUG_TOP_N: int = 5
 
 # ================================
 # Logging (FIXED)
@@ -61,7 +78,6 @@ ENABLE_GIBBERISH_GUARD: bool = True
 _logger = logging.getLogger("chromdb_retrival")
 if not _logger.handlers:
     handler = logging.StreamHandler()
-    # Use asctime + datefmt; do NOT put %m/%d in fmt directly.
     formatter = logging.Formatter(
         fmt="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
@@ -69,7 +85,7 @@ if not _logger.handlers:
     handler.setFormatter(formatter)
     _logger.addHandler(handler)
     _logger.setLevel(logging.INFO)
-    _logger.propagate = False  # avoid double-logging in some environments
+    _logger.propagate = False  # avoid double-logging
 
 # ================================
 # Singletons
@@ -87,7 +103,7 @@ __cross_encoder = None
 def _tokenize(text: str) -> List[str]:
     return re.findall(r"\w+", (text or "").lower())
 
-def _lexical_overlap_score(query: str, candidate_text: str) -> float:
+def _lexical_overlap_score(query: str, candidate_text: str, max_bonus: float) -> float:
     q_tokens = set(_tokenize(query))
     if not q_tokens:
         return 0.0
@@ -99,7 +115,7 @@ def _lexical_overlap_score(query: str, candidate_text: str) -> float:
     if union == 0:
         return 0.0
     jacc = inter / union
-    return min(LEXICAL_MAX_BONUS, LEXICAL_MAX_BONUS * jacc)
+    return min(max_bonus, max_bonus * jacc)
 
 def _is_gibberish(q: str) -> bool:
     q = (q or "").strip()
@@ -116,6 +132,23 @@ def _is_gibberish(q: str) -> bool:
         return True
     return False
 
+def _expand_query(q: str) -> str:
+    base = (q or "").strip()
+    toks = set(re.findall(r"[A-Za-z0-9]+", base.lower()))
+    extras: List[str] = []
+    for tok in toks:
+        if tok in ACRONYM_EXPANSIONS:
+            extras.extend(ACRONYM_EXPANSIONS[tok])
+    return base + (" " + " ".join(extras) if extras else "")
+
+def _adaptive_thresholds(query: str) -> Tuple[float, float, float]:
+    """Return (raw_floor, final_min_similarity, lexical_max_bonus) depending on query length."""
+    qlen = len((query or "").strip().split())
+    if qlen <= 2:
+        # Short/acronym: lower raw floor, a bit lower min sim, larger lexical bonus
+        return 0.30, 0.45, LEXICAL_MAX_BONUS_SHORT
+    return RAW_COSINE_MIN_DEFAULT, MIN_SIMILARITY_DEFAULT, LEXICAL_MAX_BONUS_LONG
+
 def _get_embedding_model() -> SentenceTransformer:
     global __embedding_model
     if __embedding_model is None:
@@ -129,7 +162,7 @@ def _get_cross_encoder():
     global __cross_encoder
     if not RERANK_ENABLE:
         return None
-    if not _CROSS_ENCODER_AVAILABLE:
+    if not _CE_AVAILABLE:
         _logger.warning("CrossEncoder package not available; skipping rerank")
         return None
     if __cross_encoder is None:
@@ -193,11 +226,20 @@ def _to_similarity_from_distance(distance: float) -> float:
     return 1.0 - float(distance)
 
 def _build_candidate_text(metadata: Dict[str, Any], document: Optional[str]) -> str:
+    """
+    Build text used for lexical overlap and CE re-ranking.
+    Includes keywords and id to help with acronyms.
+    """
     parts: List[str] = []
-    for k in ("title", "name", "label", "node_type", "type", "feature", "epic", "summary", "description"):
+    for k in (
+        "id", "title", "name", "label", "node_type", "type", "feature", "epic",
+        "summary", "description", "keywords"
+    ):
         v = metadata.get(k)
         if isinstance(v, str) and v.strip():
             parts.append(v.strip())
+        elif isinstance(v, (list, tuple)) and v:
+            parts.append(" ".join(str(x).strip() for x in v if str(x).strip()))
     if document and document.strip():
         parts.append(document.strip())
     return " \n".join(parts)
@@ -258,6 +300,9 @@ def _retrieve_dense_candidates(
     metas = (res.get("metadatas") or [[]])[0]
     docs = (res.get("documents") or [[]])[0]
 
+    # Decide lexical bonus based on query length
+    _, _, lexical_bonus = _adaptive_thresholds(query)
+
     candidates: List[Dict[str, Any]] = []
     for i, _id in enumerate(ids):
         dist = float(dists[i])
@@ -265,7 +310,7 @@ def _retrieve_dense_candidates(
         meta = metas[i] if i < len(metas) else {}
         doc = docs[i] if i < len(docs) else None
         text = _build_candidate_text(meta, doc)
-        sim = raw_cos + _lexical_overlap_score(query, text)
+        sim = raw_cos + _lexical_overlap_score(query, text, max_bonus=lexical_bonus)
         sim = max(0.0, min(1.0, sim))
         candidates.append({
             "id": _id,
@@ -276,6 +321,11 @@ def _retrieve_dense_candidates(
             "document": doc,
             "text": text,
         })
+
+    # Debug log top N before rerank
+    for i, c in enumerate(sorted(candidates, key=lambda x: x["similarity"], reverse=True)[:DEBUG_TOP_N]):
+        snippet = (c.get("text") or "")[:160].replace("\n", " ")
+        _logger.info("TopPre[%d] id=%s raw=%.3f sim=%.3f | %s", i, c["id"], c.get("raw_cosine", 0.0), c.get("similarity", 0.0), snippet)
 
     candidates.sort(key=lambda x: x["similarity"], reverse=True)
     return candidates
@@ -313,69 +363,72 @@ def _maybe_rerank_with_cross_encoder(query: str, candidates: List[Dict[str, Any]
     if len(candidates) > len(reranked):
         tail = candidates[len(reranked):]
         reranked.extend(tail)
+
+    # Debug log top N after rerank
+    for i, c in enumerate(reranked[:DEBUG_TOP_N]):
+        _logger.info(
+            "TopPost[%d] id=%s final_sim=%.3f raw=%.3f ce_norm=%s",
+            i, c["id"], c.get("similarity", 0.0), c.get("raw_cosine", 0.0),
+            f"{c.get('ce_norm', 0.0):.3f}" if "ce_norm" in c else "n/a"
+        )
     return reranked
 
 def find_most_similar_id(
     query: str,
     chroma_creds: Dict[str, Any],
-    min_similarity: float = MIN_SIMILARITY,
     top_k: int = TOP_K,
     doc_type: Optional[str] = DOC_TYPE_FILTER,
 ) -> Optional[str]:
-    query = (query or "").strip()
-    if not query:
+    q_raw = (query or "").strip()
+    if not q_raw:
         _logger.info("Empty query; returning None")
         return None
 
-    if ENABLE_GIBBERISH_GUARD and _is_gibberish(query):
-        _logger.info("Query flagged as gibberish/OOD; returning None | query=%r", query)
+    if ENABLE_GIBBERISH_GUARD and _is_gibberish(q_raw):
+        _logger.info("Query flagged as gibberish/OOD; returning None | query=%r", q_raw)
         return None
 
-    candidates = _retrieve_dense_candidates(query, chroma_creds=chroma_creds, k=top_k, doc_type=doc_type)
+    # Expand acronyms/keywords before embedding
+    qx = _expand_query(q_raw)
+
+    candidates = _retrieve_dense_candidates(qx, chroma_creds=chroma_creds, k=top_k, doc_type=doc_type)
     if not candidates:
-        _logger.info("No candidates retrieved for query: %r", query)
+        _logger.info("No candidates retrieved for query: %r", q_raw)
         return None
 
-    # Filter by RAW cosine floor
-    strong = [c for c in candidates if c.get("raw_cosine", 0.0) >= float(RAW_COSINE_MIN)]
-    if not strong:
-        top = candidates[0]
-        _logger.info(
-            "All candidates below RAW cosine floor (%.3f). Best | id=%s | raw_cos=%.3f | dist=%.3f | query=%r",
-            float(RAW_COSINE_MIN), top.get("id"), top.get("raw_cosine", 0.0), top.get("distance", 0.0), query
-        )
-        return None
+    raw_floor, min_sim, _ = _adaptive_thresholds(q_raw)
 
-    # Optional reranking
-    strong = _maybe_rerank_with_cross_encoder(query, strong)
+    # Allow reranking BEFORE raw cosine floor to save borderline acronyms
+    candidates = _maybe_rerank_with_cross_encoder(qx, candidates)
 
-    best = strong[0]
-    final_sim = float(best.get("similarity", 0.0))
+    # Final selection on adaptive thresholds
+    best = candidates[0]
     raw_cos = float(best.get("raw_cosine", 0.0))
+    final_sim = float(best.get("similarity", 0.0))
     dist = float(best.get("distance", 0.0))
-    ce_norm = float(best.get("ce_norm", 0.0)) if "ce_norm" in best else None
+    ce_norm = best.get("ce_norm", None)
 
-    if RERANK_ENABLE and _CROSS_ENCODER_AVAILABLE and ce_norm is not None:
-        if ce_norm < float(RERANK_MIN_NORM_SCORE):
+    if RERANK_ENABLE and _CE_AVAILABLE and ce_norm is not None:
+        if float(ce_norm) < float(RERANK_MIN_NORM_SCORE):
             _logger.info(
-                "Top candidate CE score below floor (ce=%.3f < %.3f) | id=%s | raw_cos=%.3f | dist=%.3f | query=%r",
-                ce_norm, float(RERANK_MIN_NORM_SCORE), best.get("id"), raw_cos, dist, query
+                "Top candidate CE score below floor (ce=%.3f < %.3f) | id=%s | raw=%.3f | dist=%.3f | q=%r",
+                float(ce_norm), float(RERANK_MIN_NORM_SCORE), best.get("id"), raw_cos, dist, q_raw
             )
             return None
+
+    if raw_cos + EPS < raw_floor or final_sim < min_sim:
+        _logger.info(
+            "Top candidate below thresholds (raw=%.3f < %.3f OR final=%.3f < %.3f) | id=%s | q=%r",
+            raw_cos, raw_floor, final_sim, min_sim, best.get("id"), q_raw
+        )
+        return None
 
     _logger.info(
         "Top candidate | id=%s | final_sim=%.3f | raw_cos=%.3f | dist=%.3f | ce_norm=%s | query=%r",
         best.get("id"), final_sim, raw_cos, dist,
-        f"{ce_norm:.3f}" if ce_norm is not None else "n/a",
-        query,
+        f"{float(ce_norm):.3f}" if ce_norm is not None else "n/a",
+        q_raw,
     )
-
-    if raw_cos < float(RAW_COSINE_MIN) or final_sim < float(min_similarity):
-        _logger.info(
-            "Top candidate below thresholds (raw_cos=%.3f < %.3f OR final_sim=%.3f < %.3f) | id=%s | query=%r",
-            raw_cos, float(RAW_COSINE_MIN), final_sim, float(min_similarity), best.get("id"), query
-        )
-        return None
 
     return str(best.get("id")) if best.get("id") is not None else None
 
@@ -384,7 +437,6 @@ def find_most_similar_id(
 # ================================
 if __name__ == "__main__":
     import sys
-    from pathlib import Path
 
     # So we can import Postgres creds helpers from ../ingestion
     sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ingestion")))
