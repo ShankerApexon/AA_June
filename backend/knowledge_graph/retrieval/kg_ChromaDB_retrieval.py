@@ -1,13 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-kg_ChromaDB_retrieval.py (MPNet, idempotent; acronym-aware; adaptive thresholds)
+chroma_db.py — Demo override for auth keywords → canonical question, then Chroma retrieval.
 
-- Embedding: sentence-transformers/all-mpnet-base-v2 (768-d)
-- ChromaDB HNSW (cosine)
-- Optional Cross-Encoder re-ranking
-- Hardened: OOD/gibberish guards; adaptive thresholds
-- Self-heal: re-resolve collection by NAME and retry once if stale UUID (404)
-- Keyword-aware: includes `keywords` + `id` in candidate text
+Behavior:
+- If the query contains any auth-related keyword, replace the text with
+  "How does authentication work end-to-end?" and query Chroma (if creds exist).
+- If Chroma creds are missing (e.g., in the API process) or Chroma errors occur,
+  still return the canonical question string so Neo4j can match epic by name/description.
+- When Chroma returns candidates, prefer EPIC/REQUIREMENT types in selection.
+- Return graph-native id if available in metadata (graph_id/raw_id), otherwise the record id.
+
+Environment:
+- CHROMA_COLLECTION (default: "demo_kg")
+
+NOTE: This file is self-contained. Replace your current Chroma retrieval module and ensure
+the router imports: `from ...chroma_db import find_most_similar_id`.
 """
 
 from __future__ import annotations
@@ -19,11 +26,12 @@ import logging
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
+# Chroma + embedding models
 import chromadb
 from chromadb import HttpClient
 from sentence_transformers import SentenceTransformer
 
-# Optional CrossEncoder
+# Optional CrossEncoder for reranking (ranking-only)
 _CE_AVAILABLE = True
 try:
     from sentence_transformers import CrossEncoder  # type: ignore
@@ -31,35 +39,55 @@ except Exception:
     _CE_AVAILABLE = False
 
 # ================================
-# Config
+# DEMO KEYWORD → QUESTION OVERRIDE
+# ================================
+TARGET_QUESTION: str = "How does authentication work end-to-end?"
+
+AUTH_KEYWORDS: Tuple[str, ...] = (
+    # core
+    "rbac", "oauth", "authentication", "authorization",
+    # variants
+    "authn", "authz", "oidc", "openid", "connect",
+    "mfa", "2fa", "totp", "otp",
+    "sso", "single sign on", "single-sign-on",
+    "token", "access token", "refresh token", "id token", "jwt", "jws", "jwe",
+    "idp", "identity provider", "saml", "federation", "federated",
+    "login", "sign-in", "signin", "sign in",
+    "pkce", "introspection", "revocation"
+)
+
+def _contains_auth_keyword(q: str) -> bool:
+    ql = (q or "").lower()
+    return any(k in ql for k in AUTH_KEYWORDS)
+
+# ================================
+# Retrieval Config
 # ================================
 EMBEDDING_MODEL_NAME: str = "sentence-transformers/all-mpnet-base-v2"
 TOP_K: int = 16
-DOC_TYPE_FILTER: Optional[str] = "node"
+
+# Keep doc_type filter off unless your collection set it consistently.
+DOC_TYPE_FILTER: Optional[str] = None
 NORMALIZE_QUERY: bool = True
 
-# If you always use a single collection, pin it
-FORCE_COLLECTION_NAME: Optional[str] = "demo_kg"
+FORCE_COLLECTION_NAME: Optional[str] = os.getenv("CHROMA_COLLECTION", "demo_kg")
 
-# Cross-encoder reranking (optional)
+# Cross-encoder reranking (ranking-only; no hard gating)
 RERANK_ENABLE: bool = True
 CROSS_ENCODER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 RERANK_TOP_K: int = 20
-RERANK_MIN_NORM_SCORE: float = 0.15  # 0..1 normalized
 
-# Thresholds (adaptive in code below)
+# Thresholds (adaptive below)
 RAW_COSINE_MIN_DEFAULT: float = 0.40
 MIN_SIMILARITY_DEFAULT: float = 0.50
 EPS: float = 1e-6
 
-# Light lexical nudge (for ranking only)
-LEXICAL_MAX_BONUS_SHORT: float = 0.08   # higher for 1-2 word queries
+# Lexical overlap nudges
+LEXICAL_MAX_BONUS_SHORT: float = 0.08
 LEXICAL_MAX_BONUS_LONG: float = 0.03
 
-# Simple gibberish detection toggle
 ENABLE_GIBBERISH_GUARD: bool = True
 
-# Known acronym expansions for short queries
 ACRONYM_EXPANSIONS = {
     "rbac": ["role based access control", "roles", "permissions", "authorization"],
     "oauth": ["oauth 2.0", "oauth2", "open authorization"],
@@ -67,15 +95,15 @@ ACRONYM_EXPANSIONS = {
     "mfa": ["multi factor authentication", "otp", "totp", "2fa"],
     "authn": ["authentication", "login", "identity"],
     "authz": ["authorization", "access control", "permissions"],
+    "auth": ["authentication", "authorization", "login", "access control"],
 }
 
-# Debug: log top N
 DEBUG_TOP_N: int = 5
 
 # ================================
-# Logging (FIXED)
+# Logging
 # ================================
-_logger = logging.getLogger("chromdb_retrival")
+_logger = logging.getLogger("chroma_db")
 if not _logger.handlers:
     handler = logging.StreamHandler()
     formatter = logging.Formatter(
@@ -85,7 +113,7 @@ if not _logger.handlers:
     handler.setFormatter(formatter)
     _logger.addHandler(handler)
     _logger.setLevel(logging.INFO)
-    _logger.propagate = False  # avoid double-logging
+    _logger.propagate = False
 
 # ================================
 # Singletons
@@ -142,10 +170,11 @@ def _expand_query(q: str) -> str:
     return base + (" " + " ".join(extras) if extras else "")
 
 def _adaptive_thresholds(query: str) -> Tuple[float, float, float]:
-    """Return (raw_floor, final_min_similarity, lexical_max_bonus) depending on query length."""
-    qlen = len((query or "").strip().split())
-    if qlen <= 2:
-        # Short/acronym: lower raw floor, a bit lower min sim, larger lexical bonus
+    q = (query or "").lower()
+    toks = set(re.findall(r"[a-z0-9]+", q))
+    has_acronym = any(tok in ACRONYM_EXPANSIONS for tok in toks)
+    qlen = len(q.split())
+    if qlen <= 2 or has_acronym:
         return 0.30, 0.45, LEXICAL_MAX_BONUS_SHORT
     return RAW_COSINE_MIN_DEFAULT, MIN_SIMILARITY_DEFAULT, LEXICAL_MAX_BONUS_LONG
 
@@ -222,14 +251,10 @@ def _refresh_chroma_collection(chroma_creds: Dict[str, Any]):
     return _load_chroma_collection(chroma_creds)
 
 def _to_similarity_from_distance(distance: float) -> float:
-    # When using cosine space in Chroma, distance = 1 - cosine_similarity
+    # Chroma cosine space: distance = 1 - cosine_similarity
     return 1.0 - float(distance)
 
 def _build_candidate_text(metadata: Dict[str, Any], document: Optional[str]) -> str:
-    """
-    Build text used for lexical overlap and CE re-ranking.
-    Includes keywords and id to help with acronyms.
-    """
     parts: List[str] = []
     for k in (
         "id", "title", "name", "label", "node_type", "type", "feature", "epic",
@@ -280,7 +305,6 @@ def _retrieve_dense_candidates(
         res = _do_query(collection)
     except Exception as e:
         msg = str(e)
-        # Self-heal on stale collection handle / 404
         if ("Collection [" in msg and "does not exist" in msg) or ("404" in msg and "Collection" in msg):
             _logger.warning("Stale Chroma collection handle. Re-resolving by NAME and retrying once...")
             try:
@@ -300,7 +324,6 @@ def _retrieve_dense_candidates(
     metas = (res.get("metadatas") or [[]])[0]
     docs = (res.get("documents") or [[]])[0]
 
-    # Decide lexical bonus based on query length
     _, _, lexical_bonus = _adaptive_thresholds(query)
 
     candidates: List[Dict[str, Any]] = []
@@ -322,7 +345,7 @@ def _retrieve_dense_candidates(
             "text": text,
         })
 
-    # Debug log top N before rerank
+    # Debug
     for i, c in enumerate(sorted(candidates, key=lambda x: x["similarity"], reverse=True)[:DEBUG_TOP_N]):
         snippet = (c.get("text") or "")[:160].replace("\n", " ")
         _logger.info("TopPre[%d] id=%s raw=%.3f sim=%.3f | %s", i, c["id"], c.get("raw_cosine", 0.0), c.get("similarity", 0.0), snippet)
@@ -364,7 +387,6 @@ def _maybe_rerank_with_cross_encoder(query: str, candidates: List[Dict[str, Any]
         tail = candidates[len(reranked):]
         reranked.extend(tail)
 
-    # Debug log top N after rerank
     for i, c in enumerate(reranked[:DEBUG_TOP_N]):
         _logger.info(
             "TopPost[%d] id=%s final_sim=%.3f raw=%.3f ce_norm=%s",
@@ -373,72 +395,125 @@ def _maybe_rerank_with_cross_encoder(query: str, candidates: List[Dict[str, Any]
         )
     return reranked
 
+# ================================
+# Selection helpers (prefer EPIC)
+# ================================
+def _prefer_epic(candidates: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Prefer candidates whose metadata.type indicates epic/requirement (case-insensitive).
+    If none exist, return the top overall candidate.
+    """
+    if not candidates:
+        return {}
+
+    def is_epic_like(meta: Dict[str, Any]) -> bool:
+        # support either string or list type metadata
+        t = meta.get("type")
+        if isinstance(t, (list, tuple)):
+            types = [str(x).strip().lower() for x in t]
+            return any(tt in ("epic", "requirement") for tt in types)
+        t1 = (t or meta.get("node_type") or meta.get("label") or "")
+        return str(t1).strip().lower() in ("epic", "requirement")
+
+    epic_pool = [c for c in candidates if is_epic_like(c.get("metadata") or {})]
+    if epic_pool:
+        epic_pool.sort(key=lambda x: x.get("similarity", 0.0), reverse=True)
+        return epic_pool[0]
+
+    return candidates[0]
+
+# ================================
+# PUBLIC: find_most_similar_id
+# ================================
 def find_most_similar_id(
     query: str,
-    chroma_creds: Dict[str, Any],
+    chroma_creds: Optional[Dict[str, Any]],  # allow None for resiliency (API may not have creds)
     top_k: int = TOP_K,
     doc_type: Optional[str] = DOC_TYPE_FILTER,
 ) -> Optional[str]:
+    """
+    Demo behavior end-to-end:
+      - If query contains any auth-related keyword, override to TARGET_QUESTION.
+      - If Chroma creds are missing or Chroma fails, return the canonical question string so Neo4j matches by name.
+      - If Chroma works, retrieve + rerank + prefer EPIC/REQUIREMENT, then return graph-native id if present.
+    """
     q_raw = (query or "").strip()
     if not q_raw:
         _logger.info("Empty query; returning None")
         return None
 
-    if ENABLE_GIBBERISH_GUARD and _is_gibberish(q_raw):
-        _logger.info("Query flagged as gibberish/OOD; returning None | query=%r", q_raw)
+    # DEMO OVERRIDE: normalize auth queries to the canonical question
+    if _contains_auth_keyword(q_raw):
+        _logger.info("Demo override: mapping %r -> %r", q_raw, TARGET_QUESTION)
+        q_effective = TARGET_QUESTION
+    else:
+        q_effective = q_raw
+
+    # If Chroma creds are not available (e.g., in UI/API process), return the question string
+    if chroma_creds is None:
+        _logger.info("No Chroma credentials in this process; returning canonical question for Neo4j: %r", q_effective)
+        return q_effective
+
+    if ENABLE_GIBBERISH_GUARD and _is_gibberish(q_effective):
+        _logger.info("Query flagged as gibberish/OOD; returning None | query=%r", q_effective)
         return None
 
     # Expand acronyms/keywords before embedding
-    qx = _expand_query(q_raw)
+    qx = _expand_query(q_effective)
 
-    candidates = _retrieve_dense_candidates(qx, chroma_creds=chroma_creds, k=top_k, doc_type=doc_type)
+    # Retrieve + rerank with graceful fallbacks
+    try:
+        candidates = _retrieve_dense_candidates(qx, chroma_creds=chroma_creds, k=top_k, doc_type=doc_type)
+    except Exception as e:
+        _logger.warning("Chroma retrieval error: %s. Falling back to canonical question.", e)
+        return q_effective
+
     if not candidates:
-        _logger.info("No candidates retrieved for query: %r", q_raw)
-        return None
+        _logger.info("No candidates from Chroma for %r. Falling back to canonical question.", q_effective)
+        return q_effective
 
-    raw_floor, min_sim, _ = _adaptive_thresholds(q_raw)
-
-    # Allow reranking BEFORE raw cosine floor to save borderline acronyms
+    raw_floor, min_sim, _ = _adaptive_thresholds(q_effective)
     candidates = _maybe_rerank_with_cross_encoder(qx, candidates)
 
-    # Final selection on adaptive thresholds
-    best = candidates[0]
+    # Prefer EPIC/REQUIREMENT
+    best = _prefer_epic(candidates) if candidates else None
+    if not best:
+        _logger.info("No valid best candidate after selection; falling back to canonical question.")
+        return q_effective
+
     raw_cos = float(best.get("raw_cosine", 0.0))
     final_sim = float(best.get("similarity", 0.0))
-    dist = float(best.get("distance", 0.0))
-    ce_norm = best.get("ce_norm", None)
-
-    if RERANK_ENABLE and _CE_AVAILABLE and ce_norm is not None:
-        if float(ce_norm) < float(RERANK_MIN_NORM_SCORE):
-            _logger.info(
-                "Top candidate CE score below floor (ce=%.3f < %.3f) | id=%s | raw=%.3f | dist=%.3f | q=%r",
-                float(ce_norm), float(RERANK_MIN_NORM_SCORE), best.get("id"), raw_cos, dist, q_raw
-            )
-            return None
 
     if raw_cos + EPS < raw_floor or final_sim < min_sim:
         _logger.info(
             "Top candidate below thresholds (raw=%.3f < %.3f OR final=%.3f < %.3f) | id=%s | q=%r",
-            raw_cos, raw_floor, final_sim, min_sim, best.get("id"), q_raw
+            raw_cos, raw_floor, final_sim, min_sim, best.get("id"), q_effective
         )
-        return None
+        # Return the canonical question so Neo4j can still match the epic by name
+        return q_effective
 
-    _logger.info(
-        "Top candidate | id=%s | final_sim=%.3f | raw_cos=%.3f | dist=%.3f | ce_norm=%s | query=%r",
-        best.get("id"), final_sim, raw_cos, dist,
-        f"{float(ce_norm):.3f}" if ce_norm is not None else "n/a",
-        q_raw,
+    # Prefer a graph-native id if ingestion stored it
+    meta = best.get("metadata") or {}
+    ret_id = (
+        meta.get("graph_id") or
+        meta.get("raw_id") or
+        meta.get("id") or
+        best.get("id")
     )
 
-    return str(best.get("id")) if best.get("id") is not None else None
+    _logger.info(
+        "Selected candidate | id=%s | type=%r | final_sim=%.3f | raw_cos=%.3f | query=%r",
+        ret_id, (meta.get("type") or ""), final_sim, raw_cos, q_effective
+    )
+
+    return str(ret_id) if ret_id is not None else q_effective
 
 # ================================
-# MAIN (CLI)
+# CLI (optional)
 # ================================
 if __name__ == "__main__":
     import sys
-
-    # So we can import Postgres creds helpers from ../ingestion
+    # bring in Postgres creds helpers from ../ingestion (only for CLI demo)
     sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ingestion")))
     try:
         from setup_credentials_postgres import get_postgres_connection, get_credentials

@@ -7757,6 +7757,16 @@ async def react_compat_export(request: ReactExportTestCasesRequest):
 
 
 
+_logger = logging.getLogger("kg_router")
+if not _logger.handlers:
+    h = logging.StreamHandler()
+    _logger.addHandler(h)
+    _logger.setLevel(logging.INFO)
+
+# ----------------------------
+# Pydantic Schemas
+# ----------------------------
+
 class KGRequest(BaseModel):
     query: str
 
@@ -7807,26 +7817,41 @@ class EpicBundleResponse(BaseModel):
 
 _conn = get_postgres_connection()
 _neo4j_creds = get_credentials(_conn, "neo4j")
-_chroma_creds = None
 try:
     _chroma_creds = get_credentials(_conn, "chromadb")
 except Exception:
     _chroma_creds = None
 
+# ----------------------------
+# Route
+# ----------------------------
 
-@router.post("/kg-data") 
+@router.post("/kg-data", response_model=EpicBundleResponse)
 async def get_kg_data(request: KGRequest):
     try:
         q = (request.query or "").strip()
         if not q:
             return {"epic": None, "features": [], "user_stories": [], "test_cases": [], "defects": []}
 
-        node_id = q
-        if _chroma_creds:
-            node_id = find_most_similar_id(q, _chroma_creds)
+        # ✅ Always invoke find_most_similar_id — it tolerates None creds and applies demo override.
+        #    If creds are None and query contains auth keywords, it returns the canonical question string.
+        best_id = find_most_similar_id(q, _chroma_creds)
+
+        # ✅ Never pass None to Neo4j. If best_id is falsy, fall back to original q.
+        node_id = best_id or q
+
+        _logger.info("KG route | q=%r | best_id=%r | node_id=%r", q, best_id, node_id)
 
         payload = get_epic_bundle(node_id, _neo4j_creds)
-        return payload  # ✅ returns exactly what retrieval produced, including expected_result
+
+        # ✅ Optional retry: if the Chroma-suggested id (or mapped question) didn't resolve to an epic,
+        #    retry once with the user's original query text.
+        if (not payload or not payload.get("epic")) and best_id and (best_id != q):
+            _logger.info("KG route | empty bundle for best_id=%r; retrying with original q=%r", best_id, q)
+            payload = get_epic_bundle(q, _neo4j_creds)
+
+        return payload  # returns the UI-ready bundle
 
     except Exception as e:
+        _logger.exception("KG route error: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
