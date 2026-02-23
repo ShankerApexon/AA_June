@@ -208,8 +208,7 @@ POPUPS, MODALS, AND NEW TABS (CRITICAL):
 
 ADVANCED UI INTERACTION RULES (CRITICAL):
 - MULTI-STEP FORMS & CHECKOUTS: If a test explicitly says "Proceed to checkout and complete payment", you CANNOT just click "Checkout" and assume it navigates to `.order-completed`! Checkouts are almost always Multi-Step Accordions. You MUST generate steps to fill out "Billing Address", click "Continue", wait for "Shipping Method", click "Continue", wait for "Payment", etc.
-- OBSCURED / OVERLAPPING ELEMENTS: If a sticky header/footer or intercepting ad blocks an element, Playwright will fail the click.
-  Use `.scrollIntoViewIfNeeded()` before clicking, or wait for loading spinners (e.g., `await expect(page.locator('.spinner')).toBeHidden();`) to disappear. As an absolute last resort, use `click({{ force: true }})`.
+- OBSCURED / OVERLAPPING ELEMENTS (CRITICAL!): If a sticky header/footer, carousel list item, or transparent ad overlay intercepts clicks (e.g. "subtree intercepts pointer events"), Playwright WILL fail. You MUST aggressively use `.click({{ force: true }})` on ANY product links, lists, or interactable elements inside complex dynamic grids like search results!
 - GENERIC LOCATOR STRICT MODE: If you ever write `page.locator(...)` or `page.getByText(...)`, you MUST append `.first()` unconditionally unless you are explicitly writing an `expect(locator).toHaveCount(X)` assertion. Failure to follow this will crash the system with Strict Mode violations.
 - CUSTOM DROPDOWNS: Many modern sites use `div`/`ul`/`li` instead of `<select>`. DO NOT use `page.selectOption()` unless the target is a native `<select>` tag.
   Instead, click the combobox, then click the option:

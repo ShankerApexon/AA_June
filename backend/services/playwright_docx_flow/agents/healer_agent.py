@@ -149,16 +149,19 @@ MODALS, POPUPS, AND NEW WINDOWS FIXES (CRITICAL):
 ADVANCED UI INTERACTION RULES (CRITICAL):
 - MULTI-STEP FORMS & CHECKOUTS: If a test fails trying to reach an `.order-completed` page, it is likely because checkouts are multi-step accordions! You must explicitly navigate through "Billing Address", click "Continue", wait for "Shipping Method", click "Continue", etc., instead of assuming one click finishes the flow.
 - GENERIC LOCATOR STRICT MODE: If a test fails with a "Strict Mode Violation" (resolved to multiple elements), you MUST fix it by appending `.first()` to the locator, OR by scoping it inside a more specific container (like `getByRole('main')`). Example fix: `await page.getByText('Submit').first().click();`.
-- OBSCURED / OVERLAPPING ELEMENTS: If the test fails because an element "is intercepted by" another element (like a sticky header, footer, or popup ad):
-  First try: `await element.scrollIntoViewIfNeeded(); await element.click();`
-  If a loading spinner/skeleton is blocking the page: `await expect(page.locator('.spinner')).toBeHidden({{ timeout: 10000 }});`
-  If it absolutely refuses to click due to interception, force the click: `await element.click({{ force: true }});`
+- OBSCURED / OVERLAPPING ELEMENTS: If the test fails because an element "is intercepted by" another element (like a sticky header, footer, transparent ad overlay, or carousel list item), or if you see "subtree intercepts pointer events":
+  Do NOT wait for spinners unless explicitly needed. IMMEDIATELY force the click to bypass the interception:
+  `await element.click({{ force: true }});`
+  If it fails on a `.fill()` timeout because the element is present but hidden, try `.fill('text', {{ force: true }});`
 - CUSTOM DROPDOWNS: If `<select>` fails, it means the dropdown is a custom `div`/`ul` structure. Do NOT use `selectOption()`.
   Fix: Replace `selectOption` with two separate clicks:
   `await page.getByRole('combobox').click(); await page.getByRole('option', {{ name: /option text/i }}).click();`
 - SVG ICONS WITHOUT TEXT: If a click on an icon fails because guessing a role failed, use `locator` to target its `aria-label`, `title`, or a unique wrapper class instead.
 - HOVER MENUS: If a sub-menu click failed because it was invisible, ensure you explicitly hover the parent first:
   `await parentMenu.hover(); await subMenuLink.click();`
+
+RADICAL HEALING STRATEGIES (USE AS A POWERFUL WEAPON FOR PERSISTENT FAILURES):
+- If standard locators fail completely, YOU HAVE FULL PERMISSION to use extreme measures: evaluate javascript in the page context `await page.evaluate(() => {{ document.querySelector('...').click() }});`, use mouse coordinate clicks, or radically rewrite the entire test step to achieve the goal by ANY means necessary. You must heal this test at all costs.
 
 Return ONLY the complete fixed TypeScript code. No markdown fences. No explanation.
 Preserve all imports and test structure. Only fix the failing parts."""
@@ -249,6 +252,10 @@ async def process_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
                 prompt = _build_heal_prompt(
                     original_code, error_msg, test_name, page_snapshot
                 )
+                
+                # Give permission to rewrite anything
+                prompt += f"\n\nNOTE: You have the full original code of the file. You have permission to change ANYTHING in the file, including imports, setup code, or even other tests if they are contributing to the failure of '{test_name}'. You MUST return the full file."
+
 
                 try:
                     response = await llm.ainvoke(prompt)
@@ -280,7 +287,7 @@ async def process_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
 
                 test_file_relative = os.path.relpath(spec_file, output_dir)
                 rerun_result = await run_single_test(
-                    output_dir, test_file_relative, headed=True
+                    output_dir, test_file_relative, test_name=test_name, headed=True
                 )
 
                 if rerun_result["success"]:
@@ -315,7 +322,7 @@ async def process_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
                                     for spec in suite.get("specs", []):
                                         for t in spec.get("tests", []):
                                             for res in t.get("results", []):
-                                                if res.get("status") == "failed":
+                                                if res.get("status") in ("failed", "timedOut", "unexpected"):
                                                     err = res.get("error", {})
                                                     return err.get("message", str(err)) if isinstance(err, dict) else str(err)
                                     if "suites" in suite:

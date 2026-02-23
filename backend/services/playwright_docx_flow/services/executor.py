@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -88,9 +89,13 @@ async def run_all_tests(
     return await run_shell_command(command, cwd=cwd, timeout=600)
 
 
+_PW_SPECIAL_CHARS = re.compile(r'([.()\[\]{}+*?^|\\])')
+
+
 async def run_single_test(
     cwd: str,
     test_file: str,
+    test_name: Optional[str] = None,
     headed: bool = True,
 ) -> Dict[str, Any]:
     command = [
@@ -100,7 +105,11 @@ async def run_single_test(
         test_file,
         "--reporter=json",
     ]
+    if test_name:
+        escaped_name = _PW_SPECIAL_CHARS.sub(r'\\\1', test_name)
+        command.extend(["-g", f"^{escaped_name}$"])
     if headed:
         command.append("--headed")
 
     return await run_shell_command(command, cwd=cwd, timeout=300)
+

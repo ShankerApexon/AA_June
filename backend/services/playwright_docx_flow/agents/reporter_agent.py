@@ -56,15 +56,18 @@ async def process_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
 
         if os.path.exists(report_src):
             pw_report_dir = os.path.join(output_dir, "playwright-report")
-            report_target_dir = os.path.join(output_dir, "report")
-
+            
             if os.path.exists(pw_report_dir):
-                if os.path.exists(report_target_dir):
-                    shutil.rmtree(report_target_dir)
-                shutil.copytree(pw_report_dir, report_target_dir)
-
-            shutil.copy2(report_src, report_dest)
-            log.info(f"HTML report copied to {report_dest}")
+                for item in os.listdir(pw_report_dir):
+                    s = os.path.join(pw_report_dir, item)
+                    d = os.path.join(output_dir, item)
+                    if os.path.isdir(s):
+                        if os.path.exists(d):
+                            shutil.rmtree(d)
+                        shutil.copytree(s, d)
+                    else:
+                        shutil.copy2(s, d)
+            log.info(f"HTML report and Playwright assets fully copied to {output_dir}")
         else:
             log.warning("Playwright HTML report not found, generating basic report")
             _generate_fallback_report(report_dest, state)
