@@ -1,3 +1,4 @@
+// react_frontend/src/components/pages/PasteRequirements.jsx
 import { AlertCircle, CheckCircle, ChevronDown, Cloud, Download, Info, Loader, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { apiService } from '../../services/api'
@@ -40,10 +41,10 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   const [editedTestCases, setEditedTestCases] = useState({})
   const [savedCurrentResultsToIndex, setSavedCurrentResultsToIndex] = useState(false)
 
-  // === KG-only state (added) ===
+  // KG state
   const [kgLoading, setKgLoading] = useState(false)
   const [kgFetched, setKgFetched] = useState(false)
-  const [kgResult, setKgResult] = useState('') // raw graph context returned by KG
+  const [kgResult, setKgResult] = useState('') // legacy placeholder
   const [kgModel, setKgModel] = useState(null)
   const [kgShow, setKgShow] = useState({
     epic: false,
@@ -53,14 +54,11 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     defects: false
   })
 
-  const handleTestCaseEdit = (storyId, index, field, value, testCase) => {
+  const handleTestCaseEdit = (storyId, index, field, value) => {
     const editKey = `table_${storyId}_${index}`
     setEditedTestCases(prev => ({
       ...prev,
-      [editKey]: {
-        ...prev[editKey],
-        [field]: value
-      }
+      [editKey]: { ...(prev[editKey] || {}), [field]: value }
     }))
     updateSessionState({ has_unsaved_changes: true })
   }
@@ -93,7 +91,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
 
       if (domainsData && typeof domainsData === 'object' && !Array.isArray(domainsData)) {
         domainsData = Object.entries(domainsData).map(([name, data]) => ({
-          name: name,
+          name,
           description: data.description || '',
           subdomains: Array.isArray(data.sub_domains)
             ? data.sub_domains
@@ -105,9 +103,8 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       setDomainSuccess(`Loaded ${domainsData.length} domain${domainsData.length !== 1 ? 's' : ''}`)
     } catch (err) {
       console.error('Failed to load domains:', err)
-      const errorMessage = 'Failed to load domains'
-      setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setError('Failed to load domains')
+      setToast({ message: 'Failed to load domains', type: 'error', show: true })
     } finally {
       setLoadingDomains(false)
     }
@@ -116,16 +113,14 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   const handleFileSelect = (file) => {
     if (file) {
       if (file.size > 200 * 1024 * 1024) {
-        const errorMessage = 'File size exceeds 200MB limit'
-        setError(errorMessage)
-        setToast({ message: errorMessage, type: 'error', show: true })
+        setError('File size exceeds 200MB limit')
+        setToast({ message: 'File size exceeds 200MB limit', type: 'error', show: true })
         return
       }
       const allowedTypes = ['text/plain', 'application/json', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/csv', 'image/png', 'application/pdf']
       if (!allowedTypes.some(type => file.type.includes(type.split('/')[1]) || file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.json') || file.name.toLowerCase().endsWith('.docx') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.png') || file.name.toLowerCase().endsWith('.pdf'))) {
-        const errorMessage = 'Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF'
-        setError(errorMessage)
-        setToast({ message: errorMessage, type: 'error', show: true })
+        setError('Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF')
+        setToast({ message: 'Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF', type: 'error', show: true })
         return
       }
       setUploadedFile(file)
@@ -133,31 +128,15 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     }
   }
 
-  const handleDragOver = (e) => {
-    e.preventDefault()
-    setIsDragging(true)
-  }
-
-  const handleDragLeave = (e) => {
-    e.preventDefault()
-    setIsDragging(false)
-  }
-
+  const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true) }
+  const handleDragLeave = (e) => { e.preventDefault(); setIsDragging(false) }
   const handleDrop = (e) => {
     e.preventDefault()
     setIsDragging(false)
     const file = e.dataTransfer.files[0]
-    if (file) {
-      handleFileSelect(file)
-    }
+    if (file) handleFileSelect(file)
   }
-
-  const handleFileInputChange = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      handleFileSelect(file)
-    }
-  }
+  const handleFileInputChange = (e) => { const f = e.target.files[0]; if (f) handleFileSelect(f) }
 
   const getPresetConfigDetails = () => {
     if (presetConfig === 'custom') {
@@ -176,19 +155,13 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   }
 
   const handleTypeToggle = (type) => {
-    if (customTypes.includes(type)) {
-      setCustomTypes(customTypes.filter(t => t !== type))
-    } else {
-      setCustomTypes([...customTypes, type])
-    }
+    if (customTypes.includes(type)) setCustomTypes(customTypes.filter(t => t !== type))
+    else setCustomTypes([...customTypes, type])
   }
 
   const handleSubTypeToggle = (subType) => {
-    if (customSubTypes.includes(subType)) {
-      setCustomSubTypes(customSubTypes.filter(st => st !== subType))
-    } else {
-      setCustomSubTypes([...customSubTypes, subType])
-    }
+    if (customSubTypes.includes(subType)) setCustomSubTypes(customSubTypes.filter(st => st !== subType))
+    else setCustomSubTypes([...customSubTypes, subType])
   }
 
   useEffect(() => {
@@ -204,9 +177,8 @@ function PasteRequirements({ sessionState, updateSessionState }) {
 
   const handleGenerate = async () => {
     if (!requirementsText.trim()) {
-      const errorMessage = 'Please enter requirements text'
-      setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setError('Please enter requirements text')
+      setToast({ message: 'Please enter requirements text', type: 'error', show: true })
       return
     }
 
@@ -228,25 +200,15 @@ function PasteRequirements({ sessionState, updateSessionState }) {
         }
       }
 
-      // === KG-only: append KG context if fetched ===
+      // KG legacy append (kept; rawGraphContext is empty now)
       if (kgResult && kgResult.trim()) {
         contextContent = contextContent ? `${contextContent}\n\n${kgResult}` : kgResult
       }
 
       const presetDetails = getPresetConfigDetails()
       const testCasesCount = presetDetails.cases.toString()
-
-      let backendPreset = 'basic'
-      if (presetConfig === 'custom') {
-        backendPreset = 'basic'
-      } else {
-        const presetMapping = {
-          basic: 'basic',
-          standard: 'standard',
-          comprehensive: 'comprehensive'
-        }
-        backendPreset = presetMapping[presetConfig] || 'basic'
-      }
+      const presetMapping = { basic: 'basic', standard: 'standard', comprehensive: 'comprehensive' }
+      const backendPreset = presetConfig === 'custom' ? 'basic' : (presetMapping[presetConfig] || 'basic')
 
       const requestData = {
         requirements: requirementsText,
@@ -254,16 +216,15 @@ function PasteRequirements({ sessionState, updateSessionState }) {
         domain: selectedDomain || undefined,
         sub_domain: selectedSubDomain || undefined,
         preset: backendPreset,
-        testCasesCount: testCasesCount,
+        testCasesCount,
       }
 
       if (presetConfig === 'custom') {
-        requestData.test_types = Array.isArray(customTypes) ? customTypes.join(', ') : (presetDetails.types || '')
-        requestData.sub_types = Array.isArray(customSubTypes) ? customSubTypes.join(', ') : (presetDetails.subTypes || '')
+        requestData.test_types = Array.isArray(customTypes) ? customTypes.join(', ') : presetDetails.types || ''
+        requestData.sub_types = Array.isArray(customSubTypes) ? customSubTypes.join(', ') : presetDetails.subTypes || ''
       }
 
       const response = await apiService.generateFromPaste(requestData)
-
       setResults(response)
       setSavedCurrentResultsToIndex(false)
       updateSessionState({
@@ -272,8 +233,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
         generation_timestamp: new Date().toISOString(),
         generated_page: 'paste_requirements',
       })
-      const successMessage = 'Test cases generated successfully!'
-      setToast({ message: successMessage, type: 'success', show: true })
+      setToast({ message: 'Test cases generated successfully!', type: 'success', show: true })
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to generate test cases'
       setError(errorMessage)
@@ -285,9 +245,8 @@ function PasteRequirements({ sessionState, updateSessionState }) {
 
   const handleSaveToIndex = async () => {
     if (!results) {
-      const errorMessage = 'No test cases available. Please generate test cases first.'
-      setError(errorMessage)
-      setToast({ message: errorMessage, type: 'error', show: true })
+      setError('No test cases available. Please generate test cases first.')
+      setToast({ message: 'No test cases available. Please generate test cases first.', type: 'error', show: true })
       return
     }
 
@@ -315,19 +274,21 @@ function PasteRequirements({ sessionState, updateSessionState }) {
               story.test_cases.forEach((tc, idx) => {
                 const editKey = `table_${storyId}_${idx}`
                 const edits = editedTestCases[editKey] || {}
-
-                // Create a merged copy instead of mutating original
                 const mergedTestCase = { ...tc }
 
                 if (edits.test_case_title !== undefined) mergedTestCase.test_case_title = edits.test_case_title
                 if (edits.test_case_description !== undefined) mergedTestCase.test_case_description = edits.test_case_description
-                if (edits.preconditions !== undefined) mergedTestCase.preconditions = typeof edits.preconditions === 'string' ? edits.preconditions.split('\n').filter(s => s.trim()) : edits.preconditions
+                if (edits.preconditions !== undefined) {
+                  mergedTestCase.preconditions = typeof edits.preconditions === 'string'
+                    ? edits.preconditions.split('\n').filter(s => s.trim())
+                    : edits.preconditions
+                }
                 if (edits.expected_result !== undefined) mergedTestCase.expected_result = edits.expected_result
 
                 if (edits.test_data !== undefined) {
                   try {
                     mergedTestCase.test_data = typeof edits.test_data === 'string' ? JSON.parse(edits.test_data) : edits.test_data
-                  } catch (e) {
+                  } catch {
                     mergedTestCase.test_data = edits.test_data
                   }
                 }
@@ -335,13 +296,17 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                 if (edits.test_steps !== undefined) {
                   mergedTestCase.test_steps = {
                     ...(mergedTestCase.test_steps || {}),
-                    plain_english: typeof edits.test_steps === 'string' ? edits.test_steps.split('\n').filter(s => s.trim()) : edits.test_steps
+                    plain_english: typeof edits.test_steps === 'string'
+                      ? edits.test_steps.split('\n').filter(s => s.trim())
+                      : edits.test_steps
                   }
                 }
 
                 if (edits.test_steps_bdd !== undefined) {
                   if (!mergedTestCase.test_steps) mergedTestCase.test_steps = {}
-                  mergedTestCase.test_steps.bdd = typeof edits.test_steps_bdd === 'string' ? edits.test_steps_bdd.split('\n').filter(s => s.trim()) : edits.test_steps_bdd
+                  mergedTestCase.test_steps.bdd = typeof edits.test_steps_bdd === 'string'
+                    ? edits.test_steps_bdd.split('\n').filter(s => s.trim())
+                    : edits.test_steps_bdd
                 }
 
                 allTestCases.push(mergedTestCase)
@@ -359,9 +324,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
         allTestCases = Array.isArray(results.formatted_test_cases) ? results.formatted_test_cases : [results.formatted_test_cases]
       }
 
-      if (allTestCases.length === 0) {
-        throw new Error('No test case data available to save')
-      }
+      if (allTestCases.length === 0) throw new Error('No test case data available to save')
 
       const userStoryId = results.unique_id || `paste_${Date.now()}`
       const response = await apiService.saveToIndex({
@@ -378,9 +341,11 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       })
 
       const isPartial = response.partial === true
-      const toastType = isPartial ? 'warning' : 'success'
-      const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
-      setToast({ message: toastMsg, type: toastType, show: true })
+      setToast({
+        message: isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully',
+        type: isPartial ? 'warning' : 'success',
+        show: true
+      })
       updateSessionState({ has_unsaved_changes: false })
       setSavedCurrentResultsToIndex(true)
       setEditedTestCases({})
@@ -394,15 +359,11 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     }
   }
 
-  // ===== KG-only: Fetch Additional Context using pasted requirements =====
+  // KG fetch
   const fetchKGData = async () => {
     const query = (requirementsText || '').trim()
     if (!query) {
-      setToast({
-        message: 'Please enter requirements text first to fetch KG context.',
-        type: 'warning',
-        show: true
-      })
+      setToast({ message: 'Please enter requirements text first to fetch KG context.', type: 'warning', show: true })
       return
     }
 
@@ -432,7 +393,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     }
   }
 
-  // ===== KG-only: Derived data for preview =====
+  // Derived for preview
   const kgCounts = kgModel ? collectCountsFromModel(kgModel) : { features: 0, userStories: 0, testCases: 0, defects: 0 }
   const kgHasData = kgModel && (kgCounts.features > 0 || kgCounts.userStories > 0 || kgCounts.testCases > 0 || kgCounts.defects > 0)
   const anyToggleOn = Object.values(kgShow).some(Boolean)
@@ -472,7 +433,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           />
         </div>
 
-        {/* Business Domain Section */}
+        {/* Business Domain */}
         <div className="mb-6">
           <label className="block text-sm font-medium text-gray-700 mb-2">
             Select Business Domain:
@@ -487,9 +448,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
             >
               <option value="">None - Generate generic test cases</option>
               {domains.map((domain) => (
-                <option key={domain.name} value={domain.name}>
-                  {domain.name}
-                </option>
+                <option key={domain.name} value={domain.name}>{domain.name}</option>
               ))}
             </select>
             <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
@@ -508,9 +467,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                 >
                   <option value="">None</option>
                   {domains.find(d => d.name === selectedDomain).subdomains.map((sub, idx) => (
-                    <option key={idx} value={sub}>
-                      {sub}
-                    </option>
+                    <option key={idx} value={sub}>{sub}</option>
                   ))}
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
@@ -519,177 +476,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           )}
         </div>
 
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Choose a preset configuration:
-          </label>
-          <select
-            value={presetConfig}
-            onChange={(e) => setPresetConfig(e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-gray-900 bg-white mb-2"
-          >
-            <option value="basic">Basic (5 test cases)</option>
-            <option value="standard">Standard (10 test cases)</option>
-            <option value="comprehensive">Comprehensive (20 test cases)</option>
-            <option value="custom">Custom</option>
-          </select>
-          {presetConfig === 'custom' ? (
-            <div className="bg-gray-50 rounded-lg p-4 mt-2 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                  Number of Test Cases:
-                  <Info className="h-4 w-4 text-gray-400" />
-                </label>
-                <div className="relative">
-                  <input
-                    type="range"
-                    min="1"
-                    max="100"
-                    value={customTestCases}
-                    onChange={(e) => setCustomTestCases(parseInt(e.target.value))}
-                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
-                    style={{
-                      background: `linear-gradient(to right, #dc2626 0%, #dc2626 ${(customTestCases - 1) / 99 * 100}%, #e5e7eb ${(customTestCases - 1) / 99 * 100}%, #e5e7eb 100%)`
-                    }}
-                  />
-                  <div className="flex justify-between items-center mt-2">
-                    <span className="text-xs text-gray-500">1</span>
-                    <span className="text-lg font-semibold text-red-600">{customTestCases}</span>
-                    <span className="text-xs text-gray-500">100</span>
-                  </div>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                  Select Test Case Types:
-                  <Info className="h-4 w-4 text-gray-400" />
-                </label>
-                <div className="relative">
-                  <div
-                    className="w-full min-h-[42px] px-3 py-2 border-2 border-red-500 rounded-lg bg-white flex flex-wrap gap-2 items-center cursor-pointer"
-                    onClick={() => setShowTypesDropdown(!showTypesDropdown)}
-                  >
-                    {customTypes.length > 0 ? (
-                      customTypes.map((type) => (
-                        <span
-                          key={type}
-                          className="inline-flex items-center gap-1 px-3 py-1 bg-red-600 text-white text-sm rounded-full"
-                        >
-                          {type}
-                          <X
-                            className="h-3 w-3 cursor-pointer hover:text-red-200"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleTypeToggle(type)
-                            }}
-                          />
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-gray-400 text-sm">Select types...</span>
-                    )}
-                    <ChevronDown className="h-4 w-4 text-gray-400 ml-auto" />
-                  </div>
-                  {showTypesDropdown && (
-                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
-                      {availableTypes.map((type) => (
-                        <div
-                          key={type}
-                          className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customTypes.includes(type) ? 'bg-red-50' : ''
-                            }`}
-                          onClick={() => {
-                            handleTypeToggle(type)
-                          }}
-                        >
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={customTypes.includes(type)}
-                              onChange={() => { }}
-                              className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
-                            />
-                            <span className="text-sm text-gray-700">{type}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                  Select Test Case Sub-Types:
-                  <Info className="h-4 w-4 text-gray-400" />
-                </label>
-                <div className="relative">
-                  <div
-                    className="w-full min-h-[42px] px-3 py-2 border-2 border-red-500 rounded-lg bg-white flex flex-wrap gap-2 items-center cursor-pointer"
-                    onClick={() => setShowSubTypesDropdown(!showSubTypesDropdown)}
-                  >
-                    {customSubTypes.length > 0 ? (
-                      customSubTypes.map((subType) => (
-                        <span
-                          key={subType}
-                          className="inline-flex items-center gap-1 px-3 py-1 bg-red-600 text-white text-sm rounded-full"
-                        >
-                          {subType}
-                          <X
-                            className="h-3 w-3 cursor-pointer hover:text-red-200"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleSubTypeToggle(subType)
-                            }}
-                          />
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-gray-400 text-sm">Select sub-types...</span>
-                    )}
-                    <ChevronDown className="h-4 w-4 text-gray-400 ml-auto" />
-                  </div>
-                  {showSubTypesDropdown && (
-                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
-                      {availableSubTypes.map((subType) => (
-                        <div
-                          key={subType}
-                          className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customSubTypes.includes(subType) ? 'bg-red-50' : ''
-                            }`}
-                          onClick={() => {
-                            handleSubTypeToggle(subType)
-                          }}
-                        >
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={customSubTypes.includes(subType)}
-                              onChange={() => { }}
-                              className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
-                            />
-                            <span className="text-sm text-gray-700">{subType}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            (() => {
-              const details = getPresetConfigDetails()
-              return (
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <div className="flex justify-between items-center text-sm text-gray-600">
-                    <span>• <strong>Test Cases:</strong> {details.cases}</span>
-                    <span>• <strong>Types:</strong> {details.types}</span>
-                    <span>• <strong>Sub-Types:</strong> {details.subTypes}</span>
-                  </div>
-                </div>
-              )
-            })()
-          )}
-        </div>
-
+        {/* Add Context */}
         <div className="mb-6">
           <h3 className="text-lg font-semibold text-gray-800 mb-2">Add Contextual Data (Optional)</h3>
           <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -703,35 +490,19 @@ function PasteRequirements({ sessionState, updateSessionState }) {
             onChange={(e) => setContextText(e.target.value)}
           />
           <div>
-            <p className="text-sm text-gray-600 mb-2">
-              Upload a contextual file (TXT, JSON, DOCX, CSV, PNG, PDF).
-            </p>
+            <p className="text-sm text-gray-600 mb-2">Upload a contextual file (TXT, JSON, DOCX, CSV, PNG, PDF).</p>
             <div
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`border-2 border-dashed rounded-lg p-8 text-center ${isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50'
-                }`}
+              className={`border-2 border-dashed rounded-lg p-8 text-center ${isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50'}`}
             >
               <Cloud className="h-12 w-12 text-gray-400 mx-auto mb-3" />
-              <p className="text-sm text-gray-600 mb-2">
-                Drag and drop file here
-              </p>
-              <p className="text-xs text-gray-500 mb-4">
-                Limit 200MB per file - TXT, JSON, DOCX, CSV, PNG, PDF
-              </p>
+              <p className="text-sm text-gray-600 mb-2">Drag and drop file here</p>
+              <p className="text-xs text-gray-500 mb-4">Limit 200MB per file - TXT, JSON, DOCX, CSV, PNG, PDF</p>
               <div className="flex items-center justify-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  onChange={handleFileInputChange}
-                  accept=".txt,.json,.docx,.csv,.png,.pdf"
-                  className="hidden"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg text-sm"
-                >
+                <input ref={fileInputRef} type="file" onChange={handleFileInputChange} accept=".txt,.json,.docx,.csv,.png,.pdf" className="hidden" />
+                <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg text-sm">
                   Browse files
                 </button>
               </div>
@@ -744,28 +515,21 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           </div>
         </div>
 
-        {/* ===== KG-only: Button & Preview (uses pasted requirements as query) ===== */}
+        {/* KG Button & Preview */}
         <div className="mb-6">
           <button
             onClick={fetchKGData}
             disabled={kgLoading}
             className="w-full bg-purple-200 hover:bg-purple-300 text-purple-800 px-6 py-3 rounded-lg font-medium transition-all flex items-center justify-center disabled:opacity-50"
           >
-            {kgLoading ? (
-              <>
-                <Loader className="animate-spin h-5 w-5 mr-2" />
-                Fetching Additional Context...
-              </>
-            ) : (
-              'Additional Context from Knowledge Graph'
-            )}
+            {kgLoading ? (<><Loader className="animate-spin h-5 w-5 mr-2" />Fetching Additional Context...</>) : 'Additional Context from Knowledge Graph'}
           </button>
 
-          {/* Preview area */}
           <div className="mt-4">
             {kgFetched && !kgLoading && !kgHasData && (
-  <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
-)}
+              <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
+            )}
+
             {kgHasData && (
               <>
                 <ToggleButtons
@@ -779,26 +543,22 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                   <div className="mb-3 text-sm text-gray-700">
                     {kgCounts.features > 0 && (
                       <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                        <span className="font-medium">Features:</span>
-                        <span className="font-bold">{kgCounts.features}</span>
+                        <span className="font-medium">Features:</span><span className="font-bold">{kgCounts.features}</span>
                       </span>
                     )}
                     {kgCounts.userStories > 0 && (
                       <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                        <span className="font-medium">User Stories:</span>
-                        <span className="font-bold">{kgCounts.userStories}</span>
+                        <span className="font-medium">User Stories:</span><span className="font-bold">{kgCounts.userStories}</span>
                       </span>
                     )}
                     {kgCounts.testCases > 0 && (
                       <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                        <span className="font-medium">Test Cases:</span>
-                        <span className="font-bold">{kgCounts.testCases}</span>
+                        <span className="font-medium">Test Cases:</span><span className="font-bold">{kgCounts.testCases}</span>
                       </span>
                     )}
                     {kgCounts.defects > 0 && (
                       <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded">
-                        <span className="font-medium">Defects:</span>
-                        <span className="font-bold">{kgCounts.defects}</span>
+                        <span className="font-medium">Defects:</span><span className="font-bold">{kgCounts.defects}</span>
                       </span>
                     )}
                   </div>
@@ -806,27 +566,12 @@ function PasteRequirements({ sessionState, updateSessionState }) {
 
                 {/* EPIC */}
                 {kgShow.epic && kgModel?.epic?.title && (
-                  <Collapsible
-                    title="Epic"
-                    open={kgShow.epic}
-                    onToggle={() => setKgShow(prev => ({ ...prev, epic: !prev.epic }))}
-                    right={null}
-                  >
+                  <Collapsible title="Epic" open={kgShow.epic} onToggle={() => setKgShow(prev => ({ ...prev, epic: !prev.epic }))} right={null}>
                     <div className="text-gray-800 space-y-1">
-                      <div>
-                        <span className="font-medium">Requirement:</span>{' '}
-                        <span className="text-gray-700">{kgModel.requirement_title}</span>
-                      </div>
-                      <div>
-                        <span className="font-medium">Epic ID:</span> {kgModel.epic.id}
-                      </div>
-                      <div>
-                        <span className="font-medium">Epic Title:</span> {kgModel.epic.title}
-                      </div>
-                      <div>
-                        <span className="font-medium">Description:</span>{' '}
-                        <span className="text-gray-700">{kgModel.epic.description || '—'}</span>
-                      </div>
+                      <div><span className="font-medium">Requirement:</span> <span className="text-gray-700">{kgModel.requirement_title}</span></div>
+                      <div><span className="font-medium">Epic ID:</span> {kgModel.epic.id}</div>
+                      <div><span className="font-medium">Epic Title:</span> {kgModel.epic.title}</div>
+                      <div><span className="font-medium">Description:</span> <span className="text-gray-700">{kgModel.epic.description || '—'}</span></div>
                     </div>
                   </Collapsible>
                 )}
@@ -843,34 +588,26 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                       <table className="w-full text-sm border border-gray-300 rounded-md">
                         <thead className="bg-gray-100">
                           <tr>
-                            <th className="border px-3 py-2 text-left w-28">Feature ID</th>
-                            <th className="border px-3 py-2 text-left">Feature Title</th>
-                            <th className="border px-3 py-2 text-left w-36">User Stories</th>
-                            <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                            <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
+                            <th className="border px-3 py-2 text-left">Description</th>
+                            <th className="border px-3 py-2 text-left w-40">User Story Count</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(kgModel.epic.features || []).map((f) => {
                             const usCount = (f.user_stories || []).length
-                            const tcCount = (f.user_stories || []).reduce(
-                              (acc, us) => acc + (us.test_cases || []).length,
-                              0
-                            )
                             return (
                               <tr key={f.id}>
                                 <td className="border px-3 py-2">{f.id}</td>
                                 <td className="border px-3 py-2">{f.title}</td>
+                                <td className="border px-3 py-2">{f.description || '—'}</td>
                                 <td className="border px-3 py-2">{usCount}</td>
-                                <td className="border px-3 py-2">{tcCount}</td>
                               </tr>
                             )
                           })}
                           {kgModel.epic.features?.length === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
-                                No features found.
-                              </td>
-                            </tr>
+                            <tr><td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>No features found.</td></tr>
                           )}
                         </tbody>
                       </table>
@@ -890,10 +627,11 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                       <table className="w-full text-sm border border-gray-300 rounded-md">
                         <thead className="bg-gray-100">
                           <tr>
-                            <th className="border px-3 py-2 text-left w-28">US ID</th>
-                            <th className="border px-3 py-2 text-left">User Story Title</th>
-                            <th className="border px-3 py-2 text-left">Feature</th>
-                            <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                            <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
+                            <th className="border px-3 py-2 text-left">Description</th>
+                            <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
+                            <th className="border px-3 py-2 text-left w-40">TestcaseCount</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -902,17 +640,14 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                               <tr key={us.id}>
                                 <td className="border px-3 py-2">{us.id}</td>
                                 <td className="border px-3 py-2">{us.title}</td>
-                                <td className="border px-3 py-2">{f.title}</td>
+                                <td className="border px-3 py-2">{us.description || '—'}</td>
+                                <td className="border px-3 py-2">{f.id}</td>
                                 <td className="border px-3 py-2">{(us.test_cases || []).length}</td>
                               </tr>
                             ))
                           )}
                           {kgCounts.userStories === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
-                                No user stories found.
-                              </td>
-                            </tr>
+                            <tr><td className="border px-3 py-2 text-center text-gray-500" colSpan={5}>No user stories found.</td></tr>
                           )}
                         </tbody>
                       </table>
@@ -932,15 +667,12 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                       <table className="w-full text-sm border border-gray-300 rounded-md">
                         <thead className="bg-gray-100">
                           <tr>
-                            <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                            <th className="border px-3 py-2 text-left">Title</th>
+                            <th className="border px-3 py-2 text-left w-28">Testcase_ID</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
                             <th className="border px-3 py-2 text-left">Description</th>
-                            <th className="border px-3 py-2 text-left w-24">Priority</th>
-                            <th className="border px-3 py-2 text-left w-28">Type</th>
-                            <th className="border px-3 py-2 text-left w-28">Sub-Type</th>
-                            <th className="border px-3 py-2 text-left w-28">User Story</th>
-                            <th className="border px-3 py-2 text-left w-28">Feature</th>
-                            <th className="border px-3 py-2 text-left w-24">Steps</th>
+                            <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
+                            <th className="border px-3 py-2 text-left w-40">Teststeps</th>
+                            <th className="border px-3 py-2 text-left w-40">Expected Result</th> {/* NEW */}
                           </tr>
                         </thead>
                         <tbody>
@@ -949,30 +681,24 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                               <td className="border px-3 py-2">{r.test_case_id}</td>
                               <td className="border px-3 py-2">{r.test_case_title}</td>
                               <td className="border px-3 py-2">{r.test_case_description || '—'}</td>
-                              <td className="border px-3 py-2">{r.priority || '—'}</td>
-                              <td className="border px-3 py-2">{r.type || '—'}</td>
-                              <td className="border px-3 py-2">{r.sub_type || '—'}</td>
-                              <td className="border px-3 py-2">{r.user_story_title}</td>
-                              <td className="border px-3 py-2">{r.feature_title}</td>
+                              <td className="border px-3 py-2">{r.user_story_id}</td>
                               <td className="border px-3 py-2">
-                                {r.steps.length > 0 ? (
+                                {Array.isArray(r.steps) && r.steps.length > 0 ? (
                                   <ol className="list-decimal list-inside space-y-1">
-                                    {r.steps.map((s, idx) => (
-                                      <li key={idx}>{s}</li>
-                                    ))}
+                                    {r.steps.map((s, idx) => (<li key={idx}>{s}</li>))}
                                   </ol>
-                                ) : (
-                                  <span className="text-gray-500">No steps</span>
-                                )}
+                                ) : (<span className="text-gray-500">No steps</span>)}
+                              </td>
+                              <td className="border px-3 py-2">
+                                {r.expected_result
+                                  ? (<pre className="whitespace-pre-wrap text-sm text-gray-800">{r.expected_result}</pre>)
+                                  : (<span className="text-gray-500">—</span>)
+                                }
                               </td>
                             </tr>
                           ))}
                           {kgTcRows.length === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={9}>
-                                No test cases found.
-                              </td>
-                            </tr>
+                            <tr><td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>No test cases found.</td></tr>
                           )}
                         </tbody>
                       </table>
@@ -993,12 +719,11 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                         <thead className="bg-gray-100">
                           <tr>
                             <th className="border px-3 py-2 text-left w-28">Defect ID</th>
-                            <th className="border px-3 py-2 text-left">Title</th>
-                            <th className="border px-3 py-2 text-left w-24">Severity</th>
-                            <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                            <th className="border px-3 py-2 text-left w-48">Test Case Title</th>
-                            <th className="border px-3 py-2 text-left w-48">User Story</th>
-                            <th className="border px-3 py-2 text-left w-48">Feature</th>
+                            <th className="border px-3 py-2 text-left">Name</th>
+                            <th className="border px-3 py-2 text-left">Description</th>
+                            <th className="border px-3 py-2 text-left w-32">UserStoryID</th>
+                            <th className="border px-3 py-2 text-left w-32">FeatureID</th>
+                            <th className="border px-3 py-2 text-left w-32">Impacted Testcase</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1006,19 +731,14 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                             <tr key={d.id}>
                               <td className="border px-3 py-2">{d.id}</td>
                               <td className="border px-3 py-2">{d.title}</td>
-                              <td className="border px-3 py-2">{d.severity || '—'}</td>
+                              <td className="border px-3 py-2">{d.description || '—'}</td>
+                              <td className="border px-3 py-2">{d.linked_user_story_id || '—'}</td>
+                              <td className="border px-3 py-2">{d.linked_feature_id || '—'}</td>
                               <td className="border px-3 py-2">{d.linked_tc_id || '—'}</td>
-                              <td className="border px-3 py-2">{d.linked_tc_title}</td>
-                              <td className="border px-3 py-2">{d.linked_us_title}</td>
-                              <td className="border px-3 py-2">{d.linked_feature_title}</td>
                             </tr>
                           ))}
                           {kgDefectRows.length === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={7}>
-                                No defects found.
-                              </td>
-                            </tr>
+                            <tr><td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>No defects found.</td></tr>
                           )}
                         </tbody>
                       </table>
@@ -1029,7 +749,6 @@ function PasteRequirements({ sessionState, updateSessionState }) {
             )}
           </div>
         </div>
-        {/* ===== End KG ===== */}
 
         {error && (
           <div className="mb-6 bg-blue-50 border-l-4 border-blue-200 p-4">
@@ -1045,19 +764,9 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           disabled={loading || results}
           className="w-full bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
         >
-          {loading ? (
-            <>
-              <Loader className="animate-spin h-5 w-5 mr-2" />
-              Generating Test Cases...
-            </>
-          ) : results ? (
-            <>
-              <CheckCircle className="h-5 w-5 mr-2" />
-              Test Cases Already Generated
-            </>
-          ) : (
-            'Generate Test Cases'
-          )}
+          {loading ? (<><Loader className="animate-spin h-5 w-5 mr-2" />Generating Test Cases...</>)
+            : results ? (<><CheckCircle className="h-5 w-5 mr-2" />Test Cases Already Generated</>)
+            : 'Generate Test Cases'}
         </button>
       </div>
 
@@ -1071,22 +780,13 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           {(() => {
             const presetDetails = getPresetConfigDetails()
             let presetName = 'Custom'
-            if (presetConfig === 'basic') {
-              presetName = 'Basic (5 test cases)'
-            } else if (presetConfig === 'standard') {
-              presetName = 'Standard (10 test cases)'
-            } else if (presetConfig === 'comprehensive') {
-              presetName = 'Comprehensive (20 test cases)'
-            }
+            if (presetConfig === 'basic') presetName = 'Basic (5 test cases)'
+            else if (presetConfig === 'standard') presetName = 'Standard (10 test cases)'
+            else if (presetConfig === 'comprehensive') presetName = 'Comprehensive (20 test cases)'
             return (
               <TestCaseTable
                 results={results}
-                preset={{
-                  name: presetName,
-                  testCases: presetDetails.cases,
-                  types: presetDetails.types,
-                  subTypes: presetDetails.subTypes
-                }}
+                preset={{ name: presetName, testCases: presetDetails.cases, types: presetDetails.types, subTypes: presetDetails.subTypes }}
                 editedTestCases={editedTestCases}
                 onTestCaseEdit={handleTestCaseEdit}
               />
@@ -1099,19 +799,9 @@ function PasteRequirements({ sessionState, updateSessionState }) {
               onClick={handleSaveToIndex}
               disabled={savingToIndex || savedCurrentResultsToIndex}
             >
-              {savingToIndex ? (
-                <>
-                  <Loader className="animate-spin h-5 w-5 mr-2" />
-                  Saving...
-                </>
-              ) : savedCurrentResultsToIndex ? (
-                <>
-                  <CheckCircle className="h-5 w-5 mr-2" />
-                  Already Added to Index
-                </>
-              ) : (
-                'Save to Index'
-              )}
+              {savingToIndex ? (<><Loader className="animate-spin h-5 w-5 mr-2" />Saving...</>)
+                : savedCurrentResultsToIndex ? (<><CheckCircle className="h-5 w-5 mr-2" />Already Added to Index</>)
+                : 'Save to Index'}
             </button>
             <button
               className="flex-1 min-w-[200px] bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center"
@@ -1173,9 +863,8 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                   URL.revokeObjectURL(url)
                 } catch (err) {
                   console.error('Error downloading Excel:', err)
-                  const errorMessage = 'Failed to download Excel file'
-                  setError(errorMessage)
-                  setToast({ message: errorMessage, type: 'error', show: true })
+                  setError('Failed to download Excel file')
+                  setToast({ message: 'Failed to download Excel file', type: 'error', show: true })
                 }
               }}
             >
@@ -1200,9 +889,8 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                   window.URL.revokeObjectURL(url)
                 } catch (err) {
                   console.error('Error downloading Word:', err)
-                  const errorMessage = 'Failed to download Word file'
-                  setError(errorMessage)
-                  setToast({ message: errorMessage, type: 'error', show: true })
+                  setError('Failed to download Word file')
+                  setToast({ message: 'Failed to download Word file', type: 'error', show: true })
                 }
               }}
             >
@@ -1234,11 +922,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       )}
 
       {toast.show && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast({ message: '', type: '', show: false })}
-        />
+        <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: '', type: '', show: false })} />
       )}
     </div>
   )

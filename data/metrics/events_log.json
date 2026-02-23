@@ -1507,5 +1507,37 @@
     ],
     "username": "admin",
     "timestamp": "2026-02-20T18:50:58.074269"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602221728271",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-02-22T17:28:45.270396"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202602231906141",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "admin",
+    "timestamp": "2026-02-23T19:06:33.365826"
   }
 ]

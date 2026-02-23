@@ -592,9 +592,10 @@ export default function TestScriptFromArtifacts() {
                 </button>
 
                 <div className="mt-3">
-                   {kgFetched && !kgLoading && !kgHasData && (
-  <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
-)}
+                  {/* Use hasData here (kgHasData is not defined in this component) */}
+                  {kgFetched && !kgLoading[i] && !hasData && (
+                    <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
+                  )}
 
                   {hasData && (
                     <>
@@ -671,7 +672,7 @@ export default function TestScriptFromArtifacts() {
                         </Collapsible>
                       )}
 
-                      {/* FEATURES */}
+                      {/* FEATURES (aligned with Paste: Feature_ID | Name | Description | User Story Count) */}
                       {kgShow[i]?.feature && counts.features > 0 && (
                         <Collapsible
                           title="Features"
@@ -687,25 +688,21 @@ export default function TestScriptFromArtifacts() {
                             <table className="w-full text-sm border border-gray-300 rounded-md">
                               <thead className="bg-gray-100">
                                 <tr>
-                                  <th className="border px-3 py-2 text-left w-28">Feature ID</th>
-                                  <th className="border px-3 py-2 text-left">Feature Title</th>
-                                  <th className="border px-3 py-2 text-left w-36">User Stories</th>
-                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                                  <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
+                                  <th className="border px-3 py-2 text-left">Name</th>
+                                  <th className="border px-3 py-2 text-left">Description</th>
+                                  <th className="border px-3 py-2 text-left w-40">User Story Count</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {(model.epic.features || []).map((f) => {
                                   const usCount = (f.user_stories || []).length
-                                  const tcCount = (f.user_stories || []).reduce(
-                                    (acc, us) => acc + (us.test_cases || []).length,
-                                    0
-                                  )
                                   return (
                                     <tr key={f.id}>
                                       <td className="border px-3 py-2">{f.id}</td>
                                       <td className="border px-3 py-2">{f.title}</td>
+                                      <td className="border px-3 py-2">{f.description || '—'}</td>
                                       <td className="border px-3 py-2">{usCount}</td>
-                                      <td className="border px-3 py-2">{tcCount}</td>
                                     </tr>
                                   )
                                 })}
@@ -722,7 +719,7 @@ export default function TestScriptFromArtifacts() {
                         </Collapsible>
                       )}
 
-                      {/* USER STORIES */}
+                      {/* USER STORIES (aligned with Paste: UserStory_Id | Name | Description | Feature_ID | TestcaseCount) */}
                       {kgShow[i]?.userStory && counts.userStories > 0 && (
                         <Collapsible
                           title="User Stories"
@@ -738,10 +735,11 @@ export default function TestScriptFromArtifacts() {
                             <table className="w-full text-sm border border-gray-300 rounded-md">
                               <thead className="bg-gray-100">
                                 <tr>
-                                  <th className="border px-3 py-2 text-left w-28">US ID</th>
-                                  <th className="border px-3 py-2 text-left">User Story Title</th>
-                                  <th className="border px-3 py-2 text-left">Feature</th>
-                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
+                                  <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
+                                  <th className="border px-3 py-2 text-left">Name</th>
+                                  <th className="border px-3 py-2 text-left">Description</th>
+                                  <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
+                                  <th className="border px-3 py-2 text-left w-40">TestcaseCount</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -750,14 +748,15 @@ export default function TestScriptFromArtifacts() {
                                     <tr key={us.id}>
                                       <td className="border px-3 py-2">{us.id}</td>
                                       <td className="border px-3 py-2">{us.title}</td>
-                                      <td className="border px-3 py-2">{f.title}</td>
+                                      <td className="border px-3 py-2">{us.description || '—'}</td>
+                                      <td className="border px-3 py-2">{f.id}</td>
                                       <td className="border px-3 py-2">{(us.test_cases || []).length}</td>
                                     </tr>
                                   ))
                                 )}
                                 {counts.userStories === 0 && (
                                   <tr>
-                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={5}>
                                       No user stories found.
                                     </td>
                                   </tr>
@@ -768,7 +767,7 @@ export default function TestScriptFromArtifacts() {
                         </Collapsible>
                       )}
 
-                      {/* TEST CASES */}
+                      {/* TEST CASES (aligned with Paste: Testcase_ID | Name | Description | UserStory_Id | Teststeps | Expected Result) */}
                       {kgShow[i]?.testCase && counts.testCases > 0 && (
                         <Collapsible
                           title="Test Cases (with Steps)"
@@ -784,15 +783,12 @@ export default function TestScriptFromArtifacts() {
                             <table className="w-full text-sm border border-gray-300 rounded-md">
                               <thead className="bg-gray-100">
                                 <tr>
-                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                                  <th className="border px-3 py-2 text-left">Title</th>
+                                  <th className="border px-3 py-2 text-left w-28">Testcase_ID</th>
+                                  <th className="border px-3 py-2 text-left">Name</th>
                                   <th className="border px-3 py-2 text-left">Description</th>
-                                  <th className="border px-3 py-2 text-left w-24">Priority</th>
-                                  <th className="border px-3 py-2 text-left w-28">Type</th>
-                                  <th className="border px-3 py-2 text-left w-28">Sub-Type</th>
-                                  <th className="border px-3 py-2 text-left w-28">User Story</th>
-                                  <th className="border px-3 py-2 text-left w-28">Feature</th>
-                                  <th className="border px-3 py-2 text-left w-24">Steps</th>
+                                  <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
+                                  <th className="border px-3 py-2 text-left w-40">Teststeps</th>
+                                  <th className="border px-3 py-2 text-left w-40">Expected Result</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -801,13 +797,9 @@ export default function TestScriptFromArtifacts() {
                                     <td className="border px-3 py-2">{r.test_case_id}</td>
                                     <td className="border px-3 py-2">{r.test_case_title}</td>
                                     <td className="border px-3 py-2">{r.test_case_description || '—'}</td>
-                                    <td className="border px-3 py-2">{r.priority || '—'}</td>
-                                    <td className="border px-3 py-2">{r.type || '—'}</td>
-                                    <td className="border px-3 py-2">{r.sub_type || '—'}</td>
-                                    <td className="border px-3 py-2">{r.user_story_title}</td>
-                                    <td className="border px-3 py-2">{r.feature_title}</td>
+                                    <td className="border px-3 py-2">{r.user_story_id}</td>
                                     <td className="border px-3 py-2">
-                                      {r.steps.length > 0 ? (
+                                      {Array.isArray(r.steps) && r.steps.length > 0 ? (
                                         <ol className="list-decimal list-inside space-y-1">
                                           {r.steps.map((s, idx) => <li key={idx}>{s}</li>)}
                                         </ol>
@@ -815,11 +807,17 @@ export default function TestScriptFromArtifacts() {
                                         <span className="text-gray-500">No steps</span>
                                       )}
                                     </td>
+                                    <td className="border px-3 py-2">
+                                      {r.expected_result
+                                        ? (<pre className="whitespace-pre-wrap text-sm text-gray-800">{r.expected_result}</pre>)
+                                        : (<span className="text-gray-500">—</span>)
+                                      }
+                                    </td>
                                   </tr>
                                 ))}
                                 {tcRows.length === 0 && (
                                   <tr>
-                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={9}>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>
                                       No test cases found.
                                     </td>
                                   </tr>
@@ -830,7 +828,7 @@ export default function TestScriptFromArtifacts() {
                         </Collapsible>
                       )}
 
-                      {/* DEFECTS */}
+                      {/* DEFECTS (aligned with Paste: no Expected Result; use IDs) */}
                       {kgShow[i]?.defects && counts.defects > 0 && (
                         <Collapsible
                           title="Defects"
@@ -847,12 +845,11 @@ export default function TestScriptFromArtifacts() {
                               <thead className="bg-gray-100">
                                 <tr>
                                   <th className="border px-3 py-2 text-left w-28">Defect ID</th>
-                                  <th className="border px-3 py-2 text-left">Title</th>
-                                  <th className="border px-3 py-2 text-left w-24">Severity</th>
-                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                                  <th className="border px-3 py-2 text-left w-48">Test Case Title</th>
-                                  <th className="border px-3 py-2 text-left w-48">User Story</th>
-                                  <th className="border px-3 py-2 text-left w-48">Feature</th>
+                                  <th className="border px-3 py-2 text-left">Name</th>
+                                  <th className="border px-3 py-2 text-left">Description</th>
+                                  <th className="border px-3 py-2 text-left w-32">UserStoryID</th>
+                                  <th className="border px-3 py-2 text-left w-32">FeatureID</th>
+                                  <th className="border px-3 py-2 text-left w-32">Impacted Testcase</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -860,16 +857,15 @@ export default function TestScriptFromArtifacts() {
                                   <tr key={d.id}>
                                     <td className="border px-3 py-2">{d.id}</td>
                                     <td className="border px-3 py-2">{d.title}</td>
-                                    <td className="border px-3 py-2">{d.severity || '—'}</td>
+                                    <td className="border px-3 py-2">{d.description || '—'}</td>
+                                    <td className="border px-3 py-2">{d.linked_user_story_id || '—'}</td>
+                                    <td className="border px-3 py-2">{d.linked_feature_id || '—'}</td>
                                     <td className="border px-3 py-2">{d.linked_tc_id || '—'}</td>
-                                    <td className="border px-3 py-2">{d.linked_tc_title}</td>
-                                    <td className="border px-3 py-2">{d.linked_us_title}</td>
-                                    <td className="border px-3 py-2">{d.linked_feature_title}</td>
                                   </tr>
                                 ))}
                                 {defectRows.length === 0 && (
                                   <tr>
-                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={7}>
+                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>
                                       No defects found.
                                     </td>
                                   </tr>

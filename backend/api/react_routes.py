@@ -41,7 +41,7 @@ from services.metrics_service import track_test_case_generation, track_script_ge
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
 from fastapi import APIRouter, HTTPException
 from knowledge_graph.retrieval.kg_ChromaDB_retrieval import find_most_similar_id
-from knowledge_graph.retrieval.kg_neo4j_retrieval import get_traceability_cloud_payload
+from knowledge_graph.retrieval.kg_neo4j_retrieval import get_epic_bundle
 from knowledge_graph.ingestion.setup_credentials_postgres import (
     get_postgres_connection,
     get_credentials,
@@ -7720,37 +7720,113 @@ async def react_compat_export(request: ReactExportTestCasesRequest):
     return await react_export_test_cases(request)
 
 
+# class KGRequest(BaseModel):
+#     query: str
+
+# class KGDataResponse(BaseModel):
+#     graph: Dict[str, Any]
+#     graph_context: Optional[str] = None
+
+
+# conn = get_postgres_connection()
+# chroma_creds = get_credentials(conn, "chromadb")
+# neo4j_creds = get_credentials(conn, "neo4j")
+
+# @router.post("/kg-data", response_model=KGDataResponse)
+# async def get_kg_data(request: KGRequest) -> KGDataResponse:
+#     try:
+#         input_text = (request.query or "").strip()
+#         if not input_text:
+#             return KGDataResponse(
+#                 graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
+#                 graph_context="Query is empty."
+#             )
+
+#         node_id = find_most_similar_id(input_text, chroma_creds)
+#         if not node_id:
+#             return KGDataResponse(
+#                 graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
+#                 graph_context="No relevant knowledge graph data found."
+#             )
+
+#         payload = get_traceability_cloud_payload(node_id, neo4j_creds)
+#         return KGDataResponse(**payload)
+
+#     except Exception as e:
+#         raise HTTPException(status_code=500, detail=str(e))
+
+
+
 class KGRequest(BaseModel):
     query: str
 
-class KGDataResponse(BaseModel):
-    graph: Dict[str, Any]
-    graph_context: Optional[str] = None
+class Epic(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+
+class Feature(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+
+class UserStory(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+    feature_id: Optional[str] = None  # FEAT-AUTH-###
+
+class TestCase(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+    test_steps: List[str] = []
+    story_id: Optional[str] = None     # US-AUTH-###
+
+class DefectAttrs(BaseModel):
+    severity: Optional[str] = "Medium"
+    status: Optional[str] = "Open"
+
+class Defect(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = ""
+    lined_workitem: Optional[str] = None  # TC-AUTH-###
+    attributes: DefectAttrs = DefectAttrs()
+
+class EpicBundleResponse(BaseModel):
+    epic: Optional[Epic] = None
+    features: List[Feature] = []
+    user_stories: List[UserStory] = []
+    test_cases: List[TestCase] = []
+    defects: List[Defect] = []
+
+# ----------------------------
+# Init credentials
+# ----------------------------
+
+_conn = get_postgres_connection()
+_neo4j_creds = get_credentials(_conn, "neo4j")
+_chroma_creds = None
+try:
+    _chroma_creds = get_credentials(_conn, "chromadb")
+except Exception:
+    _chroma_creds = None
 
 
-conn = get_postgres_connection()
-chroma_creds = get_credentials(conn, "chromadb")
-neo4j_creds = get_credentials(conn, "neo4j")
-
-@router.post("/kg-data", response_model=KGDataResponse)
-async def get_kg_data(request: KGRequest) -> KGDataResponse:
+@router.post("/kg-data") 
+async def get_kg_data(request: KGRequest):
     try:
-        input_text = (request.query or "").strip()
-        if not input_text:
-            return KGDataResponse(
-                graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
-                graph_context="Query is empty."
-            )
+        q = (request.query or "").strip()
+        if not q:
+            return {"epic": None, "features": [], "user_stories": [], "test_cases": [], "defects": []}
 
-        node_id = find_most_similar_id(input_text, chroma_creds)
-        if not node_id:
-            return KGDataResponse(
-                graph={"epic": None, "features": [], "user_stories": [], "test_cases": [], "test_steps": [], "defects": []},
-                graph_context="No relevant knowledge graph data found."
-            )
+        node_id = q
+        if _chroma_creds:
+            node_id = find_most_similar_id(q, _chroma_creds)
 
-        payload = get_traceability_cloud_payload(node_id, neo4j_creds)
-        return KGDataResponse(**payload)
+        payload = get_epic_bundle(node_id, _neo4j_creds)
+        return payload  # ✅ returns exactly what retrieval produced, including expected_result
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
