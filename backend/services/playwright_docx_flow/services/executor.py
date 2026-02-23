@@ -11,6 +11,12 @@ from services.playwright_docx_flow.utils.pw_logger import get_logger
 log = get_logger("Executor")
 
 
+def _has_display() -> bool:
+    if os.name == "nt":
+        return True
+    return bool(os.environ.get("DISPLAY"))
+
+
 async def run_shell_command(
     command: List[str],
     cwd: str,
@@ -75,12 +81,12 @@ async def install_dependencies(cwd: str) -> Dict[str, Any]:
 
 async def run_all_tests(
     cwd: str,
-    headed: bool = True,
+    headed: bool = False,
     extra_args: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     command = ["npx", "playwright", "test"]
 
-    if headed:
+    if headed and _has_display():
         command.append("--headed")
 
     if extra_args:
@@ -96,7 +102,7 @@ async def run_single_test(
     cwd: str,
     test_file: str,
     test_name: Optional[str] = None,
-    headed: bool = True,
+    headed: bool = False,
 ) -> Dict[str, Any]:
     command = [
         "npx",
@@ -108,7 +114,7 @@ async def run_single_test(
     if test_name:
         escaped_name = _PW_SPECIAL_CHARS.sub(r'\\\1', test_name)
         command.extend(["-g", f"^{escaped_name}$"])
-    if headed:
+    if headed and _has_display():
         command.append("--headed")
 
     return await run_shell_command(command, cwd=cwd, timeout=300)
