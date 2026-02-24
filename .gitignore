@@ -103,6 +103,7 @@ logs/session_*.log
 *.pyc
 *.pyo
 *.pyd
+.cursorignore
 
 backend/generated_artifacts/
 # Test output and generated test files

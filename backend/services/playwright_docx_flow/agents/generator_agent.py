@@ -40,13 +40,10 @@ export default defineConfig({{
   ],
   use: {{
     baseURL: '{base_url}',
-    headless: false,
+    headless: true,
     trace: 'on-first-retry',
     screenshot: 'on',
     video: 'retain-on-failure',
-    launchOptions: {{
-      slowMo: 500,
-    }},
   }},
   projects: [
     {{

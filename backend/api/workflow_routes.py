@@ -111,6 +111,9 @@ async def _run_playwright_docx_background(
             safe_zip_name += ".zip"
 
         workflow_state.update_status("completed")
+        workflow_state.state["zip_path"] = zip_path
+        workflow_state.state["output_dir"] = result.get("output_dir", "")
+        workflow_state._save_state()
         workflow_results[session_id] = {
             "status": "completed",
             "zip_data": zip_data,
@@ -227,24 +230,70 @@ async def start_workflow(
 async def download_workflow_result(session_id: str, email: str = Query(...)):
     try:
         result = workflow_results.get(session_id)
-        
-        if not result:
-            raise HTTPException(status_code=404, detail="Workflow result not found")
-        
-        if result.get("status") == "running":
+
+        if result and result.get("status") == "running":
             raise HTTPException(status_code=202, detail="Workflow still in progress")
-        
-        if result.get("status") == "failed":
+
+        if result and result.get("status") == "failed":
             raise HTTPException(status_code=500, detail=result.get("error", "Workflow failed"))
-        
-        zip_data = result.get("zip_data")
-        zip_file_name = result.get("zip_file_name", "test_scripts.zip")
-        
+
+        zip_data = result.get("zip_data") if result else None
+        zip_file_name = result.get("zip_file_name", "test_scripts.zip") if result else "test_scripts.zip"
+
         if not zip_data:
-            raise HTTPException(status_code=500, detail="No ZIP data available")
-        
-        del workflow_results[session_id]
-        
+            try:
+                ws = WorkflowState(email, session_id, create_if_missing=False)
+                if ws.state_file.exists():
+                    ws.reload_state()
+                    ws_status = ws.get_status()
+
+                    if ws_status in ("completed", "reporter_completed"):
+                        found_zip = None
+
+                        stored_zip_path = ws.state.get("zip_path", "")
+                        if stored_zip_path and os.path.exists(stored_zip_path):
+                            found_zip = Path(stored_zip_path)
+
+                        if not found_zip:
+                            output_dir = ws.state.get("output_dir", "")
+                            if output_dir and os.path.isdir(output_dir):
+                                for zf in Path(output_dir).glob("*.zip"):
+                                    found_zip = zf
+                                    break
+
+                        if not found_zip:
+                            generated_tests_base = Path("services") / "generated_artifacts" / "generated_tests"
+                            if not generated_tests_base.exists():
+                                generated_tests_base = Path("backend") / "services" / "generated_artifacts" / "generated_tests"
+
+                            if generated_tests_base.exists():
+                                for folder in generated_tests_base.iterdir():
+                                    if not folder.is_dir():
+                                        continue
+                                    for zf in folder.glob("*.zip"):
+                                        found_zip = zf
+                                        break
+                                    if found_zip:
+                                        break
+
+                        if found_zip and found_zip.exists():
+                            zip_data = found_zip.read_bytes()
+                            zip_file_name = found_zip.name
+                            log.info(f"Loaded ZIP from disk fallback: {found_zip}")
+
+                    elif ws_status in ("initialized",) or ws_status.endswith("_running"):
+                        raise HTTPException(status_code=202, detail="Workflow still in progress")
+
+            except HTTPException:
+                raise
+            except Exception as disk_err:
+                log.warning(f"Disk fallback lookup failed: {disk_err}")
+
+        if not zip_data:
+            raise HTTPException(status_code=404, detail="Workflow result not found")
+
+        workflow_results.pop(session_id, None)
+
         return Response(
             content=zip_data,
             media_type="application/zip",
