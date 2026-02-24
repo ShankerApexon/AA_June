@@ -1,13 +1,50 @@
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
 from logger import putlog
 
 log = putlog("PlaywrightMCPClient")
+
+
+def _find_npx_path() -> Optional[str]:
+    npx_path = shutil.which("npx")
+    if npx_path:
+        return npx_path
+    if sys.platform == "win32":
+        npx_path = shutil.which("npx.cmd")
+        if npx_path:
+            return npx_path
+
+    backend_dir = Path(__file__).resolve().parent.parent
+    node_base = backend_dir / "bin" / "node_install"
+    if node_base.exists():
+        for child in node_base.iterdir():
+            candidate = child / "bin" / "npx"
+            if candidate.exists():
+                return str(candidate)
+    return None
+
+
+def _node_env() -> Dict[str, str]:
+    env = os.environ.copy()
+    backend_dir = Path(__file__).resolve().parent.parent
+    node_base = backend_dir / "bin" / "node_install"
+    if node_base.exists():
+        for child in node_base.iterdir():
+            bin_path = child / "bin"
+            if bin_path.is_dir() and (bin_path / "node").exists():
+                current = env.get("PATH", "")
+                bp = str(bin_path)
+                if bp not in current:
+                    env["PATH"] = f"{bp}:{current}"
+                break
+    return env
 
 
 class WindowsAsyncProcess:
@@ -46,14 +83,12 @@ class PlaywrightMCPClient:
             log.warning("MCP server already running")
             return True
         try:
-            npx_path = shutil.which("npx")
+            npx_path = _find_npx_path()
             if not npx_path:
-                if self._is_windows:
-                    npx_path = shutil.which("npx.cmd")
-                if not npx_path:
-                    log.error("npx not found in PATH")
-                    return False
+                log.error("npx not found in PATH")
+                return False
             log.info(f"Starting Playwright MCP server using: {npx_path}")
+            env = _node_env()
             if self._is_windows:
                 proc = subprocess.Popen(
                     [npx_path, "@playwright/mcp@latest"],
@@ -74,6 +109,7 @@ class PlaywrightMCPClient:
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
+                    env=env,
                 )
             await self._initialize()
             log.info("Playwright MCP server started successfully")

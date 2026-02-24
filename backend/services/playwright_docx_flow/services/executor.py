@@ -10,6 +10,40 @@ from services.playwright_docx_flow.utils.pw_logger import get_logger
 
 log = get_logger("Executor")
 
+_NODE_BIN_DIR: Optional[str] = None
+
+
+def _find_node_bin_dir() -> Optional[str]:
+    global _NODE_BIN_DIR
+    if _NODE_BIN_DIR is not None:
+        return _NODE_BIN_DIR or None
+
+    backend_dir = Path(__file__).resolve().parent.parent.parent.parent
+    candidates = [
+        backend_dir / "bin" / "node_install",
+    ]
+    for base in candidates:
+        if not base.exists():
+            continue
+        for child in base.iterdir():
+            bin_path = child / "bin"
+            if bin_path.is_dir() and (bin_path / "node").exists():
+                _NODE_BIN_DIR = str(bin_path)
+                return _NODE_BIN_DIR
+    _NODE_BIN_DIR = ""
+    return None
+
+
+def _env_with_node() -> Dict[str, str]:
+    env = os.environ.copy()
+    env["PW_TEST_HTML_REPORT_OPEN"] = "never"
+    node_bin = _find_node_bin_dir()
+    if node_bin:
+        current_path = env.get("PATH", "")
+        if node_bin not in current_path:
+            env["PATH"] = f"{node_bin}:{current_path}"
+    return env
+
 
 def _has_display() -> bool:
     if os.name == "nt":
@@ -29,8 +63,7 @@ async def run_shell_command(
     log.info(f"Running: {cmd_str} in {cwd}")
 
     loop = asyncio.get_running_loop()
-    env = os.environ.copy()
-    env["PW_TEST_HTML_REPORT_OPEN"] = "never"
+    env = _env_with_node()
 
     result = await loop.run_in_executor(
         None,
