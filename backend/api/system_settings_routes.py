@@ -12,8 +12,7 @@ if _project_root not in sys.path:
 from config.system_settings import settings_manager
 from fastapi import APIRouter, HTTPException
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
-
-from knowledge_graph.ingestion.jira_fetch import fetch_jira_issues
+from connectors.jira_connector import fetch_jira_issues_to_dropdown
 
 system_settings_router = APIRouter(prefix="/system-settings", tags=["System Settings"])
 
@@ -823,7 +822,7 @@ def get_aws_options():
         except Exception as e:
             print(f"Could not fetch indexes from OpenSearch: {e}")
         
-        default_indexes = ["assurealpha-index", "test-cases-vector", "user-stories-vector", "knowledge_graph_poc"]
+        default_indexes = ["assurealpha-index", "test-cases-vector", "user-stories-vector"]
         for idx in default_indexes:
             if idx not in available_indexes:
                 available_indexes.append(idx)
@@ -1019,16 +1018,12 @@ def update_general_settings(request: Dict[str, Any]):
 
 @system_settings_router.post("/jira/fetch")
 def fetch_jira_from_ui(request: Dict[str, Any]):
-    print('inside /jira/fetch', request.get("projects"),request.get("fieldconfig"))
-    nodes = fetch_jira_issues(
-        base_url=request.get("base_url"),
-        EMAIL=request.get("email"),
-        API_TOKEN=request.get("api_token"),
-        PROJECT_KEY=request.get("projects"),
-        field_config=request.get("field_config"),
-        pull_from_date=request.get("pull_from_date")
-    )
-
+    base_url = request.get("base_url")
+    email = request.get("email")
+    api_token = request.get("api_token")
+    project_key = request.get("projects")
+    jira_config = {"JiraUrl": base_url, "Username": email, "Jira_API_Token": api_token}
+    nodes = fetch_jira_issues_to_dropdown(jira_config, project_key)
     return nodes
 
 

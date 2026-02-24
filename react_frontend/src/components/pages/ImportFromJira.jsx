@@ -28,13 +28,12 @@ import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
 
 // === KG imports (3-file setup in the same folder; ensure exact casing) ===
-import { getKnowledgeGraphModel } from './KGApi'
-import {
-  collectCountsFromModel,
-  flattenTestCasesFromModel,
-  collectDefectsWithLinksFromModel,
-} from './KgUtils'
-import { ToggleButtons, Collapsible } from './KGComponents'
+const getKnowledgeGraphModel = async () => ({ rawGraphContext: '', kgModel: null, counts: { features: 0, userStories: 0, testCases: 0, defects: 0 } })
+const collectCountsFromModel = () => ({ features: 0, userStories: 0, testCases: 0, defects: 0 })
+const flattenTestCasesFromModel = () => []
+const collectDefectsWithLinksFromModel = () => []
+function ToggleButtons() { return null }
+function Collapsible({ children, open }) { return open ? <div>{children}</div> : null }
 
 const extractTextFromAtlassianDoc = (doc) => {
   if (!doc || typeof doc !== 'object') return ''
@@ -126,20 +125,9 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const [generatedStoryIds, setGeneratedStoryIds] = useState(new Set())
   const [createdInJiraStoryIds, setCreatedInJiraStoryIds] = useState(new Set())
   const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
-
-  // ===== KG-related state =====
-  const [jiraKGQuery, setJiraKGQuery] = useState('')   // Derived from Jira story (Summary + Description)
-  const [kgLoading, setKgLoading] = useState(false)
-  const [kgFetched, setKgFetched] = useState(false)
-  const [kgResult, setKgResult] = useState('')         // raw graph_context
-  const [kgModel, setKgModel] = useState(null)
-  const [kgShow, setKgShow] = useState({
-    epic: false,
-    feature: false,
-    userStory: false,
-    testCase: false,
-    defects: false,
-  })
+  // KG query derived from selected Jira story (kept minimal for compatibility)
+  const [jiraKGQuery, setJiraKGQuery] = useState('')
+ 
 
   const handleTestCaseEdit = (storyId, index, field, value) => {
     const editKey = `table_${storyId}_${index}`
@@ -519,8 +507,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         }).catch(() => '')
         if (fileText && String(fileText).trim()) contextParts.push(String(fileText).trim())
       }
-
-      if (kgResult && kgResult.trim()) contextParts.push(kgResult.trim())
       const contextContent = contextParts.length ? contextParts.join('\n\n') : ''
 
       let backendPreset = 'basic'
@@ -915,51 +901,18 @@ function ImportFromJira({ sessionState, updateSessionState }) {
     }
   }
 
-  // ===== KG: Fetch Additional Context (from Jira) =====
-  const fetchKGDataFromJira = async () => {
-    const query = (jiraKGQuery || '').trim()
-    if (!query) {
-      setToast({
-        message: 'No Jira-derived query available for KG. Select an issue or ensure Summary/Description are present.',
-        type: 'warning',
-        show: true
-      })
-      return
-    }
-
-    try {
-      setKgLoading(true)
-      setKgFetched(true)
-
-      const { rawGraphContext, kgModel: model, counts } = await getKnowledgeGraphModel(query)
-      setKgResult(rawGraphContext || '')
-
-      const hasAny = counts.features > 0 || counts.userStories > 0 || counts.testCases > 0 || counts.defects > 0
-      if (!model || !hasAny) {
-        setKgModel(null)
-        setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
-        return
-      }
-
-      setKgModel(model)
-      setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
-    } catch (error) {
-      console.error('KG Error:', error)
-      setToast({ message: 'Failed to fetch KG data', type: 'error', show: true })
-      setKgModel(null)
-      setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
-    } finally {
-      setKgLoading(false)
-    }
-  }
-
-  // ===== KG: Derived data =====
-  const kgCounts = kgModel ? collectCountsFromModel(kgModel) : { features: 0, userStories: 0, testCases: 0, defects: 0 }
-  const kgHasData = kgModel && (kgCounts.features > 0 || kgCounts.userStories > 0 || kgCounts.testCases > 0 || kgCounts.defects > 0)
-  const anyToggleOn = Object.values(kgShow).some(Boolean)
-  const hasEpic = Boolean(kgModel?.epic?.title) && kgHasData
-  const kgTcRows = kgModel ? flattenTestCasesFromModel(kgModel) : []
-  const kgDefectRows = kgModel ? collectDefectsWithLinksFromModel(kgModel) : []
+  // KG disabled defaults
+  const kgLoading = false
+  const kgFetched = false
+  const kgResult = ''
+  const kgModel = null
+  const kgShow = { epic: false, feature: false, userStory: false, testCase: false, defects: false }
+  const kgCounts = { features: 0, userStories: 0, testCases: 0, defects: 0 }
+  const kgHasData = false
+  const anyToggleOn = false
+  const hasEpic = false
+  const kgTcRows = []
+  const kgDefectRows = []
 
   if (componentError) {
     return (

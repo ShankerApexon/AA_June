@@ -2,14 +2,12 @@ import { useState } from 'react'
 import { API_BASE_URL } from '../../config'
 import AutomationProgress from '../AutomationProgress'
 
-// === KG imports
-import { getKnowledgeGraphModel } from './KGApi'
-import {
-  collectCountsFromModel,
-  flattenTestCasesFromModel,
-  collectDefectsWithLinksFromModel
-} from './KgUtils'
-import { ToggleButtons, Collapsible } from './KGComponents'
+const getKnowledgeGraphModel = async () => ({ rawGraphContext: '', kgModel: null, counts: { features: 0, userStories: 0, testCases: 0, defects: 0 } })
+const collectCountsFromModel = () => ({ features: 0, userStories: 0, testCases: 0, defects: 0 })
+const flattenTestCasesFromModel = () => []
+const collectDefectsWithLinksFromModel = () => []
+function ToggleButtons() { return null }
+function Collapsible({ children, open }) { return open ? <div>{children}</div> : null }
 
 const downloadFun = (blob, downloadFileName) => {
   // Ensure the blob has the correct MIME type
@@ -36,14 +34,17 @@ export default function TestScriptFromArtifacts() {
   const [authCredentials, setAuthCredentials] = useState([{ username: '', password: '' }])
   const [bddMode, setBddMode] = useState([false])
 
-  // ===== KG per-row state (ADDED) =====
-  const [kgLoading, setKgLoading] = useState([false])
-  const [kgFetched, setKgFetched] = useState([false])
-  const [kgResult, setKgResult] = useState([''])            // raw graph_context (per row)
-  const [kgModel, setKgModel] = useState([null])            // parsed KG model (per row)
-  const [kgShow, setKgShow] = useState([
-    { epic: false, feature: false, userStory: false, testCase: false, defects: false }
-  ])
+  // KG functionality disabled — provide no-op storage for compatibility
+  const kgLoading = [false]
+  const setKgLoading = () => {}
+  const kgFetched = [false]
+  const setKgFetched = () => {}
+  const kgResult = ['']            // raw graph_context (per row)
+  const setKgResult = () => {}
+  const kgModel = [null]            // parsed KG model (per row)
+  const setKgModel = () => {}
+  const kgShow = [{ epic: false, feature: false, userStory: false, testCase: false, defects: false }]
+  const setKgShow = () => {}
 
   const updateFileName = async (i) => {
     const fileInput = document.getElementsByClassName('fileInput')[i]
@@ -581,7 +582,7 @@ export default function TestScriptFromArtifacts() {
                 />
               </div>
 
-              {/* ===== KG section (ADDED) ===== */}
+              {false && (
               <div className="bg-white border border-gray-200 rounded-lg p-4 mb-4">
                 <div className="flex items-center justify-between mb-2">
                   {/* <h4 className="text-sm font-semibold text-gray-800">Additional Context from Knowledge Graph</h4> */}
@@ -892,7 +893,7 @@ export default function TestScriptFromArtifacts() {
                   )}
                 </div>
               </div>
-              {/* ===== End KG section ===== */}
+              )}
 
               <div className="mb-4">
                 <div className="flex items-center justify-between mb-2">

@@ -1,9 +1,0 @@
-{
-  "fields": [
-    "key",
-    "summary",
-    "description",
-    "issuetype",
-    "issuelinks"
-  ]
-}

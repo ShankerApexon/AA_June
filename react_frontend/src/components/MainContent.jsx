@@ -11,7 +11,6 @@ import InsightsDashboard from './pages/InsightsDashboard'
 import JiraConfiguration from './pages/JiraConfiguration'
 import MigrationToPlaywright from './pages/MigrationToPlaywright'
 import ModelConfiguration from './pages/ModelConfiguration'
-import KnowledgebaseManagement from './pages/KnowledgebaseManagement'
 import MoreTestCases from './pages/MoreTestCases'
 import PasteRequirements from './pages/PasteRequirements'
 import SyncJiraData from './pages/SyncJiraData'
@@ -97,9 +96,7 @@ function MainContent({ activeSection, selectedOption, sessionState, updateSessio
       if (selectedOption.settings === 'Domain Management') {
         return <DomainManagement />
       }
-      if (selectedOption.settings === 'Knowledge base Management') {
-        return <KnowledgebaseManagement />
-      }
+      
     }
 
     if (activeSection === 'Dashboard' || activeSection === 'Insights' || !activeSection) {

@@ -15,15 +15,7 @@ import { apiService } from '../../services/api'
 import { sortTestCasesBySubType } from '../../utils/testCaseSorter'
 import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
-
-// === KG imports (3-file setup in the same folder; ensure exact case) ===
-import { getKnowledgeGraphModel } from './KGApi'
-import {
-  collectCountsFromModel,
-  flattenTestCasesFromModel,
-  collectDefectsWithLinksFromModel
-} from './KgUtils'
-import { ToggleButtons, Collapsible } from './KGComponents'
+ 
 
 function UploadRequirements({ sessionState, updateSessionState }) {
   const [defaultIndexName, setDefaultIndexName] = useState('test_jira')
@@ -54,18 +46,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
   const [editedTestCases, setEditedTestCases] = useState({})
   const [savedCurrentResultsToIndex, setSavedCurrentResultsToIndex] = useState(false)
 
-  // === KG-related state ===
-  const [kgLoading, setKgLoading] = useState(false)
-  const [kgFetched, setKgFetched] = useState(false)
-  const [kgResult, setKgResult] = useState('') // raw graph_context returned by KG
-  const [kgModel, setKgModel] = useState(null)
-  const [kgShow, setKgShow] = useState({
-    epic: false,
-    feature: false,
-    userStory: false,
-    testCase: false,
-    defects: false
-  })
+ 
 
   const handleTestCaseEdit = (storyId, index, field, value) => {
     const editKey = `table_${storyId}_${index}`
@@ -425,8 +406,8 @@ function UploadRequirements({ sessionState, updateSessionState }) {
       const formData = new FormData()
       formData.append('file', selectedFile)
 
-      // === Include KG context (if fetched) along with manual context ===
-      const combinedContext = [contextText, kgResult]
+      // Include manual context only
+      const combinedContext = [contextText]
         .map(s => (s || '').trim())
         .filter(Boolean)
         .join('\n\n')
@@ -512,67 +493,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
     })
   }
 
-  // ===== KG: Fetch Additional Context (from Knowledge Graph) =====
-  const fetchKGData = async () => {
-    if (!selectedFile) {
-      setToast({
-        message: 'Please upload a requirements file first to fetch KG data.',
-        type: 'warning',
-        show: true
-      })
-      return
-    }
-
-    try {
-      setKgLoading(true)
-      setKgFetched(true)
-
-      // Only use the uploaded requirements file (no other sources)
-      const kgQuery = await getKGQueryFromUploadFileOnly()
-
-      if (!kgQuery) {
-        setToast({
-          message:
-            'Cannot fetch Additional Context: the uploaded file is not a readable text format (TXT/MD). Please upload a TXT/MD file to use KG.',
-          type: 'error',
-          show: true
-        })
-        setKgModel(null)
-        setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
-        return
-      }
-
-      const { rawGraphContext, kgModel: model, counts } = await getKnowledgeGraphModel(kgQuery)
-      setKgResult(rawGraphContext || '')
-
-      const hasAny = counts.features > 0 || counts.userStories > 0 || counts.testCases > 0 || counts.defects > 0
-
-      if (!model || !hasAny) {
-        setKgModel(null)
-        setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
-        return
-      }
-
-      setKgModel(model)
-      // Keep toggles OFF initially
-      setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
-    } catch (error) {
-      console.error('KG Error:', error)
-      setToast({ message: 'Failed to fetch KG data', type: 'error', show: true })
-      setKgModel(null)
-      setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
-    } finally {
-      setKgLoading(false)
-    }
-  }
-
-  // ===== KG: Derived data =====
-  const kgCounts = kgModel ? collectCountsFromModel(kgModel) : { features: 0, userStories: 0, testCases: 0, defects: 0 }
-  const kgHasData = kgModel && (kgCounts.features > 0 || kgCounts.userStories > 0 || kgCounts.testCases > 0 || kgCounts.defects > 0)
-  const anyToggleOn = Object.values(kgShow).some(Boolean)
-  const hasEpic = Boolean(kgModel?.epic?.title) && kgHasData
-  const kgTcRows = kgModel ? flattenTestCasesFromModel(kgModel) : []
-  const kgDefectRows = kgModel ? collectDefectsWithLinksFromModel(kgModel) : []
+ 
 
   return (
     <div className="max-w-6xl mx-auto pb-6">
@@ -924,287 +845,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
           </div>
         </div>
 
-        {/* ===== KG Button & Preview (KG query ONLY from uploaded requirements file) ===== */}
-        <div className="bg-white rounded-lg shadow-md p-6">
-          <div className="mb-4">
-            <button
-              onClick={fetchKGData}
-              disabled={kgLoading}
-              className="w-full bg-purple-200 hover:bg-purple-300 text-purple-800 px-6 py-3 rounded-lg font-medium transition-all flex items-center justify-center disabled:opacity-50"
-            >
-              {kgLoading ? (
-                <>
-                  <Loader className="animate-spin h-5 w-5 mr-2" />
-                  Fetching Additional Context...
-                </>
-              ) : (
-                'Additional Context from Knowledge Graph'
-              )}
-            </button>
-          </div>
-
-          {/* Preview area */}
-          <div className="mt-4">
-            {kgFetched && !kgLoading && !kgHasData && (
-              <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
-            )}
-
-            {kgHasData && (
-              <>
-                <ToggleButtons
-                  show={kgShow}
-                  setShow={setKgShow}
-                  counts={kgCounts}
-                  hasEpic={Boolean(kgModel?.epic?.title)}
-                />
-
-                {anyToggleOn && (
-                  <div className="mb-3 text-sm text-gray-700">
-                    {kgCounts.features > 0 && (
-                      <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                        <span className="font-medium">Features:</span>
-                        <span className="font-bold">{kgCounts.features}</span>
-                      </span>
-                    )}
-                    {kgCounts.userStories > 0 && (
-                      <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                        <span className="font-medium">User Stories:</span>
-                        <span className="font-bold">{kgCounts.userStories}</span>
-                      </span>
-                    )}
-                    {kgCounts.testCases > 0 && (
-                      <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                        <span className="font-medium">Test Cases:</span>
-                        <span className="font-bold">{kgCounts.testCases}</span>
-                      </span>
-                    )}
-                    {kgCounts.defects > 0 && (
-                      <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded">
-                        <span className="font-medium">Defects:</span>
-                        <span className="font-bold">{kgCounts.defects}</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* EPIC */}
-                {kgShow.epic && kgModel?.epic?.title && (
-                  <Collapsible
-                    title="Epic"
-                    open={kgShow.epic}
-                    onToggle={() => setKgShow(prev => ({ ...prev, epic: !prev.epic }))}
-                    right={null}
-                  >
-                    <div className="text-gray-800 space-y-1">
-                      <div>
-                        <span className="font-medium">Requirement:</span>{' '}
-                        <span className="text-gray-700">{kgModel.requirement_title}</span>
-                      </div>
-                      <div>
-                        <span className="font-medium">Epic ID:</span> {kgModel.epic.id}
-                      </div>
-                      <div>
-                        <span className="font-medium">Epic Title:</span> {kgModel.epic.title}
-                      </div>
-                      <div>
-                        <span className="font-medium">Description:</span>{' '}
-                        <span className="text-gray-700">{kgModel.epic.description || '—'}</span>
-                      </div>
-                    </div>
-                  </Collapsible>
-                )}
-
-                {/* FEATURES (updated to Paste logic) */}
-                {kgCounts.features > 0 && kgShow.feature && (
-                  <Collapsible
-                    title="Features"
-                    open={kgShow.feature}
-                    onToggle={() => setKgShow(prev => ({ ...prev, feature: !prev.feature }))}
-                    right={<span className="text-sm text-gray-600">Total: {kgCounts.features}</span>}
-                  >
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm border border-gray-300 rounded-md">
-                        <thead className="bg-gray-100">
-                          <tr>
-                            <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
-                            <th className="border px-3 py-2 text-left">Name</th>
-                            <th className="border px-3 py-2 text-left">Description</th>
-                            <th className="border px-3 py-2 text-left w-40">User Story Count</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(kgModel.epic.features || []).map((f) => {
-                            const usCount = (f.user_stories || []).length
-                            return (
-                              <tr key={f.id}>
-                                <td className="border px-3 py-2">{f.id}</td>
-                                <td className="border px-3 py-2">{f.title}</td>
-                                <td className="border px-3 py-2">{f.description || '—'}</td>
-                                <td className="border px-3 py-2">{usCount}</td>
-                              </tr>
-                            )
-                          })}
-                          {kgModel.epic.features?.length === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
-                                No features found.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Collapsible>
-                )}
-
-                {/* USER STORIES (updated to Paste logic) */}
-                {kgCounts.userStories > 0 && kgShow.userStory && (
-                  <Collapsible
-                    title="User Stories"
-                    open={kgShow.userStory}
-                    onToggle={() => setKgShow(prev => ({ ...prev, userStory: !prev.userStory }))}
-                    right={<span className="text-sm text-gray-600">Total: {kgCounts.userStories}</span>}
-                  >
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm border border-gray-300 rounded-md">
-                        <thead className="bg-gray-100">
-                          <tr>
-                            <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
-                            <th className="border px-3 py-2 text-left">Name</th>
-                            <th className="border px-3 py-2 text-left">Description</th>
-                            <th className="border px-3 py-2 text-left w-32">Feature_ID</th>
-                            <th className="border px-3 py-2 text-left w-40">TestcaseCount</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(kgModel.epic.features || []).flatMap((f) =>
-                            (f.user_stories || []).map((us) => (
-                              <tr key={us.id}>
-                                <td className="border px-3 py-2">{us.id}</td>
-                                <td className="border px-3 py-2">{us.title}</td>
-                                <td className="border px-3 py-2">{us.description || '—'}</td>
-                                <td className="border px-3 py-2">{f.id}</td>
-                                <td className="border px-3 py-2">{(us.test_cases || []).length}</td>
-                              </tr>
-                            ))
-                          )}
-                          {kgCounts.userStories === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={5}>
-                                No user stories found.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Collapsible>
-                )}
-
-                {/* TEST CASES (updated to Paste logic) */}
-                {kgCounts.testCases > 0 && kgShow.testCase && (
-                  <Collapsible
-                    title="Test Cases (with Steps)"
-                    open={kgShow.testCase}
-                    onToggle={() => setKgShow(prev => ({ ...prev, testCase: !prev.testCase }))}
-                    right={<span className="text-sm text-gray-600">Total: {kgTcRows.length}</span>}
-                  >
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm border border-gray-300 rounded-md">
-                        <thead className="bg-gray-100">
-                          <tr>
-                            <th className="border px-3 py-2 text-left w-28">Testcase_ID</th>
-                            <th className="border px-3 py-2 text-left">Name</th>
-                            <th className="border px-3 py-2 text-left">Description</th>
-                            <th className="border px-3 py-2 text-left w-32">UserStory_Id</th>
-                            <th className="border px-3 py-2 text-left w-40">Teststeps</th>
-                            <th className="border px-3 py-2 text-left w-40">Expected Result</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {kgTcRows.map((r) => (
-                            <tr key={r.test_case_id}>
-                              <td className="border px-3 py-2">{r.test_case_id}</td>
-                              <td className="border px-3 py-2">{r.test_case_title}</td>
-                              <td className="border px-3 py-2">{r.test_case_description || '—'}</td>
-                              <td className="border px-3 py-2">{r.user_story_id}</td>
-                              <td className="border px-3 py-2">
-                                {Array.isArray(r.steps) && r.steps.length > 0 ? (
-                                  <ol className="list-decimal list-inside space-y-1">
-                                    {r.steps.map((s, idx) => (<li key={idx}>{s}</li>))}
-                                  </ol>
-                                ) : (
-                                  <span className="text-gray-500">No steps</span>
-                                )}
-                              </td>
-                              <td className="border px-3 py-2">
-                                {r.expected_result
-                                  ? (<pre className="whitespace-pre-wrap text-sm text-gray-800">{r.expected_result}</pre>)
-                                  : (<span className="text-gray-500">—</span>)
-                                }
-                              </td>
-                            </tr>
-                          ))}
-                          {kgTcRows.length === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>
-                                No test cases found.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Collapsible>
-                )}
-
-                {/* DEFECTS (updated to Paste logic; no Expected Result) */}
-                {kgCounts.defects > 0 && kgShow.defects && (
-                  <Collapsible
-                    title="Defects"
-                    open={kgShow.defects}
-                    onToggle={() => setKgShow(prev => ({ ...prev, defects: !prev.defects }))}
-                    right={<span className="text-sm text-gray-600">Total: {kgDefectRows.length}</span>}
-                  >
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm border border-gray-300 rounded-md">
-                        <thead className="bg-gray-100">
-                          <tr>
-                            <th className="border px-3 py-2 text-left w-28">Defect ID</th>
-                            <th className="border px-3 py-2 text-left">Name</th>
-                            <th className="border px-3 py-2 text-left">Description</th>
-                            <th className="border px-3 py-2 text-left w-32">UserStoryID</th>
-                            <th className="border px-3 py-2 text-left w-32">FeatureID</th>
-                            <th className="border px-3 py-2 text-left w-32">Impacted Testcase</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {kgDefectRows.map((d) => (
-                            <tr key={d.id}>
-                              <td className="border px-3 py-2">{d.id}</td>
-                              <td className="border px-3 py-2">{d.title}</td>
-                              <td className="border px-3 py-2">{d.description || '—'}</td>
-                              <td className="border px-3 py-2">{d.linked_user_story_id || '—'}</td>
-                              <td className="border px-3 py-2">{d.linked_feature_id || '—'}</td>
-                              <td className="border px-3 py-2">{d.linked_tc_id || '—'}</td>
-                            </tr>
-                          ))}
-                          {kgDefectRows.length === 0 && (
-                            <tr>
-                              <td className="border px-3 py-2 text-center text-gray-500" colSpan={6}>
-                                No defects found.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Collapsible>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+ 
 
         {/* Generate button */}
         <div className="flex justify-start">
@@ -1389,11 +1030,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                 setSuccess('')
                 setEditedTestCases({})
                 setSavedCurrentResultsToIndex(false)
-                // reset KG state
-                setKgResult('')
-                setKgModel(null)
-                setKgFetched(false)
-                setKgShow({ epic: false, feature: false, userStory: false, testCase: false, defects: false })
+ 
                 if (fileInputRef.current) fileInputRef.current.value = ''
                 if (contextFileInputRef.current) contextFileInputRef.current.value = ''
                 updateSessionState({
