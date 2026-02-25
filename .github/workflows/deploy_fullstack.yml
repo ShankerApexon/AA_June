@@ -127,8 +127,7 @@ jobs:
         with:
           name: assurealpha-fullstack
           path: deploy.zip
-
-  deploy:
+  deploy_production:
     runs-on: ubuntu-latest
     needs: build
 
@@ -145,21 +144,17 @@ jobs:
         run: |
           echo "Deployment structure:"
           ls -la
-          echo "Checking react_startup.sh:"
           if [ -f "react_startup.sh" ]; then
             ls -la react_startup.sh
-            echo "✓ react_startup.sh found"
           else
             echo "ERROR: react_startup.sh not found in root!"
             exit 1
           fi
-          echo "Checking backend folder:"
           ls -la backend/ | head -20
 
       - name: Make startup script executable
         run: |
           chmod +x react_startup.sh
-          echo "Startup script permissions:"
           ls -la react_startup.sh
 
       - name: Create .deployment file for Azure
@@ -176,13 +171,12 @@ jobs:
           app-name: assurealpha
           slot-name: Production
           package: .
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4BF83053453C4E758524AB7311879D89 }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_ }}
         continue-on-error: true
 
       - name: Wait and retry on failure
         if: steps.deploy1.outcome == 'failure'
         run: |
-          echo "Deployment attempt 1 failed. Waiting 15 seconds before retry..."
           sleep 15
 
       - name: Deploy to Azure Web App (Attempt 2)
@@ -193,13 +187,12 @@ jobs:
           app-name: assurealpha
           slot-name: Production
           package: .
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4BF83053453C4E758524AB7311879D89 }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_ }}
         continue-on-error: true
 
       - name: Wait and final retry
         if: steps.deploy2.outcome == 'failure'
         run: |
-          echo "Deployment attempt 2 failed. Waiting 20 seconds before final retry..."
           sleep 20
 
       - name: Deploy to Azure Web App (Attempt 3)
@@ -210,45 +203,143 @@ jobs:
           app-name: assurealpha
           slot-name: Production
           package: .
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4BF83053453C4E758524AB7311879D89 }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_ }}
         continue-on-error: true
 
       - name: Check deployment result
         if: always() && steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure' && steps.deploy3.outcome == 'failure'
         run: |
-          echo "=========================================="
           echo "All deployment attempts failed"
-          echo "=========================================="
-          echo ""
-          echo "Error: 409 Conflict - This usually means:"
-          echo "1. Another deployment is in progress"
-          echo "2. App Service is restarting"
-          echo "3. Resource lock on Azure"
-          echo ""
-          echo "Solutions:"
-          echo "1. Wait 2-3 minutes and manually trigger the workflow again"
-          echo "2. Check Azure Portal > Deployment Center for ongoing deployments"
-          echo "3. Restart the App Service in Azure Portal"
-          echo "4. Check if there are multiple workflows running simultaneously"
-          echo "=========================================="
           exit 1
 
       - name: Post-deployment verification
         run: |
-          echo "=========================================="
           echo "Deployment completed successfully!"
-          echo "=========================================="
-          echo ""
-          echo "CRITICAL: Configure startup command in Azure Portal:"
-          echo ""
-          echo "1. Go to: https://portal.azure.com"
-          echo "2. Navigate to: App Services > assurealpha-react"
-          echo "3. Go to: Configuration > General Settings"
-          echo "4. Find: 'Startup Command' field"
-          echo "5. Set to: react_startup.sh"
-          echo "6. Click: Save"
-          echo "7. Restart the app"
-          echo ""
-          echo "This is a ONE-TIME configuration. After this,"
-          echo "all future deployments will use react_startup.sh automatically."
-          echo "=========================================="
+          echo "Configure startup command in Azure Portal: set Startup Command to react_startup.sh and restart the app"
+
+  deploy_uat:
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: assurealpha-fullstack
+
+      - name: Unzip package
+        run: unzip deploy.zip -d .
+
+      - name: Verify deployment structure
+        run: |
+          if [ ! -f "react_startup.sh" ]; then
+            echo "ERROR: react_startup.sh not found in root!"
+            exit 1
+          fi
+
+      - name: Make startup script executable
+        run: chmod +x react_startup.sh
+
+      - name: Create .deployment file for Azure UAT
+        run: |
+          echo '[config]' > .deployment
+          echo 'SCM_DO_BUILD_DURING_DEPLOYMENT=true' >> .deployment
+          echo 'ENABLE_ORYX_BUILD=false' >> .deployment
+
+      - name: Deploy to Azure Web App (UAT) Attempt 1
+        id: uat_deploy1
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: assurealpha-react
+          slot-name: Production
+          package: .
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_UAT }}
+        continue-on-error: true
+
+      - name: Wait and retry on failure
+        if: steps.uat_deploy1.outcome == 'failure'
+        run: sleep 15
+
+      - name: Deploy to Azure Web App (UAT) Attempt 2
+        if: steps.uat_deploy1.outcome == 'failure'
+        id: uat_deploy2
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: assurealpha-react
+          slot-name: Production
+          package: .
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_UAT }}
+        continue-on-error: true
+
+      - name: Wait and final retry
+        if: steps.uat_deploy2.outcome == 'failure'
+        run: sleep 20
+
+      - name: Deploy to Azure Web App (UAT) Attempt 3
+        if: steps.uat_deploy2.outcome == 'failure'
+        id: uat_deploy3
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: assurealpha-react
+          slot-name: Production
+          package: .
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_UAT }}
+        continue-on-error: true
+
+      - name: Check UAT deployment result
+        if: always() && steps.uat_deploy1.outcome == 'failure' && steps.uat_deploy2.outcome == 'failure' && steps.uat_deploy3.outcome == 'failure'
+        run: |
+          echo "UAT deployment attempts failed"
+          exit 1
+
+  deploy_aws_ec2:
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: assurealpha-fullstack
+
+      - name: Unzip package
+        run: unzip deploy.zip -d .
+
+      - name: Verify deploy_aws_ec2.sh exists
+        run: |
+          if [ ! -f "deploy_aws_ec2.sh" ]; then
+            echo "ERROR: deploy_aws_ec2.sh not found!"
+            exit 1
+          fi
+
+      - name: Configure SSH key
+        run: |
+          if [ -z "${{ secrets.AWS_EC2_SSH_KEY }}" ]; then
+            echo "ERROR: AWS_EC2_SSH_KEY secret not set"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          echo "${{ secrets.AWS_EC2_SSH_KEY }}" | base64 -d > ~/.ssh/ec2_key.pem
+          chmod 600 ~/.ssh/ec2_key.pem
+          ssh-keyscan -H "${{ secrets.AWS_EC2_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Test SSH connection
+        run: |
+          EC2_HOST="${{ secrets.AWS_EC2_HOST }}"
+          EC2_USER="${{ secrets.AWS_EC2_USER }}"
+          ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no -o ConnectTimeout=30 "${EC2_USER}@${EC2_HOST}" "echo SSH OK"
+
+      - name: Sync files to EC2
+        run: |
+          EC2_HOST="${{ secrets.AWS_EC2_HOST }}"
+          EC2_USER="${{ secrets.AWS_EC2_USER }}"
+          APP_DIR="${{ secrets.AWS_EC2_APP_DIR }}"
+          ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no "${EC2_USER}@${EC2_HOST}" "mkdir -p ${APP_DIR}"
+          rsync -avz --progress --exclude 'node_modules' --exclude '__pycache__' --exclude '.git' --exclude 'venv' --exclude 'antenv' --exclude '.venv' --exclude '*.pyc' --exclude 'deploy.zip' --exclude '.idea' --exclude '.vscode' -e "ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no" ./ "${EC2_USER}@${EC2_HOST}:${APP_DIR}/"
+
+      - name: Run deployment script on EC2
+        run: |
+          EC2_HOST="${{ secrets.AWS_EC2_HOST }}"
+          EC2_USER="${{ secrets.AWS_EC2_USER }}"
+          APP_DIR="${{ secrets.AWS_EC2_APP_DIR }}"
+          ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no "${EC2_USER}@${EC2_HOST}" "chmod +x ${APP_DIR}/deploy_aws_ec2.sh && cd ${APP_DIR} && bash deploy_aws_ec2.sh"
