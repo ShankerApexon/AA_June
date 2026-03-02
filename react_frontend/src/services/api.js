@@ -42,6 +42,14 @@ export const apiService = {
     return response.data
   },
 
+  generateFromPasteMultipart: async (formData) => {
+    const response = await api.post('/api/generate-from-paste-multipart', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 600000,
+    })
+    return response.data
+  },
+
   generateFromUpload: async (formData) => {
     const response = await api.post('/api/generate-from-upload', formData, {
       headers: {

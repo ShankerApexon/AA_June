@@ -1004,6 +1004,204 @@ async def react_generate_from_paste(request: ReactGenerateFromPasteRequest, raw_
         raise HTTPException(status_code=500, detail=error_detail)
 
 
+@router.post("/generate-from-paste-multipart")
+async def react_generate_from_paste_multipart(
+    raw_request: Request,
+    requirements: str = Form(...),
+    context: str = Form(""),
+    context_file: Optional[UploadFile] = File(None),
+    domain: str = Form(""),
+    preset: str = Form("basic"),
+    testCasesCount: str = Form("5"),
+    test_types: str = Form(""),
+    sub_types: str = Form(""),
+):
+    try:
+        log = putlog("ReactGenerate")
+        test_config = create_test_config_from_preset(
+            preset, testCasesCount, test_types, sub_types
+        )
+        context_content = f"{requirements.strip()}\n\n{context.strip()}".strip()
+        if not context_content:
+            context_content = requirements.strip()
+        domain_value = domain.strip() if domain else ""
+        if not context_file:
+            request_obj = ReactGenerateFromPasteRequest(
+                requirements=requirements,
+                context=context,
+                domain=domain_value or None,
+                preset=preset,
+                testCasesCount=testCasesCount,
+                test_types=test_types,
+                sub_types=sub_types,
+            )
+            return await react_generate_from_paste(request_obj, raw_request)
+        content_type = context_file.content_type or ""
+        file_ext = (context_file.filename or "").lower().split(".")[-1]
+        extracted_images = []
+        file_bytes = await context_file.read()
+        if content_type == "image/png" or file_ext == "png":
+            extracted_images = [file_bytes]
+        elif content_type == "application/pdf" or file_ext == "pdf":
+            from api.app_utils import extract_images_from_pdf
+            extracted_images = extract_images_from_pdf(file_bytes)
+        elif content_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" or file_ext == "docx":
+            from api.app_utils import extract_images_from_docx
+            extracted_images = extract_images_from_docx(file_bytes)
+        else:
+            request_obj = ReactGenerateFromPasteRequest(
+                requirements=requirements,
+                context=context,
+                domain=domain_value or None,
+                preset=preset,
+                testCasesCount=testCasesCount,
+                test_types=test_types,
+                sub_types=sub_types,
+            )
+            return await react_generate_from_paste(request_obj, raw_request)
+        file_text = ""
+        if content_type == "application/pdf" or file_ext == "pdf":
+            from api.app_utils import extract_text_from_pdf
+            file_text = extract_text_from_pdf(file_bytes)
+        elif content_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" or file_ext == "docx":
+            from api.app_utils import extract_text_from_docx
+            file_text = extract_text_from_docx(file_bytes)
+        if file_text:
+            context_content = f"{context_content}\n\n[From contextual file]\n{file_text}".strip()
+        if not extracted_images:
+            request_obj = ReactGenerateFromPasteRequest(
+                requirements=requirements,
+                context=context_content,
+                domain=domain_value or None,
+                preset=preset,
+                testCasesCount=testCasesCount,
+                test_types=test_types,
+                sub_types=sub_types,
+            )
+            return await react_generate_from_paste(request_obj, raw_request)
+        log.info(f"Processing {len(extracted_images)} image(s) with requirements text (multipart paste)")
+        from api.app_utils import (
+            create_vector_azure_ada,
+            export,
+            fetch_user_story_id,
+            format_test_cases_only,
+            format_user_stories,
+            generate_test_case_from_user_story,
+            load_json_as_text,
+            parse_image_requirements_text,
+            parse_image_with_azure,
+            update_user_story_ids,
+            validate_and_save_json,
+        )
+        import json
+        import os
+        all_user_stories = []
+        all_test_cases = []
+        unique_ids = []
+        formatted_user_stories_list = []
+        formatted_test_cases_list = []
+        jsonfiles_dir = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)), "jsonfiles"
+        )
+        user_stories_dir = os.path.join(jsonfiles_dir, "user_stories_jsons")
+        test_cases_dir = os.path.join(jsonfiles_dir, "final_test_cases_jsons")
+        os.makedirs(user_stories_dir, exist_ok=True)
+        os.makedirs(test_cases_dir, exist_ok=True)
+        max_images = min(test_config.get("num_test_cases", 5) * 2, 10)
+        for idx, img_bytes in enumerate(extracted_images[:max_images], start=1):
+            try:
+                log.info(f"Processing image {idx}/{min(len(extracted_images), max_images)}")
+                result = parse_image_with_azure(img_bytes, context_content)
+                user_story_format = load_json_as_text("templates/user_story_template.json")
+                user_story_data = parse_image_requirements_text(
+                    json.dumps(result), context_content, user_story_format
+                )
+                if not isinstance(user_story_data, dict) or "user_stories" not in user_story_data:
+                    continue
+                all_criteria = []
+                base_story = None
+                for story in user_story_data["user_stories"]:
+                    if "acceptance_criteria" in story:
+                        all_criteria.extend(story["acceptance_criteria"])
+                    if not base_story:
+                        base_story = story
+                if not base_story:
+                    continue
+                base_story["acceptance_criteria"] = list(set(all_criteria))
+                single_image_story = {"user_stories": [base_story]}
+                single_image_story = update_user_story_ids(single_image_story)
+                test_case = generate_test_case_from_user_story(
+                    single_image_story,
+                    context_content,
+                    domain_value or None,
+                    None,
+                    test_config,
+                    apply_preset_per_story=True,
+                )
+                unique_id = fetch_user_story_id(test_case)
+                if not unique_id:
+                    continue
+                user_story_path = os.path.join(user_stories_dir, f"{unique_id}_user_story.json")
+                test_case_path = os.path.join(test_cases_dir, f"{unique_id}_final_testcases_output.json")
+                validate_and_save_json(single_image_story, output_file=user_story_path)
+                validate_and_save_json(test_case, output_file=test_case_path)
+                formatted_user_stories_list.append(format_user_stories(single_image_story))
+                formatted_test_cases_list.append(format_test_cases_only(test_case))
+                all_user_stories.append(single_image_story)
+                all_test_cases.append(test_case)
+                unique_ids.append(unique_id)
+                create_vector_azure_ada(unique_id, context_content=context_content)
+            except Exception as img_err:
+                log.warning(f"Image {idx} processing failed: {img_err}")
+                continue
+        if not all_user_stories:
+            request_obj = ReactGenerateFromPasteRequest(
+                requirements=requirements,
+                context=context,
+                domain=domain_value or None,
+                preset=preset,
+                testCasesCount=testCasesCount,
+                test_types=test_types,
+                sub_types=sub_types,
+            )
+            return await react_generate_from_paste(request_obj, raw_request)
+        combined_user_story = {"user_stories": [s for us in all_user_stories for s in us["user_stories"]]}
+        combined_test_case = {"user_stories": [s for tc in all_test_cases for s in tc["user_stories"]]}
+        primary_id = unique_ids[0]
+        merged_path = os.path.join(test_cases_dir, f"{primary_id}_final_testcases_output.json")
+        validate_and_save_json(combined_test_case, output_file=merged_path)
+        sheets = export(merged_path)
+        response = {
+            "unique_id": primary_id,
+            "formatted_user_stories": formatted_user_stories_list[0] if len(formatted_user_stories_list) == 1 else "\n\n".join(formatted_user_stories_list),
+            "formatted_test_cases": formatted_test_cases_list[0] if len(formatted_test_cases_list) == 1 else "\n\n".join(formatted_test_cases_list),
+            "user_story": combined_user_story,
+            "test_case_json": combined_test_case,
+            "sheets": sheets or {},
+        }
+        try:
+            total_tc = sum(len(s.get("test_cases", [])) for s in combined_test_case.get("user_stories", []))
+            track_test_case_generation(
+                source="paste",
+                test_case_count=total_tc,
+                user_story_id=primary_id,
+                domain=domain_value or None,
+                test_types=[t.strip() for t in test_config.get("types", "").split(",")] if test_config.get("types") else None,
+                sub_types=[s.strip() for s in test_config.get("sub_types", "").split(",")] if test_config.get("sub_types") else None,
+                username=get_current_username(raw_request)
+            )
+            clear_pattern("insights")
+        except Exception as track_error:
+            log.warning(f"Metrics tracking failed (non-fatal): {track_error}")
+        return response
+    except HTTPException:
+        raise
+    except Exception as e:
+        log = putlog("ReactGenerate")
+        log.error(f"generate-from-paste-multipart error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {str(e)}")
+
+
 @router.post("/generate-from-upload")
 async def react_generate_from_upload(
     raw_request: Request,

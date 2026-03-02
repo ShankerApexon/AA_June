@@ -157,6 +157,14 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  const isImageOrPdf = (file) => {
+    if (!file) return false
+    const lower = (file.name || '').toLowerCase()
+    const t = file.type || ''
+    return lower.endsWith('.png') || lower.endsWith('.pdf') || lower.endsWith('.docx') ||
+      t.includes('image/png') || t.includes('application/pdf') || t.includes('wordprocessingml')
+  }
+
   const handleGenerate = async () => {
     if (!requirementsText.trim()) {
       setError('Please enter requirements text')
@@ -170,7 +178,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     try {
       let contextContent = contextText
 
-      if (uploadedFile) {
+      if (uploadedFile && !isImageOrPdf(uploadedFile)) {
         const fileText = await new Promise((resolve, reject) => {
           const reader = new FileReader()
           reader.onload = (e) => resolve(e.target.result)
@@ -189,21 +197,35 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       const presetMapping = { basic: 'basic', standard: 'standard', comprehensive: 'comprehensive' }
       const backendPreset = presetConfig === 'custom' ? 'basic' : (presetMapping[presetConfig] || 'basic')
 
-      const requestData = {
-        requirements: requirementsText,
-        context: contextContent,
-        domain: selectedDomain || undefined,
-        sub_domain: selectedSubDomain || undefined,
-        preset: backendPreset,
-        testCasesCount,
+      let response
+      if (uploadedFile && isImageOrPdf(uploadedFile)) {
+        const formData = new FormData()
+        formData.append('requirements', requirementsText)
+        formData.append('context', contextContent)
+        formData.append('context_file', uploadedFile)
+        formData.append('domain', selectedDomain || '')
+        formData.append('preset', backendPreset)
+        formData.append('testCasesCount', testCasesCount)
+        if (presetConfig === 'custom') {
+          formData.append('test_types', Array.isArray(customTypes) ? customTypes.join(', ') : presetDetails.types || '')
+          formData.append('sub_types', Array.isArray(customSubTypes) ? customSubTypes.join(', ') : presetDetails.subTypes || '')
+        }
+        response = await apiService.generateFromPasteMultipart(formData)
+      } else {
+        const requestData = {
+          requirements: requirementsText,
+          context: contextContent,
+          domain: selectedDomain || undefined,
+          sub_domain: selectedSubDomain || undefined,
+          preset: backendPreset,
+          testCasesCount,
+        }
+        if (presetConfig === 'custom') {
+          requestData.test_types = Array.isArray(customTypes) ? customTypes.join(', ') : presetDetails.types || ''
+          requestData.sub_types = Array.isArray(customSubTypes) ? customSubTypes.join(', ') : presetDetails.subTypes || ''
+        }
+        response = await apiService.generateFromPaste(requestData)
       }
-
-      if (presetConfig === 'custom') {
-        requestData.test_types = Array.isArray(customTypes) ? customTypes.join(', ') : presetDetails.types || ''
-        requestData.sub_types = Array.isArray(customSubTypes) ? customSubTypes.join(', ') : presetDetails.subTypes || ''
-      }
-
-      const response = await apiService.generateFromPaste(requestData)
       setResults(response)
       setSavedCurrentResultsToIndex(false)
       updateSessionState({

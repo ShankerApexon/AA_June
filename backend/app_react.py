@@ -384,6 +384,4 @@ if __name__ == "__main__":
     print("    ... (all existing endpoints still work)")
     print("=" * 80)
     print("\n")
-    uvicorn.run(
-        "app_react:app", reload=use_reload, host=host, port=port, loop="asyncio"
-    )
+    uvicorn.run(app, reload=use_reload, host=host, port=port, loop="asyncio")

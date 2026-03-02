@@ -6513,6 +6513,35 @@ def test_parameterized_prompt():
     return prompt
 
 
+def extract_text_from_docx(file_bytes: bytes) -> str:
+    doc = Document(BytesIO(file_bytes))
+    parts = []
+    for para in doc.paragraphs:
+        text = para.text.strip()
+        if text:
+            parts.append(text)
+    for table in doc.tables:
+        for row in table.rows:
+            row_values = []
+            for cell in row.cells:
+                cell_text = cell.text.strip()
+                if cell_text:
+                    row_values.append(cell_text)
+            if row_values:
+                parts.append(" | ".join(row_values))
+    return "\n".join(parts).strip()
+
+
+def extract_text_from_pdf(file_bytes: bytes) -> str:
+    pdf_doc = fitz.open(stream=file_bytes, filetype="pdf")
+    parts = []
+    for page in pdf_doc:
+        page_text = page.get_text().strip()
+        if page_text:
+            parts.append(page_text)
+    return "\n\n".join(parts).strip()
+
+
 def extract_images_from_docx(file_bytes: bytes) -> list:
     images = []
     doc = Document(BytesIO(file_bytes))
