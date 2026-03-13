@@ -235,7 +235,10 @@ async def download_workflow_result(session_id: str, email: str = Query(...)):
             raise HTTPException(status_code=202, detail="Workflow still in progress")
 
         if result and result.get("status") == "failed":
-            raise HTTPException(status_code=500, detail=result.get("error", "Workflow failed"))
+            raise HTTPException(
+                status_code=503,
+                detail=result.get("error", "Workflow failed"),
+            )
 
         zip_data = result.get("zip_data") if result else None
         zip_file_name = result.get("zip_file_name", "test_scripts.zip") if result else "test_scripts.zip"

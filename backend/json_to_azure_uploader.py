@@ -301,45 +301,39 @@ class JSONToAzureUploader:
             }
 
 
-def load_config():
-    try:
-        with open("config/app.setting.json", "r") as f:
-            config = json.load(f)
-        return config
-    except Exception as e:
-        log.error(f"Error loading config: {e}")
-        return None
-
-
 def get_azure_search_config():
-    config = load_config()
-    if not config:
+    endpoint = os.getenv("AZURE_SEARCH_ENDPOINT", "").rstrip("/")
+    admin_key = os.getenv("AZURE_SEARCH_ADMIN_KEY", "")
+    index_name = os.getenv("AZURE_SEARCH_INDEX", "test_jira")
+    service_name = ""
+    if endpoint and ".search.windows.net" in endpoint:
+        try:
+            from urllib.parse import urlparse
+            host = urlparse(endpoint).netloc
+            service_name = host.split(".search.windows.net")[0] if host else ""
+        except Exception:
+            service_name = os.getenv("AZURE_SEARCH_SERVICE", "")
+    else:
+        service_name = os.getenv("AZURE_SEARCH_SERVICE", "")
+    search_endpoint = f"https://{service_name}.search.windows.net" if service_name else endpoint
+    if not admin_key and not service_name:
         return None
-    azure_search_config = config.get("AzureCognitiveSearch", {})
-    search_service_name = azure_search_config.get(
-        "SearchServiceName", "marriottpocsearchservice"
-    )
-    search_admin_key = azure_search_config.get(
-        "SearchAdminKey", "zpC00leHvxs5er9ZwEbnBG7smISHcrvymi4qbOW6kmAzSeBVq4VW"
-    )
-    default_index_name = azure_search_config.get("IndexName", "tcop2")
-    search_endpoint = f"https://{search_service_name}.search.windows.net"
     return {
         "search_endpoint": search_endpoint,
-        "search_key": search_admin_key,
-        "default_index_name": default_index_name,
-        "search_service_name": search_service_name,
+        "search_key": admin_key,
+        "default_index_name": index_name,
+        "search_service_name": service_name,
     }
 
 
 def get_openai_config() -> Dict[str, str]:
-    config = load_config()
-    openai_config = config.get("Openai", {})
+    api_key = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+    api_base = (os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or "").rstrip("/")
     return {
-        "api_key": openai_config.get("API_Key", ""),
-        "api_base": openai_config.get("API_Base", ""),
-        "api_version": openai_config.get("API_Version", "2023-07-01-preview"),
-        "api_type": openai_config.get("API_Type", "azure"),
+        "api_key": api_key or "",
+        "api_base": api_base,
+        "api_version": os.getenv("AZURE_OPENAI_API_VERSION", "2023-07-01-preview"),
+        "api_type": os.getenv("OPENAI_API_TYPE", "azure"),
     }
 
 

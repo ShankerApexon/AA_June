@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { API_BASE_URL } from '../config'
+import { apiService } from '../services/api'
 
 const StatCard = ({ label, value, color }) => (
   <div className={`bg-${color}-50 border border-${color}-200 rounded-lg p-4`}>
@@ -189,32 +189,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       }
 
       try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/workflow/status/${sessionId}?email=${encodeURIComponent(email)}`,
-          { credentials: 'include' }
-        )
-
-        if (!response.ok) {
-          console.error('Failed to fetch status', response.status)
-          if (response.status === 404 || response.status >= 500) {
-            console.log('AutomationProgress: Workflow not found or server error, stopping polling')
-            isCompletedRef.current = true
-            if (pollTimeoutRef.current) {
-              clearTimeout(pollTimeoutRef.current)
-              pollTimeoutRef.current = null
-            }
-            if (onComplete) {
-              onComplete()
-            }
-            return
-          }
-          if (isMounted && !isCompletedRef.current) {
-            pollTimeoutRef.current = setTimeout(pollStatus, 5000)
-          }
-          return
-        }
-
-        const data = await response.json()
+        const data = await apiService.workflowStatus(sessionId, email)
         if (!isMounted || isCompletedRef.current) {
           return
         }
@@ -392,6 +367,18 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
         }
       } catch (error) {
         console.error('Error polling status:', error)
+        const status = error?.response?.status
+        if (status === 404 || status >= 500) {
+          isCompletedRef.current = true
+          if (pollTimeoutRef.current) {
+            clearTimeout(pollTimeoutRef.current)
+            pollTimeoutRef.current = null
+          }
+          if (onComplete) {
+            onComplete()
+          }
+          return
+        }
         if (checkSessionId()) {
           return
         }

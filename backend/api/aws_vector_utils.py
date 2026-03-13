@@ -1,6 +1,13 @@
 import json
 import os
 import sys
+
+def _get_config():
+    try:
+        from postgresDB.fetch_config import get_app_config_safe
+        return get_app_config_safe()
+    except Exception:
+        return {}
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
@@ -20,25 +27,9 @@ def create_vector_aws_bedrock(
 ) -> bool:
     try:
         log.info(f"Creating AWS vector embeddings for user story ID: {user_story_id}")
-        config_paths = [
-            os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                "config",
-                "app.setting.json",
-            ),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                log.info(f"Loading AWS configuration from: {path}")
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        config = _get_config()
         if not config:
-            log.error("Could not find configuration file")
+            log.error("Could not find configuration")
             return False
         aws_config = config.get("AWS", {})
         bedrock_config = config.get("AWSBedrock", {})
@@ -239,27 +230,9 @@ def create_vector_aws_bedrock_with_index(
 ) -> bool:
     try:
         log.info(f"Creating AWS vector embeddings for user story ID: {user_story_id} with index: {index_name}")
-        
-        config_paths = [
-            os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                "config",
-                "app.setting.json",
-            ),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                log.info(f"Loading AWS configuration from: {path}")
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
-                
+        config = _get_config()
         if not config:
-            log.error("Could not find configuration file")
+            log.error("Could not find configuration")
             return False
             
         aws_config = config.get("AWS", {})
@@ -509,24 +482,9 @@ def save_to_local_storage(documents: List[Dict]) -> bool:
 def search_aws_vectors(query: str, limit: int = 10) -> List[Dict]:
     try:
         log.info(f"Searching AWS vectors for query: {query}")
-        config_paths = [
-            os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                "config",
-                "app.setting.json",
-            ),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        config = _get_config()
         if not config:
-            log.error("Could not find configuration file")
+            log.error("Could not find configuration")
             return []
         aws_config = config.get("AWS", {})
         bedrock_config = config.get("AWSBedrock", {})

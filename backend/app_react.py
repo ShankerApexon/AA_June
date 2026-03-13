@@ -6,6 +6,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+load_dotenv(env_path, override=True)
+
 import uvicorn
 from api import react_routes
 from api.enhanced_jira_routes import enhanced_jira_router
@@ -18,50 +23,39 @@ from api.system_settings_routes import system_settings_router
 from api.insights_routes import insights_router
 from api.workflow_routes import router as workflow_router
 from chatbot.routes import router as chatbot_router
-from config.config_file import APP_HOST, APP_PORT, FRONTEND_URL, PARIVARTAK_CLIENT_PORT, PARIVARTAK_SERVER_PORT
+from config.config_file import APP_HOST, APP_PORT, FRONTEND_URL, FRONTEND_PORT, PARIVARTAK_CLIENT_PORT, PARIVARTAK_SERVER_PORT
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from logger import get_session_id, putlog, reset_session
 from utilities.parivartak_manager import start_parivartak_async
+from starlette.middleware.base import BaseHTTPMiddleware
+from utils.jwt_auth import verify_token
 import httpx
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 def sync_api_keys_from_db():
     try:
-        from postgresDB.fetch_config import fetch_app_config_from_db
-        config = fetch_app_config_from_db()
-        openai_config = config.get("Openai", {})
-        azure_config = config.get("Azure", {})
-        
-        api_type = openai_config.get("API_Type", "").lower()
-        os.environ["OPENAI_API_TYPE"] = api_type
-        
-        if api_type == "azure":
-            azure_api_key = azure_config.get("AzureApiKey") or openai_config.get("API_Key")
-            azure_endpoint = azure_config.get("AzureEndpoint") or openai_config.get("API_Base")
-            api_version = openai_config.get("API_Version")
-            
-            if azure_api_key:
-                os.environ["AZURE_OPENAI_API_KEY"] = azure_api_key
-                os.environ["OPENAI_API_KEY"] = azure_api_key
-            
-            if azure_endpoint:
-                os.environ["AZURE_OPENAI_ENDPOINT"] = azure_endpoint.rstrip("/")
-            
-            if api_version:
-                os.environ["AZURE_OPENAI_API_VERSION"] = api_version
-        else:
-            api_key = openai_config.get("API_Key")
-            if api_key:
-                os.environ["OPENAI_API_KEY"] = api_key
-        
-        print("[Startup] API keys synced from database to environment variables")
+        api_key = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+        api_base = os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT")
+        api_version = os.getenv("AZURE_OPENAI_API_VERSION")
+        engine = os.getenv("AZURE_OPENAI_ENGINE")
+        if api_key:
+            os.environ["AZURE_OPENAI_API_KEY"] = str(api_key).strip()
+            os.environ["OPENAI_API_KEY"] = str(api_key).strip()
+        if api_base:
+            os.environ["AZURE_OPENAI_ENDPOINT"] = str(api_base).rstrip("/")
+        if api_version:
+            os.environ["AZURE_OPENAI_API_VERSION"] = api_version
+        if engine:
+            os.environ["AZURE_OPENAI_ENGINE"] = engine
+        os.environ["OPENAI_API_TYPE"] = os.getenv("OPENAI_API_TYPE", "azure")
+        print("[Startup] API keys loaded from .env")
     except Exception as e:
-        print(f"[Startup] Warning: Failed to sync API keys from database: {e}")
+        print(f"[Startup] Warning: Failed to sync API keys: {e}")
         import traceback
         traceback.print_exc()
 
@@ -133,20 +127,68 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+PUBLIC_PATHS = {
+    ("POST", "/api/login"),
+    ("POST", "/api/sso-login"),
+    ("POST", "/api/logout"),
+    ("POST", "/api/log"),
+    ("GET", "/api/check-auth"),
+    ("GET", "/health"),
+    ("GET", "/api"),
+    ("GET", "/api/"),
+}
+
+STATIC_EXTENSIONS = (".html", ".js", ".css", ".json", ".ico", ".svg", ".png", ".jpg", ".jpeg", ".woff", ".woff2", ".ttf", ".eot")
+API_PATH_PREFIXES = ("/api", "/enhanced-jira", "/jira-config", "/system-settings", "/parivartak", "/parivartak-api")
+
+
+def _is_public_path(method: str, path: str) -> bool:
+    path_normalized = path.rstrip("/") if path != "/" else path
+    if (method, path_normalized) in PUBLIC_PATHS:
+        return True
+    if method == "OPTIONS":
+        return True
+    if path == "/" or path.startswith("/assets/"):
+        return True
+    if method == "GET" and any(path.endswith(ext) for ext in STATIC_EXTENSIONS):
+        if not any(path.startswith(prefix) for prefix in API_PATH_PREFIXES):
+            return True
+    if path.startswith("/parivartak/"):
+        return True
+    return False
+
+
+class JWTAuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if _is_public_path(request.method, request.url.path):
+            return await call_next(request)
+        auth_header = request.headers.get("Authorization")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return JSONResponse(status_code=401, content={"detail": "Authentication required"})
+        token = auth_header[7:].strip()
+        username = verify_token(token)
+        if not username:
+            return JSONResponse(status_code=401, content={"detail": "Invalid or expired token"})
+        request.state.username = username
+        return await call_next(request)
+
+
 origins = [
     "https://assurealpha.azurewebsites.net",
     "https://assurealpha-react.azurewebsites.net",
     FRONTEND_URL,
-    "http://localhost:3000",
-    "http://localhost:9000",
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:9000",
+    f"http://localhost:{FRONTEND_PORT}",
+    f"http://localhost:{APP_PORT}",
+    f"http://127.0.0.1:{FRONTEND_PORT}",
+    f"http://127.0.0.1:{APP_PORT}",
     "http://43.205.118.130",
-    "http://43.205.118.130:3000",
-    "http://43.205.118.130:9000",
+    f"http://43.205.118.130:{FRONTEND_PORT}",
+    f"http://43.205.118.130:{APP_PORT}",
     "http://43.205.118.130:80",
 ]
 app.add_middleware(GZipMiddleware, minimum_size=512)
+app.add_middleware(JWTAuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -384,4 +426,10 @@ if __name__ == "__main__":
     print("    ... (all existing endpoints still work)")
     print("=" * 80)
     print("\n")
-    uvicorn.run(app, reload=use_reload, host=host, port=port, loop="asyncio")
+    uvicorn.run(
+        "app_react:app" if use_reload else app,
+        reload=use_reload,
+        host=host,
+        port=port,
+        loop="asyncio",
+    )

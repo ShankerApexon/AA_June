@@ -14,8 +14,8 @@ interface LogMonitorDashboardProps {
 }
 
 const LogMonitorDashboard: React.FC<LogMonitorDashboardProps> = ({
-    baseUrl = 'http://localhost:8000/log-monitor',
-    wsUrl = 'ws://localhost:8000/log-monitor/ws/events',
+    baseUrl = 'http://localhost:9000/log-monitor',
+    wsUrl = 'ws://localhost:9000/log-monitor/ws/events',
 }) => {
     const {
         isConnected,

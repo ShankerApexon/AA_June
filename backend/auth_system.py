@@ -39,12 +39,18 @@ except ImportError:
 
 
 def get_db_config():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    config_path = os.path.join(script_dir, "..", "config", "db_config.json")
-    if os.path.exists(config_path):
-        with open(config_path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return None
+    try:
+        from postgresDB.fetch_config import get_db_config as _get
+        return _get()
+    except Exception:
+        return {
+            "host": os.getenv("DB_HOST", "localhost"),
+            "database": os.getenv("DB_NAME", "AssureAlpha"),
+            "user": os.getenv("DB_USER", "postgres"),
+            "password": os.getenv("DB_PASSWORD", ""),
+            "port": int(os.getenv("DB_PORT", "5432")),
+            "schema": os.getenv("DB_SCHEMA", "assurealpha"),
+        }
 
 
 def get_db_connection():

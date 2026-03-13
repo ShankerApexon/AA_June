@@ -2,7 +2,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
-from api.app_utils import load_config
+from api.app_utils import configuration
 from langchain_openai import AzureChatOpenAI
 from services.playwright_docx_flow.graph.playwright_docx_state import PlaywrightDocxState
 from services.playwright_docx_flow.services.executor import run_single_test
@@ -18,12 +18,25 @@ MAX_RETRIES = 3
 
 
 def _get_llm() -> AzureChatOpenAI:
-    config = load_config()
+    api_key = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+    azure_endpoint = os.getenv("AZURE_OPENAI_ENDPOINT")
+    api_version = os.getenv("AZURE_OPENAI_API_VERSION")
+    engine = os.getenv("AZURE_OPENAI_ENGINE")
+
+    if not api_key or not azure_endpoint:
+        config = configuration
+        openai_cfg = config.get("Openai", {})
+        azure_cfg = config.get("Azure", {})
+        api_key = api_key or azure_cfg.get("AzureApiKey") or openai_cfg.get("API_Key")
+        azure_endpoint = azure_endpoint or azure_cfg.get("AzureEndpoint") or openai_cfg.get("API_Base")
+        api_version = api_version or openai_cfg.get("API_Version")
+        engine = engine or openai_cfg.get("Engine")
+
     return AzureChatOpenAI(
-        azure_deployment=config.get("Openai_Settings", {}).get("deployment_name", "gpt-4-32k"),
-        openai_api_version=config.get("Openai", {}).get("API_Version"),
-        azure_endpoint=config.get("Openai", {}).get("API_Base"),
-        api_key=config.get("Openai", {}).get("API_Key"),
+        azure_deployment=engine,
+        openai_api_version=api_version,
+        azure_endpoint=azure_endpoint.rstrip("/") if azure_endpoint else None,
+        api_key=api_key,
         temperature=0,
     )
 

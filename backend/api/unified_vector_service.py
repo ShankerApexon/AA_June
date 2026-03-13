@@ -1,4 +1,3 @@
-import json
 import os
 import sys
 import time
@@ -22,27 +21,30 @@ class UnifiedVectorService:
         self._refresh_index_registry()
     
     def _load_config(self) -> Dict[str, Any]:
-        config_paths = [
-            os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                "config",
-                "app.setting.json",
-            ),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        
-        for path in config_paths:
-            if os.path.exists(path):
-                try:
-                    with open(path, "r") as f:
-                        return json.load(f)
-                except Exception as e:
-                    log.error(f"Error loading config from {path}: {e}")
-        
-        log.warning("Configuration file not found, using defaults")
-        return {}
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        cfg = {
+            "AzureCognitiveSearch": {
+                "SearchServiceName": asc["service_name"],
+                "SearchAdminKey": asc["admin_key"],
+                "IndexName": asc["index_name"],
+            },
+            "AWS": {
+                "AccessKey": os.getenv("AWS_ACCESS_KEY"),
+                "SecretKey": os.getenv("AWS_SECRET_KEY"),
+                "Region": os.getenv("AWS_REGION", "ap-south-1"),
+                "OpenSearchEndpoint": os.getenv("AWS_OPENSEARCH_ENDPOINT"),
+                "OpenSearchIndex": os.getenv("AWS_OPENSEARCH_INDEX", "assurealpha-index"),
+            },
+            "AWSOpenSearch": {
+                "Endpoint": os.getenv("AWS_OPENSEARCH_ENDPOINT"),
+                "IndexName": os.getenv("AWS_OPENSEARCH_INDEX", "assurealpha-index"),
+                "MasterUser": os.getenv("AWS_OPENSEARCH_MASTER_USER", "admin"),
+                "MasterPassword": os.getenv("AWS_OPENSEARCH_MASTER_PASSWORD"),
+                "UseFGAC": os.getenv("AWS_OPENSEARCH_USE_FGAC", "true").lower() == "true",
+            },
+        }
+        return cfg
     
     def _refresh_index_registry(self):
         self._azure_indexes = set()

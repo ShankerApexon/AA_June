@@ -169,15 +169,14 @@ ${PYTHON_VERSION} -m playwright install chromium || true
 sudo ${PYTHON_VERSION} -m playwright install-deps chromium 2>/dev/null || true
 
 # =============================================================================
-# Step 4: Configure AWS Settings
+# Step 4: Configure (use .env + PostgreSQL)
 # =============================================================================
 echo ""
-echo "[4/10] Configuring AWS settings..."
-
-# Copy AWS config as active config
-if [ -f "config/aws_app.setting.json" ]; then
-    cp config/aws_app.setting.json config/app.setting.json
-    echo "AWS configuration applied."
+echo "[4/10] Configuration check..."
+if [ -f ".env" ]; then
+    echo "Using .env and PostgreSQL for configuration."
+else
+    echo "WARNING: .env not found. Create .env with DB and AWS settings."
 fi
 
 # Update frontend config

@@ -22,8 +22,9 @@ async def run_playwright_docx_flow(
     log.info(f"  Docx: {docx_file_path}")
     log.info(f"  URL:  {application_url}")
 
+    loop = asyncio.get_running_loop()
     if workflow_state:
-        _setup_status_callback(workflow_state)
+        _setup_status_callback(workflow_state, loop)
 
     initial_state = {
         "docx_file_path": docx_file_path,
@@ -80,7 +81,7 @@ async def run_playwright_docx_flow(
         set_status_callback(None)
 
 
-def _setup_status_callback(workflow_state):
+def _setup_status_callback(workflow_state, loop: asyncio.AbstractEventLoop):
     def _on_status(agent_name: str, event: str, output: Optional[Dict[str, Any]] = None):
         try:
             if event == "start":
@@ -92,11 +93,15 @@ def _setup_status_callback(workflow_state):
             try:
                 msg = json.dumps({"agent": agent_name, "event": event, "output": output})
                 log.info(f"Publishing WS message for session {workflow_state.session_id}: {msg}")
+                sess_id = workflow_state.session_id
+
+                def _do_send():
+                    loop.create_task(ws_mgr.send(sess_id, msg))
+
                 try:
-                    asyncio.create_task(ws_mgr.send(workflow_state.session_id, msg))
+                    asyncio.create_task(ws_mgr.send(sess_id, msg))
                 except RuntimeError:
-                    loop = asyncio.get_event_loop()
-                    loop.create_task(ws_mgr.send(workflow_state.session_id, msg))
+                    loop.call_soon_threadsafe(_do_send)
             except Exception as e:
                 log.warning(f"Failed to publish WS message: {e}")
         except Exception as e:

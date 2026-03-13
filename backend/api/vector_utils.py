@@ -15,23 +15,12 @@ def create_vector_azure_ada(
 ) -> bool:
     try:
         log.info(f"Creating vector embeddings for user story ID: {user_story_id}")
-        config_paths = [
-            os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                "config",
-                "app.setting.json",
-            ),
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                log.info(f"Loading configuration from: {path}")
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        try:
+            from postgresDB.fetch_config import get_app_config_safe
+            config = get_app_config_safe()
+        except Exception as e:
+            log.error(f"Could not load configuration: {e}")
+            config = None
         if not config:
             log.error("Could not find configuration file")
             return False

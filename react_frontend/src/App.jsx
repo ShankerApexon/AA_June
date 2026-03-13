@@ -33,12 +33,31 @@ function App() {
     checkAuth()
   }, [])
 
-  const checkAuth = async () => {
-    try {
-      const response = await apiService.checkAuth()
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setAuthenticated(false)
+      localStorage.removeItem('username')
+      localStorage.removeItem('userRole')
+      localStorage.removeItem('assurealpha_token')
+    }
+    window.addEventListener('auth:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('auth:unauthorized', onUnauthorized)
+  }, [])
 
+  const checkAuth = async () => {
+    const timeout = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Auth check timeout')), 30000)
+    )
+    try {
+      const response = await Promise.race([
+        apiService.checkAuth(),
+        timeout,
+      ])
       if (response && response.authenticated === true) {
         setAuthenticated(true)
+        if (response.access_token) {
+          localStorage.setItem('assurealpha_token', response.access_token)
+        }
         if (response.username) {
           localStorage.setItem('username', response.username)
         }
@@ -50,12 +69,14 @@ function App() {
         setAuthenticated(false)
         localStorage.removeItem('username')
         localStorage.removeItem('userRole')
+        localStorage.removeItem('assurealpha_token')
       }
     } catch (error) {
       console.error('Auth check failed:', error)
       setAuthenticated(false)
       localStorage.removeItem('username')
       localStorage.removeItem('userRole')
+      localStorage.removeItem('assurealpha_token')
     } finally {
       setLoading(false)
     }
@@ -66,6 +87,9 @@ function App() {
       const response = await apiService.login(username, password)
       if (response.success) {
         setAuthenticated(true)
+        if (response.access_token) {
+          localStorage.setItem('assurealpha_token', response.access_token)
+        }
         localStorage.setItem('username', response.username)
         if (response.role) {
           setUserRole(response.role)
@@ -87,8 +111,10 @@ function App() {
       setUserRole('user')
       localStorage.removeItem('username')
       localStorage.removeItem('userRole')
+      localStorage.removeItem('assurealpha_token')
     } catch (error) {
       console.error('Logout failed:', error)
+      localStorage.removeItem('assurealpha_token')
     }
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { API_BASE_URL } from '../config';
+import { apiService } from '../services/api';
 
 const ChatbotWidget = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -122,23 +122,7 @@ const ChatbotWidget = () => {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/chatbot/ask`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ query: userMsg.content }),
-        });
-
-        if (!response.ok) {
-          if (response.status >= 500 && attempt < maxRetries) {
-            await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
-            continue;
-          }
-          throw new Error(`Server error: ${response.status}`);
-        }
-
-        const data = await response.json();
+        const data = await apiService.chatbotAsk(userMsg.content);
 
         const botMsg = {
           role: 'assistant',
@@ -152,7 +136,8 @@ const ChatbotWidget = () => {
         return;
       } catch (error) {
         lastError = error;
-        if (attempt < maxRetries && (error.message.includes('fetch') || error.message.includes('network') || error.message.includes('500'))) {
+        const status = error?.response?.status;
+        if (attempt < maxRetries && (status >= 500 || error.message?.includes('fetch') || error.message?.includes('network'))) {
           await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
           continue;
         }

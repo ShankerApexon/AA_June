@@ -82,24 +82,64 @@ def writeJson(filename, content):
     return status
 
 
-# ===== Configuration Loading - PostgreSQL (Primary) =====
 configuration = APP_CONFIG
-log.info("Configuration loaded from PostgreSQL database successfully.")
 
-# BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# configFile = os.path.join(BASE_DIR, "config", "app.setting.json")
-# configuration = readJson(configFile)
+def _cfg(*key_paths):
+    for path in key_paths:
+        keys = path.split(".")
+        v = configuration
+        for k in keys:
+            v = v.get(k) if isinstance(v, dict) else None
+            if v is None:
+                break
+        if v is not None:
+            return v
+    return None
 
-openai.api_type = configuration["Openai"]["API_Type"]
-openai.api_base = configuration["Openai"]["API_Base"]
-openai.api_key = configuration["Openai"]["API_Key"]
-openai.api_version = configuration["Openai"]["API_Version"]
-AZURE_API_KEY = configuration["Azure"]["AzureApiKey"]
-AZURE_ENDPOINT = configuration["Azure"]["AzureEndpoint"]
-EMBEDDING_MODEL = configuration["Azure"]["EmbeddingModel"]
-SEARCH_SERVICE_NAME = configuration["AzureCognitiveSearch"]["SearchServiceName"]
-SEARCH_ADMIN_KEY = configuration["AzureCognitiveSearch"]["SearchAdminKey"]
-INDEX_NAME = configuration["AzureCognitiveSearch"]["IndexName"]
+
+def _get_openai_engine():
+    return os.getenv("AZURE_OPENAI_ENGINE", "gpt-4-32k")
+
+
+def _get_azure_credentials():
+    api_key = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+    api_base = (os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or "").rstrip("/")
+    api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2023-07-01-preview")
+    return api_key, api_base, api_version
+
+
+def _get_azure_search_config():
+    endpoint = os.getenv("AZURE_SEARCH_ENDPOINT", "").rstrip("/")
+    service_name = ""
+    if endpoint and ".search.windows.net" in endpoint:
+        try:
+            from urllib.parse import urlparse
+            host = urlparse(endpoint).netloc
+            service_name = host.split(".search.windows.net")[0] if host else ""
+        except Exception:
+            service_name = os.getenv("AZURE_SEARCH_SERVICE", "")
+    else:
+        service_name = os.getenv("AZURE_SEARCH_SERVICE", "")
+    return {
+        "endpoint": endpoint,
+        "service_name": service_name,
+        "admin_key": os.getenv("AZURE_SEARCH_ADMIN_KEY", ""),
+        "index_name": os.getenv("AZURE_SEARCH_INDEX", "test_jira"),
+    }
+
+
+openai.api_type = os.getenv("OPENAI_API_TYPE", "azure")
+openai.api_base = os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or ""
+openai.api_key = (os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY") or "")
+if openai.api_key:
+    openai.api_key = str(openai.api_key).strip()
+AZURE_API_KEY = os.getenv("AZURE_API_KEY") or openai.api_key
+AZURE_ENDPOINT = os.getenv("AZURE_ENDPOINT") or os.getenv("AZURE_OPENAI_ENDPOINT") or os.getenv("AZURE_OPENAI_API_BASE") or ""
+EMBEDDING_MODEL = os.getenv("AZURE_EMBEDDING_MODEL", "text-embedding-ada-002")
+_azure_search = _get_azure_search_config()
+SEARCH_SERVICE_NAME = _azure_search["service_name"]
+SEARCH_ADMIN_KEY = _azure_search["admin_key"]
+INDEX_NAME = _azure_search["index_name"]
 
 
 def process_context_urls(context_text: str) -> str:
@@ -553,14 +593,15 @@ def parse_unstructured_text(
     log.info("="*80)
     try:
         if openai.api_type == "azure":
+            api_key, api_base, api_version = _get_azure_credentials()
             try:
                 client = openai.AzureOpenAI(
-                    api_key=openai.api_key,
-                    api_version=openai.api_version,
-                    azure_endpoint=openai.api_base,
+                    api_key=api_key,
+                    api_version=api_version,
+                    azure_endpoint=api_base,
                 )
                 response = client.chat.completions.create(
-                    model=configuration["Openai"]["Engine"],
+                    model=_get_openai_engine(),
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -570,7 +611,7 @@ def parse_unstructured_text(
                     "AzureOpenAI not available, using legacy OpenAI configuration"
                 )
                 response = openai.ChatCompletion.create(
-                    engine=configuration["Openai"]["Engine"],
+                    engine=_get_openai_engine(),
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -1479,17 +1520,19 @@ def generate_test_cases_with_retry(
     context = fetch_document_from_azure_by_context(context_content)
     if openai.api_type == "azure":
         try:
+            api_key, api_base, api_version = _get_azure_credentials()
             client = openai.AzureOpenAI(
-                api_key=openai.api_key,
-                api_version=openai.api_version,
-                azure_endpoint=openai.api_base,
+                api_key=api_key,
+                api_version=api_version,
+                azure_endpoint=api_base,
             )
         except AttributeError:
             log.warning("AzureOpenAI not available, using legacy OpenAI configuration")
             client = None
     else:
         try:
-            client = openai.OpenAI(api_key=openai.api_key)
+            api_key, _, _ = _get_azure_credentials()
+            client = openai.OpenAI(api_key=api_key or openai.api_key)
         except AttributeError:
             log.warning(
                 "OpenAI client not available, using legacy OpenAI configuration"
@@ -1501,7 +1544,7 @@ def generate_test_cases_with_retry(
         positive_prompt = f"\nGenerate 2-3 detailed positive test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Happy path scenarios\n- Valid user actions\n- Successful workflows\n- Proper data handling\n- UI interactions\n- Navigation flows\n- Search functionality\n- Filtering and sorting\n- CRUD operations\n\nGenerate test cases that cover:\n1. Admin configuration scenarios\n2. Buyer user navigation scenarios  \n3. Search and filtering scenarios\n4. Record management scenarios\n5. UI interaction scenarios\n6. Data validation scenarios\n7. Workflow completion scenarios\n8. Integration scenarios\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_positive = client.chat.completions.create(
-                model=configuration["Openai"]["Engine"],
+                model=_get_openai_engine(),
                 messages=[{"role": "user", "content": positive_prompt}],
                 max_tokens=8000,
                 temperature=0.2,
@@ -1520,7 +1563,7 @@ def generate_test_cases_with_retry(
         negative_prompt = f"\nGenerate 2-3 detailed negative test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Invalid inputs\n- Error conditions\n- Permission violations\n- Missing required fields\n- Invalid data formats\n- Boundary conditions\n- Unauthorized access\n- System errors\n- Network failures\n\nGenerate test cases that cover:\n1. Invalid configuration scenarios\n2. Permission denied scenarios\n3. Invalid search queries\n4. Missing required settings\n5. Invalid navigation attempts\n6. Data validation failures\n7. System error scenarios\n8. Edge case failures\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_negative = client.chat.completions.create(
-                model=configuration["Openai"]["Engine"],
+                model=_get_openai_engine(),
                 messages=[{"role": "user", "content": negative_prompt}],
                 max_tokens=8000,
                 temperature=0.2,
@@ -1537,7 +1580,7 @@ def generate_test_cases_with_retry(
         edge_prompt = f"\nGenerate 2-3 detailed edge case test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Boundary conditions\n- Large data sets\n- Concurrent operations\n- Performance scenarios\n- Memory constraints\n- Timeout scenarios\n- Empty states\n- Maximum limits\n- Special characters\n- Unicode handling\n\nGenerate test cases that cover:\n1. Large number of navigation items\n2. Concurrent user access\n3. Performance with large datasets\n4. Memory usage scenarios\n5. Timeout handling\n6. Empty configuration scenarios\n7. Maximum field limits\n8. Special character handling\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_edge = client.chat.completions.create(
-                model=configuration["Openai"]["Engine"],
+                model=_get_openai_engine(),
                 messages=[{"role": "user", "content": edge_prompt}],
                 max_tokens=8000,
                 temperature=0.2,
@@ -1554,7 +1597,7 @@ def generate_test_cases_with_retry(
         security_prompt = f"\nGenerate 3-5 detailed security test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Authentication bypass\n- Authorization violations\n- Input validation\n- SQL injection\n- XSS attacks\n- CSRF protection\n- Data exposure\n- Session management\n- Access control\n\nGenerate test cases that cover:\n1. Unauthorized access attempts\n2. Input validation bypass\n3. Privilege escalation\n4. Data exposure scenarios\n5. Session hijacking attempts\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_security = client.chat.completions.create(
-                model=configuration["Openai"]["Engine"],
+                model=_get_openai_engine(),
                 messages=[{"role": "user", "content": security_prompt}],
                 max_tokens=6000,
                 temperature=0.2,
@@ -1766,15 +1809,16 @@ def call_openai_with_retry(prompt, max_retries=5):
     for attempt in range(max_retries):
         try:
             if openai.api_type == "azure":
+                api_key, api_base, api_version = _get_azure_credentials()
                 try:
                     client = openai.AzureOpenAI(
-                        api_key=openai.api_key,
-                        api_version=openai.api_version,
-                        azure_endpoint=openai.api_base,
+                        api_key=api_key,
+                        api_version=api_version,
+                        azure_endpoint=api_base,
                         max_retries=0,
                     )
                     response = client.chat.completions.create(
-                        model=configuration["Openai"]["Engine"],
+                        model=_get_openai_engine(),
                         messages=[{"role": "user", "content": prompt}],
                         max_tokens=3000,
                         temperature=0.5,
@@ -1784,7 +1828,7 @@ def call_openai_with_retry(prompt, max_retries=5):
                         "AzureOpenAI not available, using legacy OpenAI configuration"
                     )
                     response = openai.ChatCompletion.create(
-                        engine=configuration["Openai"]["Engine"],
+                        engine=_get_openai_engine(),
                         messages=[{"role": "user", "content": prompt}],
                         max_tokens=3000,
                         temperature=0.5,
@@ -2258,10 +2302,11 @@ def generate_embeddings(text):
     try:
         if openai.api_type == "azure":
             try:
+                api_key, api_base, api_version = _get_azure_credentials()
                 client = openai.AzureOpenAI(
-                    api_key=openai.api_key,
-                    api_version=openai.api_version,
-                    azure_endpoint=openai.api_base,
+                    api_key=api_key,
+                    api_version=api_version,
+                    azure_endpoint=api_base,
                 )
                 response = client.embeddings.create(input=text, model=EMBEDDING_MODEL)
             except AttributeError:
@@ -2271,7 +2316,8 @@ def generate_embeddings(text):
                 response = openai.Embedding.create(input=text, model=EMBEDDING_MODEL)
         else:
             try:
-                client = openai.OpenAI(api_key=openai.api_key)
+                api_key, _, _ = _get_azure_credentials()
+                client = openai.OpenAI(api_key=api_key or openai.api_key)
                 response = client.embeddings.create(
                     input=text, model="text-embedding-ada-002"
                 )
@@ -4351,8 +4397,8 @@ def analyze_similarities_across_index(index_name, threshold=0.85):
         from azure.search.documents import SearchClient
 
         try:
-            with open("config/app.setting.json", "r") as f:
-                config_data = json.load(f)
+            from postgresDB.fetch_config import get_app_config_safe
+            config_data = get_app_config_safe()
         except Exception as e:
             log.error(f"Error reading Azure config: {e}")
             config_data = {}
@@ -5313,8 +5359,8 @@ def analyze_similarities_across_index(index_name, threshold=0.85):
 
 def get_azure_config():
     try:
-        with open("config/app.setting.json", "r") as f:
-            config_data = json.load(f)
+        from postgresDB.fetch_config import get_app_config_safe
+        config_data = get_app_config_safe()
         azure_search_config = config_data.get("AzureCognitiveSearch", {})
         return {
             "search_service": azure_search_config.get(
@@ -6566,21 +6612,8 @@ def extract_images_from_pdf(file_bytes: bytes) -> list:
 
 def load_config():
     try:
-        BASE_DIR = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        )
-        config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-        if not config_path:
-            print(
-                f"[WARNING] Config file not found at {config_path}, returning empty dict."
-            )
-            return {}
-        with open(config_path, "r", encoding="utf-8") as f:
-            config = json.load(f)
-            return config
-    except json.JSONDecodeError as e:
-        print(f"[WARNING] Failed to parse JSON in config file: {e}")
-        return {}
+        from postgresDB.fetch_config import get_app_config_safe
+        return get_app_config_safe()
     except Exception as e:
         print(f"[WARNING] Failed to load config: {e}")
         return {}
@@ -6597,13 +6630,14 @@ def parse_image_requirements_text(
     try:
         if openai.api_type == "azure":
             try:
+                api_key, api_base, api_version = _get_azure_credentials()
                 client = openai.AzureOpenAI(
-                    api_key=openai.api_key,
-                    api_version=openai.api_version,
-                    azure_endpoint=openai.api_base,
+                    api_key=api_key,
+                    api_version=api_version,
+                    azure_endpoint=api_base,
                 )
                 response = client.chat.completions.create(
-                    model="gpt-4-32k",
+                    model=_get_openai_engine(),
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -6613,16 +6647,17 @@ def parse_image_requirements_text(
                     "AzureOpenAI not available, using legacy OpenAI configuration"
                 )
                 response = openai.ChatCompletion.create(
-                    model="gpt-4-32k",
+                    engine=_get_openai_engine(),
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
                 )
         else:
             try:
-                client = openai.OpenAI(api_key=openai.api_key)
+                api_key, _, _ = _get_azure_credentials()
+                client = openai.OpenAI(api_key=api_key or openai.api_key)
                 response = client.chat.completions.create(
-                    model="gpt-4-32k",
+                    model=_get_openai_engine(),
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -6632,7 +6667,7 @@ def parse_image_requirements_text(
                     "OpenAI client not available, using legacy OpenAI configuration"
                 )
                 response = openai.ChatCompletion.create(
-                    model="gpt-4-32k",
+                    model=_get_openai_engine(),
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -6649,21 +6684,15 @@ def parse_image_requirements_text(
 
 
 def parse_image_with_azure(image_bytes: bytes, context_content: str):
-    config = load_config()
-    api_key = config.get("Openai", {}).get("API_Key")
-    azure_endpoint = config.get("Openai", {}).get("API_Base")
-    api_version = config.get("Openai", {}).get("API_Version")
-    model_name = config.get("Openai_Settings", {}).get("openai_model", "gpt-4-32k")
-    deployment_name = config.get("Openai_Settings", {}).get(
-        "deployment_name", "gpt-4-32k"
-    )
+    api_key, azure_endpoint, api_version = _get_azure_credentials()
+    deployment_name = _get_openai_engine()
     client = AzureOpenAI(
         api_key=api_key, api_version=api_version, azure_endpoint=azure_endpoint
     )
     b64_img = base64.b64encode(image_bytes).decode("utf-8")
     prompt = f"\n    You are a business analyst. Extract requirements, user stories, and test cases from this image.\n    Context: {context_content}\n    Respond in JSON format.\n    "
     response = client.chat.completions.create(
-        model=model_name,
+        model=deployment_name,
         messages=[
             {
                 "role": "user",

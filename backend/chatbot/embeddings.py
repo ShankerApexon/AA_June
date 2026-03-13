@@ -9,7 +9,6 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 import numpy as np
-from config.config_file import configuration
 from openai import AzureOpenAI, OpenAI
 
 VECTOR_STORAGE_PATH = os.path.join(
@@ -30,30 +29,22 @@ class CodebaseEmbedder:
         self._load_index()
 
     def _init_client(self):
-        azure_config = configuration.get("Azure", {})
-        openai_config = configuration.get("Openai", {})
-        if azure_config.get("AzureEndpoint") and azure_config.get("AzureApiKey"):
+        api_key = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("AZURE_API_KEY")
+        api_base = (os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or os.getenv("AZURE_ENDPOINT") or "").rstrip("/")
+        api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2023-07-01-preview")
+        if api_key and api_base:
             return AzureOpenAI(
-                api_key=azure_config.get("AzureApiKey"),
-                api_version=openai_config.get("API_Version", "2023-05-15"),
-                azure_endpoint=azure_config.get("AzureEndpoint"),
+                api_key=api_key,
+                api_version=api_version,
+                azure_endpoint=api_base,
             )
-        if openai_config.get("API_Type") == "azure":
-            return AzureOpenAI(
-                api_key=openai_config.get("API_Key"),
-                api_version=openai_config.get("API_Version"),
-                azure_endpoint=openai_config.get("API_Base"),
-            )
-        else:
-            return OpenAI(api_key=openai_config.get("API_Key"))
+        return OpenAI(api_key=api_key or "")
 
     def _get_embedding(self, text: str) -> List[float]:
         if self.client is None:
             return []
         try:
-            model = configuration.get("Azure", {}).get(
-                "EmbeddingModel", "text-embedding-ada-002"
-            )
+            model = os.getenv("AZURE_EMBEDDING_MODEL", "text-embedding-ada-002")
             response = self.client.embeddings.create(input=text, model=model)
             return response.data[0].embedding
         except Exception as e:

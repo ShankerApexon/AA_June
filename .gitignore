@@ -128,3 +128,4 @@ data*
 
 /mcp-playwright-service/
 /backend/services/generated_artifacts/
+.env

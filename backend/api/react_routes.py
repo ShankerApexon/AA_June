@@ -39,6 +39,7 @@ from models.base import *
 from pydantic import BaseModel
 from services.metrics_service import track_test_case_generation, track_script_generation
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
+from utils.jwt_auth import create_token, verify_token
 from fastapi import APIRouter, HTTPException
  
 
@@ -655,7 +656,7 @@ async def react_login(request: ReactLoginRequest, response: Response):
         
         user_role = auth_result.get("role", "user") if isinstance(auth_result, dict) else "user"
         user_email = auth_result.get("email", "") if isinstance(auth_result, dict) else ""
-        
+        access_token = create_token(request.username)
         session_id = str(uuid4())
         sessions[session_id] = {
             "username": request.username,
@@ -674,6 +675,7 @@ async def react_login(request: ReactLoginRequest, response: Response):
         return {
             "success": True,
             "message": "Login successful",
+            "access_token": access_token,
             "session_id": session_id,
             "username": request.username,
             "role": user_role,
@@ -723,23 +725,63 @@ async def react_log(request: dict):
 @router.get("/check-auth")
 async def react_check_auth(request: Request):
     try:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header[7:].strip()
+            username = verify_token(token)
+            if username:
+                try:
+                    auth_system = get_auth_system()
+                    users = auth_system.list_users()
+                    user = next((u for u in users if u.get("username") == username), None)
+                    role = user.get("role", "user") if user else "user"
+                except Exception:
+                    role = "user"
+                access_token = create_token(username)
+                return {
+                    "authenticated": True,
+                    "username": username,
+                    "role": role,
+                    "access_token": access_token,
+                }
         session_id = request.cookies.get("session_id") or request.headers.get(
             "X-Session-ID"
         )
         if session_id and session_id in sessions:
             session = sessions[session_id]
             if session.get("authenticated"):
+                username = session.get("username")
+                access_token = create_token(username)
                 return {
                     "authenticated": True,
-                    "username": session.get("username"),
+                    "username": username,
                     "role": session.get("role", "user"),
                     "session_id": session_id,
+                    "access_token": access_token,
                 }
         return {"authenticated": False}
     except Exception as e:
         log = putlog("ReactAuth")
         log.error(f"Auth check error: {e}")
         return {"authenticated": False}
+
+
+@router.get("/azure-config-check")
+async def azure_config_check():
+    try:
+        from api.app_utils import _get_azure_credentials, _get_openai_engine
+        api_key, api_base, api_version = _get_azure_credentials()
+        engine = _get_openai_engine()
+        return {
+            "endpoint": api_base[:50] + "..." if api_base and len(api_base) > 50 else api_base or "(empty)",
+            "endpoint_set": bool(api_base),
+            "key_set": bool(api_key),
+            "key_length": len(api_key) if api_key else 0,
+            "engine": engine,
+            "api_version": api_version,
+        }
+    except Exception as e:
+        return {"error": str(e)}
 
 
 class CreateUserRequest(BaseModel):
@@ -756,11 +798,12 @@ class UpdateUserRequest(BaseModel):
 
 
 def get_current_user(request: Request):
-    session_id = request.cookies.get("session_id") or request.headers.get("X-Session-ID")
-    if session_id and session_id in sessions:
-        session = sessions[session_id]
-        if session.get("authenticated"):
-            return session.get("username")
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        username = verify_token(token)
+        if username:
+            return username
     return None
 
 
@@ -934,11 +977,19 @@ async def react_generate_from_paste(request: ReactGenerateFromPasteRequest, raw_
             model_type=backend_request.model_type,
             model_params=backend_request.model_params,
         )
+        if isinstance(user_story, dict) and user_story.get("error"):
+            raise HTTPException(
+                status_code=502,
+                detail=f"AI service error: {user_story['error']}"
+            )
         unique_id = fetch_user_story_id(test_case)
         if not unique_id:
             unique_id = fetch_user_story_id(user_story)
         if not unique_id:
-            raise HTTPException(status_code=500, detail="Failed to generate unique ID")
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to generate test cases. Check Azure OpenAI API key and endpoint in .env (AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT)."
+            )
         jsonfiles_dir = os.path.join(
             os.path.dirname(os.path.dirname(__file__)), "jsonfiles"
         )
@@ -2107,11 +2158,10 @@ async def react_coverage_analysis(
             from azure.core.credentials import AzureKeyCredential
             from azure.search.documents import SearchClient
 
-            configFile = os.path.join(BASE_DIR, "config", "app.setting.json")
-            configuration = readJson(configFile)
-            azure_search_config = configuration.get("AzureCognitiveSearch", {})
-            search_service = azure_search_config.get("SearchServiceName", "")
-            api_key = azure_search_config.get("SearchAdminKey", "")
+            from api.app_utils import _get_azure_search_config
+            asc = _get_azure_search_config()
+            search_service = asc["service_name"]
+            api_key = asc["admin_key"]
             if not search_service or not api_key:
                 raise HTTPException(
                     status_code=500, detail="Azure Search configuration not found"
@@ -3683,22 +3733,14 @@ async def react_get_system_settings():
     try:
         import json
 
-        config_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-            "config",
-            "app.setting.json",
-        )
-        if os.path.exists(config_path):
-            with open(config_path, "r", encoding="utf-8") as f:
-                config = json.load(f)
-            return {
-                "script_Authoring": config.get("script_Authoring", {}),
-                "Deployment": config.get("Deployment", {}),
-                "storage_provider": config.get("storage_provider", "azure"),
-                "settings": {"script_Authoring": config.get("script_Authoring", {})},
-            }
-        else:
-            return {"settings": {}, "script_Authoring": {"Url": ""}}
+        from postgresDB.fetch_config import get_app_config_safe
+        config = get_app_config_safe() or {}
+        return {
+            "script_Authoring": config.get("script_Authoring", {}),
+            "Deployment": config.get("Deployment", {}),
+            "storage_provider": config.get("storage_provider", "azure"),
+            "settings": {"script_Authoring": config.get("script_Authoring", {})},
+        }
     except Exception as e:
         log = putlog("SystemSettings")
         log.error(f"Error loading system settings: {e}", exc_info=True)
@@ -5171,18 +5213,10 @@ def check_index_structure(index_name: str):
         BASE_DIR = os.path.dirname(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         )
-        config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-        try:
-            with open(config_path, "r") as f:
-                config_data = json.load(f)
-        except Exception as e:
-            legacy_log.error(f"Error reading Azure config: {e}")
-            config_data = {}
-        azure_search_config = config_data.get("AzureCognitiveSearch", {})
-        search_service = azure_search_config.get(
-            "SearchServiceName", "marriottpocsearchservice"
-        )
-        api_key = azure_search_config.get("SearchAdminKey", "")
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        search_service = asc["service_name"]
+        api_key = asc["admin_key"]
         if not search_service or not api_key:
             raise HTTPException(status_code=500, detail="Azure configuration not found")
         endpoint = f"https://{search_service}.search.windows.net"
@@ -5231,18 +5265,10 @@ def get_available_indices():
         from azure.core.credentials import AzureKeyCredential
         from azure.search.documents.indexes import SearchIndexClient
 
-        configFile = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-            "config",
-            "app.setting.json",
-        )
-        configuration = readJson(configFile)
-        azure_search_service_name = configuration.get("AzureCognitiveSearch", {}).get(
-            "SearchServiceName", ""
-        )
-        azure_search_api_key = configuration.get("AzureCognitiveSearch", {}).get(
-            "SearchAdminKey", ""
-        )
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        azure_search_service_name = asc["service_name"]
+        azure_search_api_key = asc["admin_key"]
         azure_search_endpoint = (
             f"https://{azure_search_service_name}.search.windows.net"
         )
@@ -5296,17 +5322,10 @@ def debug_index(index_name: str):
         BASE_DIR = os.path.dirname(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         )
-        config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-        try:
-            with open(config_path, "r") as f:
-                config_data = json.load(f)
-        except Exception as e:
-            return {"error": f"Error reading Azure config: {e}"}
-        azure_search_config = config_data.get("AzureCognitiveSearch", {})
-        search_service = azure_search_config.get(
-            "SearchServiceName", "marriottpocsearchservice"
-        )
-        api_key = azure_search_config.get("SearchAdminKey", "")
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        search_service = asc["service_name"]
+        api_key = asc["admin_key"]
         if not search_service or not api_key:
             return {"error": "Azure configuration not found"}
         endpoint = f"https://{search_service}.search.windows.net"
@@ -5365,17 +5384,10 @@ def debug_user_story(index_name: str, user_story_id: str):
         BASE_DIR = os.path.dirname(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         )
-        config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-        try:
-            with open(config_path, "r") as f:
-                config_data = json.load(f)
-        except Exception as e:
-            return {"error": f"Error reading Azure config: {e}"}
-        azure_search_config = config_data.get("AzureCognitiveSearch", {})
-        search_service = azure_search_config.get(
-            "SearchServiceName", "marriottpocsearchservice"
-        )
-        api_key = azure_search_config.get("SearchAdminKey", "")
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        search_service = asc["service_name"]
+        api_key = asc["admin_key"]
         if not search_service or not api_key:
             return {"error": "Azure configuration not found"}
         endpoint = f"https://{search_service}.search.windows.net"
@@ -5485,17 +5497,10 @@ def test_case_count_analysis(index_name: str):
         BASE_DIR = os.path.dirname(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         )
-        config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-        try:
-            with open(config_path, "r") as f:
-                config_data = json.load(f)
-        except Exception as e:
-            return {"error": f"Error reading Azure config: {e}"}
-        azure_search_config = config_data.get("AzureCognitiveSearch", {})
-        search_service = azure_search_config.get(
-            "SearchServiceName", "marriottpocsearchservice"
-        )
-        api_key = azure_search_config.get("SearchAdminKey", "")
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        search_service = asc["service_name"]
+        api_key = asc["admin_key"]
         if not search_service or not api_key:
             return {"error": "Azure configuration not found"}
         endpoint = f"https://{search_service}.search.windows.net"
@@ -5540,18 +5545,10 @@ def debug_qtm_tc_26957(index_name: str):
         BASE_DIR = os.path.dirname(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         )
-        config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-        try:
-            with open(config_path, "r") as f:
-                config_data = json.load(f)
-        except Exception as e:
-            legacy_log.error(f"Error reading Azure config: {e}")
-            return {"error": "Azure configuration not found"}
-        azure_search_config = config_data.get("AzureCognitiveSearch", {})
-        search_service = azure_search_config.get(
-            "SearchServiceName", "marriottpocsearchservice"
-        )
-        api_key = azure_search_config.get("SearchAdminKey", "")
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        search_service = asc["service_name"]
+        api_key = asc["admin_key"]
         if not search_service or not api_key:
             return {"error": "Azure configuration not found"}
         endpoint = f"https://{search_service}.search.windows.net"
@@ -6353,18 +6350,10 @@ def get_documents_from_index(index_name: str) -> List[Dict]:
         from azure.core.credentials import AzureKeyCredential
         from azure.search.documents import SearchClient
 
-        configFile = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-            "config",
-            "app.setting.json",
-        )
-        configuration = readJson(configFile)
-        azure_search_service_name = configuration.get("AzureCognitiveSearch", {}).get(
-            "SearchServiceName", ""
-        )
-        azure_search_api_key = configuration.get("AzureCognitiveSearch", {}).get(
-            "SearchAdminKey", ""
-        )
+        from api.app_utils import _get_azure_search_config
+        asc = _get_azure_search_config()
+        azure_search_service_name = asc["service_name"]
+        azure_search_api_key = asc["admin_key"]
         azure_search_endpoint = (
             f"https://{azure_search_service_name}.search.windows.net"
         )
@@ -7236,11 +7225,10 @@ def search_vectors(request: dict):
             from azure.core.credentials import AzureKeyCredential
             from azure.search.documents import SearchClient
 
-            configFile = os.path.join(BASE_DIR, "config", "app.setting.json")
-            configuration = readJson(configFile)
-            azure_search_config = configuration.get("AzureCognitiveSearch", {})
-            search_service = azure_search_config.get("SearchServiceName", "")
-            api_key = azure_search_config.get("SearchAdminKey", "")
+            from api.app_utils import _get_azure_search_config
+            asc = _get_azure_search_config()
+            search_service = asc["service_name"]
+            api_key = asc["admin_key"]
             if not search_service or not api_key:
                 if all_test_cases:
                     return {
@@ -7400,20 +7388,11 @@ def test_aws_connection():
 
         from connectors.aws_bedrock_embedding import test_aws_bedrock_embedding
         from connectors.aws_opensearch_vector import test_aws_opensearch_vector
+        from postgresDB.fetch_config import get_app_config_safe
 
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        config = get_app_config_safe()
         if not config:
-            return {"success": False, "message": "Configuration file not found"}
+            return {"success": False, "message": "Configuration not found"}
         aws_config = config.get("AWS", {})
         bedrock_config = config.get("AWSBedrock", {})
         opensearch_config = config.get("AWSOpenSearch", {})
@@ -7465,42 +7444,34 @@ def test_azure_connection():
         from azure.core.credentials import AzureKeyCredential
         from azure.search.documents.indexes import SearchIndexClient
 
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
-        if not config:
-            return {"success": False, "message": "Configuration file not found"}
-        azure_config = config.get("AzureCognitiveSearch", {})
-        openai_config = config.get("Openai", {})
-        endpoint = azure_config.get("SearchServiceEndpoint")
-        if not endpoint:
-            service_name = azure_config.get("SearchServiceName")
-            endpoint = f"https://{service_name}.search.windows.net"
-        key = azure_config.get("SearchAdminKey")
-        index_name = azure_config.get("IndexName")
+        from api.app_utils import _get_azure_search_config, _get_azure_credentials
+        asc = _get_azure_search_config()
+        endpoint = asc["endpoint"] or f"https://{asc['service_name']}.search.windows.net"
+        key = asc["admin_key"]
         results = {"azure_search": False, "openai": False}
         try:
-            credential = AzureKeyCredential(key)
-            client = SearchIndexClient(endpoint=endpoint, credential=credential)
-            indexes = list(client.list_indexes())
-            results["azure_search"] = True
+            if key and endpoint:
+                credential = AzureKeyCredential(key)
+                client = SearchIndexClient(endpoint=endpoint, credential=credential)
+                indexes = list(client.list_indexes())
+                results["azure_search"] = True
         except Exception as e:
             legacy_log.error(f"Azure Search connection test failed: {e}")
         try:
-            import openai
-
-            openai.api_key = openai_config.get("API_Key")
-            openai.api_base = openai_config.get("API_Base")
-            openai.api_version = openai_config.get("API_Version")
-            results["openai"] = True
+            api_key, api_base, api_version = _get_azure_credentials()
+            if api_key and api_base:
+                from openai import AzureOpenAI
+                client = AzureOpenAI(
+                    api_key=api_key,
+                    api_version=api_version,
+                    azure_endpoint=api_base,
+                )
+                client.chat.completions.create(
+                    model=os.getenv("AZURE_OPENAI_ENGINE", "gpt-4-32k"),
+                    messages=[{"role": "user", "content": "Hi"}],
+                    max_tokens=5,
+                )
+                results["openai"] = True
         except Exception as e:
             legacy_log.error(f"OpenAI connection test failed: {e}")
         overall_success = results["azure_search"] and results["openai"]
@@ -7520,17 +7491,8 @@ def get_system_settings():
         import json
         import os
 
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        from postgresDB.fetch_config import get_app_config_safe
+        config = get_app_config_safe()
         if not config:
             return {
                 "storage_provider": "azure",
@@ -7557,22 +7519,10 @@ def get_system_settings():
 @legacy_router.post("/system-settings")
 def save_system_settings(request: dict):
     try:
-        import json
-        import os
+        from postgresDB.fetch_config import get_app_config_safe
+        from postgresDB.write_config import upsert_app_config
 
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        config_path = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                config_path = path
-                break
+        config = get_app_config_safe()
         if not config:
             config = {
                 "Openai": {"API_Key": "", "API_Base": "", "API_Version": ""},
@@ -7589,15 +7539,9 @@ def save_system_settings(request: dict):
                     "OpenSearchIndex": "test-cases-vector1",
                 },
             }
-            BASE_DIR = os.path.dirname(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            )
-            config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-            os.makedirs(os.path.dirname(config_path), exist_ok=True)
         for key, value in request.items():
             config[key] = value
-        with open(config_path, "w") as f:
-            json.dump(config, f, indent=2)
+        upsert_app_config(config)
         return {"message": "Settings saved successfully"}
     except Exception as e:
         legacy_log.error(f"Error saving system settings: {str(e)}")

@@ -1,5 +1,10 @@
 import json
+import os
+import sys
 import time
+
+if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import boto3
 from botocore.exceptions import ClientError
@@ -69,18 +74,16 @@ def wait_for_domain_ready(domain_name, max_wait=600):
 
 def update_config_file(endpoint):
     try:
-        config_file = "config/app.setting.json"
-        with open(config_file, "r") as f:
-            config = json.load(f)
-        if "AWS" in config:
-            config["AWS"]["OpenSearchEndpoint"] = endpoint
-            print(f"📝 Updated OpenSearch endpoint in config: {endpoint}")
-        with open(config_file, "w") as f:
-            json.dump(config, f, indent=2)
-        print("✅ Configuration file updated successfully!")
+        from postgresDB.fetch_config import get_app_config_safe
+        from postgresDB.write_config import upsert_app_config
+        config = get_app_config_safe()
+        if "AWS" not in config:
+            config["AWS"] = {}
+        config["AWS"]["OpenSearchEndpoint"] = endpoint
+        upsert_app_config(config)
         return True
     except Exception as e:
-        print(f"❌ Error updating config file: {e}")
+        print(f"Error updating config: {e}")
         return False
 
 

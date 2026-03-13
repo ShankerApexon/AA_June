@@ -1,8 +1,0 @@
-{
-  "host": "4.240.103.6",
-  "database": "AssureAlpha_UAT",
-  "user": "AssureAlpha_UAT",
-  "password": "admin123",
-  "port": 5432,
-  "schema": "assurealpha"
-}

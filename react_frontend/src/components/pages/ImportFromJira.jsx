@@ -27,14 +27,6 @@ import { sortTestCasesBySubType } from '../../utils/testCaseSorter'
 import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
 
-// === KG imports (3-file setup in the same folder; ensure exact casing) ===
-const getKnowledgeGraphModel = async () => ({ rawGraphContext: '', kgModel: null, counts: { features: 0, userStories: 0, testCases: 0, defects: 0 } })
-const collectCountsFromModel = () => ({ features: 0, userStories: 0, testCases: 0, defects: 0 })
-const flattenTestCasesFromModel = () => []
-const collectDefectsWithLinksFromModel = () => []
-function ToggleButtons() { return null }
-function Collapsible({ children, open }) { return open ? <div>{children}</div> : null }
-
 const extractTextFromAtlassianDoc = (doc) => {
   if (!doc || typeof doc !== 'object') return ''
 
@@ -125,9 +117,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const [generatedStoryIds, setGeneratedStoryIds] = useState(new Set())
   const [createdInJiraStoryIds, setCreatedInJiraStoryIds] = useState(new Set())
   const [savedToIndexKeys, setSavedToIndexKeys] = useState(new Set())
-  // KG query derived from selected Jira story (kept minimal for compatibility)
-  const [jiraKGQuery, setJiraKGQuery] = useState('')
- 
 
   const handleTestCaseEdit = (storyId, index, field, value) => {
     const editKey = `table_${storyId}_${index}`
@@ -453,21 +442,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // ===== Build the Jira-based KG query whenever storyDetails change =====
-  useEffect(() => {
-    if (!storyDetails) {
-      setJiraKGQuery('')
-      return
-    }
-    const parts = []
-    if (storyDetails.Summary) parts.push(storyDetails.Summary)
-    if (storyDetails.Description) parts.push(storyDetails.Description)
-    // You could add Acceptance Criteria, etc., if desired:
-    // if (Array.isArray(storyDetails.AcceptanceCriteria) && storyDetails.AcceptanceCriteria.length) parts.push(storyDetails.AcceptanceCriteria.join('\n'))
-    const q = parts.join('\n\n').trim()
-    setJiraKGQuery(q || selectedStory || '')
-  }, [storyDetails, selectedStory])
-
   const handleGenerate = async () => {
     try {
       if (!selectedStory) {
@@ -494,7 +468,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       const presetDetails = getPresetConfigDetails()
       const testCasesCount = presetDetails.cases.toString()
 
-      // Collect context parts: manual contextualData, uploaded file text if any, and KG result if fetched
+      // Collect context parts: manual contextualData, uploaded file text if any
       const contextParts = []
       if (contextualData && contextualData.trim()) contextParts.push(contextualData.trim())
 
@@ -628,7 +602,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                 if (edits.test_case_description !== undefined) tc.test_case_description = edits.test_case_description
                 if (edits.preconditions !== undefined) tc.preconditions = edits.preconditions
                 if (edits.expected_result !== undefined) tc.expected_result = edits.expected_result
-                if (Edits.test_priority !== undefined) tc.test_priority = edits.test_priority
+                if (edits.test_priority !== undefined) tc.test_priority = edits.test_priority
                 if (edits.test_type !== undefined) tc.test_type = edits.test_type
 
                 if (edits.test_steps !== undefined) {
@@ -900,19 +874,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
-
-  // KG disabled defaults
-  const kgLoading = false
-  const kgFetched = false
-  const kgResult = ''
-  const kgModel = null
-  const kgShow = { epic: false, feature: false, userStory: false, testCase: false, defects: false }
-  const kgCounts = { features: 0, userStories: 0, testCases: 0, defects: 0 }
-  const kgHasData = false
-  const anyToggleOn = false
-  const hasEpic = false
-  const kgTcRows = []
-  const kgDefectRows = []
 
   if (componentError) {
     return (
@@ -1347,7 +1308,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
         {selectedStory && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-            {/* LEFT: Settings + Context + KG */}
+            {/* LEFT: Settings + Context */}
             <div className="lg:col-span-2 space-y-6">
               {/* Settings Card */}
               <div className="bg-white rounded-lg shadow-md p-6">
@@ -1659,297 +1620,6 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                       </div>
                     </div>
                   </div>
-                </div>
-              </div>
-
-              {/* ===== Knowledge Graph (from Jira story) ===== */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center">
-                  </div>
-                </div>
-
-                <button
-                  onClick={fetchKGDataFromJira}
-                  disabled={kgLoading || !jiraKGQuery}
-                  className="w-full bg-purple-200 hover:bg-purple-300 text-purple-800 px-6 py-3 rounded-lg font-medium transition-all flex items-center justify-center disabled:opacity-50"
-                >
-                  {kgLoading ? (
-                    <>
-                      <Loader className="animate-spin h-5 w-5 mr-2" />
-                      Fetching Additional Context...
-                    </>
-                  ) : (
-                    'Additional Context from Knowledge Graph'
-                  )}
-                </button>
-
-                <div className="mt-4">
-                  {kgFetched && !kgLoading && !kgHasData && (
-  <div className="text-sm text-gray-600">No Additional context present for the available input.</div>
-)}
-
-                  {kgHasData && (
-                    <>
-                      <ToggleButtons
-                        show={kgShow}
-                        setShow={setKgShow}
-                        counts={kgCounts}
-                        hasEpic={Boolean(kgModel?.epic?.title)}
-                      />
-
-                      {anyToggleOn && (
-                        <div className="mb-3 text-sm text-gray-700">
-                          {kgCounts.features > 0 && (
-                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                              <span className="font-medium">Features:</span>
-                              <span className="font-bold">{kgCounts.features}</span>
-                            </span>
-                          )}
-                          {kgCounts.userStories > 0 && (
-                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                              <span className="font-medium">User Stories:</span>
-                              <span className="font-bold">{kgCounts.userStories}</span>
-                            </span>
-                          )}
-                          {kgCounts.testCases > 0 && (
-                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded mr-2">
-                              <span className="font-medium">Test Cases:</span>
-                              <span className="font-bold">{kgCounts.testCases}</span>
-                            </span>
-                          )}
-                          {kgCounts.defects > 0 && (
-                            <span className="inline-flex items-center gap-2 bg-blue-100 text-blue-800 px-3 py-1 rounded">
-                              <span className="font-medium">Defects:</span>
-                              <span className="font-bold">{kgCounts.defects}</span>
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {/* EPIC */}
-                      {kgShow.epic && kgModel?.epic?.title && (
-                        <Collapsible
-                          title="Epic"
-                          open={kgShow.epic}
-                          onToggle={() => setKgShow(prev => ({ ...prev, epic: !prev.epic }))}
-                          right={null}
-                        >
-                          <div className="text-gray-800 space-y-1">
-                            <div>
-                              <span className="font-medium">Requirement:</span>{' '}
-                              <span className="text-gray-700">{kgModel.requirement_title}</span>
-                            </div>
-                            <div>
-                              <span className="font-medium">Epic ID:</span> {kgModel.epic.id}
-                            </div>
-                            <div>
-                              <span className="font-medium">Epic Title:</span> {kgModel.epic.title}
-                            </div>
-                            <div>
-                              <span className="font-medium">Description:</span>{' '}
-                              <span className="text-gray-700">{kgModel.epic.description || '—'}</span>
-                            </div>
-                          </div>
-                        </Collapsible>
-                      )}
-
-                      {/* FEATURES */}
-                      {kgCounts.features > 0 && kgShow.feature && (
-                        <Collapsible
-                          title="Features"
-                          open={kgShow.feature}
-                          onToggle={() => setKgShow(prev => ({ ...prev, feature: !prev.feature }))}
-                          right={<span className="text-sm text-gray-600">Total: {kgCounts.features}</span>}
-                        >
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm border border-gray-300 rounded-md">
-                              <thead className="bg-gray-100">
-                                <tr>
-                                  <th className="border px-3 py-2 text-left w-28">Feature ID</th>
-                                  <th className="border px-3 py-2 text-left">Feature Title</th>
-                                  <th className="border px-3 py-2 text-left w-36">User Stories</th>
-                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {(kgModel.epic.features || []).map((f) => {
-                                  const usCount = (f.user_stories || []).length
-                                  const tcCount = (f.user_stories || []).reduce(
-                                    (acc, us) => acc + (us.test_cases || []).length,
-                                    0
-                                  )
-                                  return (
-                                    <tr key={f.id}>
-                                      <td className="border px-3 py-2">{f.id}</td>
-                                      <td className="border px-3 py-2">{f.title}</td>
-                                      <td className="border px-3 py-2">{usCount}</td>
-                                      <td className="border px-3 py-2">{tcCount}</td>
-                                    </tr>
-                                  )
-                                })}
-                                {kgModel.epic.features?.length === 0 && (
-                                  <tr>
-                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
-                                      No features found.
-                                    </td>
-                                  </tr>
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
-                        </Collapsible>
-                      )}
-
-                      {/* USER STORIES */}
-                      {kgCounts.userStories > 0 && kgShow.userStory && (
-                        <Collapsible
-                          title="User Stories"
-                          open={kgShow.userStory}
-                          onToggle={() => setKgShow(prev => ({ ...prev, userStory: !prev.userStory }))}
-                          right={<span className="text-sm text-gray-600">Total: {kgCounts.userStories}</span>}
-                        >
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm border border-gray-300 rounded-md">
-                              <thead className="bg-gray-100">
-                                <tr>
-                                  <th className="border px-3 py-2 text-left w-28">US ID</th>
-                                  <th className="border px-3 py-2 text-left">User Story Title</th>
-                                  <th className="border px-3 py-2 text-left">Feature</th>
-                                  <th className="border px-3 py-2 text-left w-36">Test Cases</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {(kgModel.epic.features || []).flatMap((f) =>
-                                  (f.user_stories || []).map((us) => (
-                                    <tr key={us.id}>
-                                      <td className="border px-3 py-2">{us.id}</td>
-                                      <td className="border px-3 py-2">{us.title}</td>
-                                      <td className="border px-3 py-2">{f.title}</td>
-                                      <td className="border px-3 py-2">{(us.test_cases || []).length}</td>
-                                    </tr>
-                                  ))
-                                )}
-                                {kgCounts.userStories === 0 && (
-                                  <tr>
-                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={4}>
-                                      No user stories found.
-                                    </td>
-                                  </tr>
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
-                        </Collapsible>
-                      )}
-
-                      {/* TEST CASES */}
-                      {kgCounts.testCases > 0 && kgShow.testCase && (
-                        <Collapsible
-                          title="Test Cases (with Steps)"
-                          open={kgShow.testCase}
-                          onToggle={() => setKgShow(prev => ({ ...prev, testCase: !prev.testCase }))}
-                          right={<span className="text-sm text-gray-600">Total: {kgTcRows.length}</span>}
-                        >
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm border border-gray-300 rounded-md">
-                              <thead className="bg-gray-100">
-                                <tr>
-                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                                  <th className="border px-3 py-2 text-left">Title</th>
-                                  <th className="border px-3 py-2 text-left">Description</th>
-                                  <th className="border px-3 py-2 text-left w-24">Priority</th>
-                                  <th className="border px-3 py-2 text-left w-28">Type</th>
-                                  <th className="border px-3 py-2 text-left w-28">Sub-Type</th>
-                                  <th className="border px-3 py-2 text-left w-28">User Story</th>
-                                  <th className="border px-3 py-2 text-left w-28">Feature</th>
-                                  <th className="border px-3 py-2 text-left w-24">Steps</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {kgTcRows.map((r) => (
-                                  <tr key={r.test_case_id}>
-                                    <td className="border px-3 py-2">{r.test_case_id}</td>
-                                    <td className="border px-3 py-2">{r.test_case_title}</td>
-                                    <td className="border px-3 py-2">{r.test_case_description || '—'}</td>
-                                    <td className="border px-3 py-2">{r.priority || '—'}</td>
-                                    <td className="border px-3 py-2">{r.type || '—'}</td>
-                                    <td className="border px-3 py-2">{r.sub_type || '—'}</td>
-                                    <td className="border px-3 py-2">{r.user_story_title}</td>
-                                    <td className="border px-3 py-2">{r.feature_title}</td>
-                                    <td className="border px-3 py-2">
-                                      {r.steps.length > 0 ? (
-                                        <ol className="list-decimal list-inside space-y-1">
-                                          {r.steps.map((s, idx) => (
-                                            <li key={idx}>{s}</li>
-                                          ))}
-                                        </ol>
-                                      ) : (
-                                        <span className="text-gray-500">No steps</span>
-                                      )}
-                                    </td>
-                                  </tr>
-                                ))}
-                                {kgTcRows.length === 0 && (
-                                  <tr>
-                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={9}>
-                                      No test cases found.
-                                    </td>
-                                  </tr>
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
-                        </Collapsible>
-                      )}
-
-                      {/* DEFECTS */}
-                      {kgCounts.defects > 0 && kgShow.defects && (
-                        <Collapsible
-                          title="Defects"
-                          open={kgShow.defects}
-                          onToggle={() => setKgShow(prev => ({ ...prev, defects: !prev.defects }))}
-                          right={<span className="text-sm text-gray-600">Total: {kgDefectRows.length}</span>}
-                        >
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm border border-gray-300 rounded-md">
-                              <thead className="bg-gray-100">
-                                <tr>
-                                  <th className="border px-3 py-2 text-left w-28">Defect ID</th>
-                                  <th className="border px-3 py-2 text-left">Title</th>
-                                  <th className="border px-3 py-2 text-left w-24">Severity</th>
-                                  <th className="border px-3 py-2 text-left w-24">TC ID</th>
-                                  <th className="border px-3 py-2 text-left w-48">Test Case Title</th>
-                                  <th className="border px-3 py-2 text-left w-48">User Story</th>
-                                  <th className="border px-3 py-2 text-left w-48">Feature</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {kgDefectRows.map((d) => (
-                                  <tr key={d.id}>
-                                    <td className="border px-3 py-2">{d.id}</td>
-                                    <td className="border px-3 py-2">{d.title}</td>
-                                    <td className="border px-3 py-2">{d.severity || '—'}</td>
-                                    <td className="border px-3 py-2">{d.linked_tc_id || '—'}</td>
-                                    <td className="border px-3 py-2">{d.linked_tc_title}</td>
-                                    <td className="border px-3 py-2">{d.linked_us_title}</td>
-                                    <td className="border px-3 py-2">{d.linked_feature_title}</td>
-                                  </tr>
-                                ))}
-                                {kgDefectRows.length === 0 && (
-                                  <tr>
-                                    <td className="border px-3 py-2 text-center text-gray-500" colSpan={7}>
-                                      No defects found.
-                                    </td>
-                                  </tr>
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
-                        </Collapsible>
-                      )}
-                    </>
-                  )}
                 </div>
               </div>
             </div>

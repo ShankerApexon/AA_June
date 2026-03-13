@@ -8,8 +8,6 @@ from postgresDB.write_config import upsert_system_settings
 
 class SystemSettingsManager:
     def __init__(self, config_file: str = None):
-        if config_file is None:
-            config_file = os.path.join("config", "system_settings.json")
         self.config_file = config_file
         self.settings = self.load_settings()
 

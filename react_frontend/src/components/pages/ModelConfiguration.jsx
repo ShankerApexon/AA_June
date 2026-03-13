@@ -3,6 +3,10 @@ import React, { useEffect, useState } from 'react'
 import api, { apiService } from '../../services/api'
 
 function ModelConfiguration() {
+  const toNum = (v, fallback = 0.5) => {
+    const n = Number(v)
+    return isNaN(n) ? fallback : n
+  }
   const [defaultConfig, setDefaultConfig] = useState(null)
   const [modules, setModules] = useState([])
   const [moduleConfigs, setModuleConfigs] = useState({})
@@ -50,7 +54,7 @@ function ModelConfiguration() {
         primary_model: response.primary_model || 'gpt-4-32k',
         claude_model_id: response.claude_model_id || '',
         aws_region: response.aws_region || (claudeConfig?.default_region || 'ap-south-1'),
-        temperature: response.temperature !== undefined ? response.temperature : 0.5,
+        temperature: (response.temperature !== undefined && !isNaN(Number(response.temperature))) ? Number(response.temperature) : 0.5,
         max_tokens: response.max_tokens !== undefined ? response.max_tokens : 3000
       })
     } catch (err) {
@@ -590,7 +594,7 @@ function ModelConfiguration() {
                         <div className="space-y-2">
                           <div className="text-center">
                             <span className="text-lg font-semibold text-gray-900">
-                              {(defaultConfig.temperature || 0.5).toFixed(2)}
+                              {toNum(defaultConfig?.temperature).toFixed(2)}
                             </span>
                           </div>
                           <input
@@ -600,9 +604,9 @@ function ModelConfiguration() {
                             step="0.01"
                             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary"
                             style={{
-                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${((defaultConfig.temperature || 0.5) / 1) * 100}%, #e5e7eb ${((defaultConfig.temperature || 0.5) / 1) * 100}%, #e5e7eb 100%)`
+                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${toNum(defaultConfig?.temperature) * 100}%, #e5e7eb ${toNum(defaultConfig?.temperature) * 100}%, #e5e7eb 100%)`
                             }}
-                            value={defaultConfig.temperature || 0.5}
+                            value={toNum(defaultConfig?.temperature)}
                             onChange={(e) => setDefaultConfig({ ...defaultConfig, temperature: parseFloat(e.target.value) })}
                           />
                         </div>
@@ -657,7 +661,7 @@ function ModelConfiguration() {
                         <div className="space-y-2">
                           <div className="text-center">
                             <span className="text-lg font-semibold text-gray-900">
-                              {(defaultConfig.temperature || 0.5).toFixed(2)}
+                              {toNum(defaultConfig?.temperature).toFixed(2)}
                             </span>
                           </div>
                           <input
@@ -667,9 +671,9 @@ function ModelConfiguration() {
                             step="0.01"
                             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary"
                             style={{
-                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${((defaultConfig.temperature || 0.5) / 1) * 100}%, #e5e7eb ${((defaultConfig.temperature || 0.5) / 1) * 100}%, #e5e7eb 100%)`
+                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${toNum(defaultConfig?.temperature) * 100}%, #e5e7eb ${toNum(defaultConfig?.temperature) * 100}%, #e5e7eb 100%)`
                             }}
-                            value={defaultConfig.temperature || 0.5}
+                            value={toNum(defaultConfig?.temperature)}
                             onChange={(e) => setDefaultConfig({ ...defaultConfig, temperature: parseFloat(e.target.value) })}
                           />
                         </div>
@@ -825,7 +829,7 @@ function ModelConfiguration() {
                         <div className="space-y-2">
                           <div className="text-center">
                             <span className="text-lg font-semibold text-gray-900">
-                              {(moduleConfigs[selectedModule].params?.temperature || 0.5).toFixed(2)}
+                              {toNum(moduleConfigs[selectedModule]?.params?.temperature).toFixed(2)}
                             </span>
                           </div>
                           <input
@@ -835,9 +839,9 @@ function ModelConfiguration() {
                             step="0.01"
                             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary"
                             style={{
-                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${((moduleConfigs[selectedModule].params?.temperature || 0.5) / 1) * 100}%, #e5e7eb ${((moduleConfigs[selectedModule].params?.temperature || 0.5) / 1) * 100}%, #e5e7eb 100%)`
+                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${toNum(moduleConfigs[selectedModule]?.params?.temperature) * 100}%, #e5e7eb ${toNum(moduleConfigs[selectedModule]?.params?.temperature) * 100}%, #e5e7eb 100%)`
                             }}
-                            value={moduleConfigs[selectedModule].params?.temperature || 0.5}
+                            value={toNum(moduleConfigs[selectedModule]?.params?.temperature)}
                             onChange={(e) => updateModuleParams(selectedModule, 'temperature', parseFloat(e.target.value))}
                           />
                         </div>
@@ -925,7 +929,7 @@ function ModelConfiguration() {
                         <div className="space-y-2">
                           <div className="text-center">
                             <span className="text-lg font-semibold text-gray-900">
-                              {(moduleConfigs[selectedModule].params?.temperature || 0.5).toFixed(2)}
+                              {toNum(moduleConfigs[selectedModule]?.params?.temperature).toFixed(2)}
                             </span>
                           </div>
                           <input
@@ -935,9 +939,9 @@ function ModelConfiguration() {
                             step="0.01"
                             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary"
                             style={{
-                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${((moduleConfigs[selectedModule].params?.temperature || 0.5) / 1) * 100}%, #e5e7eb ${((moduleConfigs[selectedModule].params?.temperature || 0.5) / 1) * 100}%, #e5e7eb 100%)`
+                              background: `linear-gradient(to right, #2563EB 0%, #2563EB ${toNum(moduleConfigs[selectedModule]?.params?.temperature) * 100}%, #e5e7eb ${toNum(moduleConfigs[selectedModule]?.params?.temperature) * 100}%, #e5e7eb 100%)`
                             }}
-                            value={moduleConfigs[selectedModule].params?.temperature || 0.5}
+                            value={toNum(moduleConfigs[selectedModule]?.params?.temperature)}
                             onChange={(e) => updateModuleParams(selectedModule, 'temperature', parseFloat(e.target.value))}
                           />
                         </div>

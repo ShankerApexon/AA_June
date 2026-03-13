@@ -1,6 +1,10 @@
 import json
 import os
+import sys
 from datetime import datetime, timezone
+
+if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def create_aws_config_without_opensearch():
@@ -30,16 +34,20 @@ def create_aws_config_without_opensearch():
         },
     }
     try:
-        config_path = "config/app.setting.json"
-        with open(config_path, "r") as f:
-            config = json.load(f)
-        config.update(config_updates)
-        with open(config_path, "w") as f:
-            json.dump(config, f, indent=2)
-        print("✅ Configuration updated for Bedrock-only mode")
+        from postgresDB.fetch_config import get_app_config_safe
+        from postgresDB.write_config import upsert_app_config
+        config = get_app_config_safe()
+        for k, v in config_updates.items():
+            if k not in config:
+                config[k] = {}
+            if isinstance(v, dict) and isinstance(config[k], dict):
+                config[k].update(v)
+            else:
+                config[k] = v
+        upsert_app_config(config)
         return True
     except Exception as e:
-        print(f"❌ Error updating configuration: {e}")
+        print(f"Error updating configuration: {e}")
         return False
 
 

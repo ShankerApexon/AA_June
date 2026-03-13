@@ -89,8 +89,8 @@ interface UseLogMonitorReturn {
     getEventStats: () => Promise<EventStats>;
 }
 
-const DEFAULT_BASE_URL = 'http://localhost:8000/log-monitor';
-const DEFAULT_WS_URL = 'ws://localhost:8000/log-monitor/ws/events';
+const DEFAULT_BASE_URL = 'http://localhost:9000/log-monitor';
+const DEFAULT_WS_URL = 'ws://localhost:9000/log-monitor/ws/events';
 const MAX_EVENTS = 100;
 
 export function useLogMonitor(options: UseLogMonitorOptions = {}): UseLogMonitorReturn {

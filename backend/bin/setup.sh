@@ -36,7 +36,7 @@ SETUP_PLAYGROUND(){
 
     deactivate
 
-    cp -p ${CONFIG_FILE} ${CONFIG_FILE}.orig
+    [ -f "${CONFIG_FILE}" ] && cp -p ${CONFIG_FILE} ${CONFIG_FILE}.orig
 
     LOG "Seting up workplace ... Completed"
     return

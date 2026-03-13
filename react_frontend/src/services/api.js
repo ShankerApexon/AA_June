@@ -1,6 +1,8 @@
 import axios from 'axios'
 import { API_BASE_URL } from '../config'
 
+const TOKEN_KEY = 'assurealpha_token'
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 600000,
@@ -9,6 +11,28 @@ const api = axios.create({
   },
   withCredentials: true,
 })
+
+api.interceptors.request.use((config) => {
+  if (config.data instanceof FormData) {
+    delete config.headers['Content-Type']
+  }
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem(TOKEN_KEY)
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'))
+    }
+    return Promise.reject(error)
+  }
+)
 
 export const apiService = {
   // Authentication
@@ -29,11 +53,50 @@ export const apiService = {
 
   checkAuth: async () => {
     try {
-      const response = await api.get('/api/check-auth')
+      const response = await api.get('/api/check-auth', { timeout: 15000 })
       return response.data
     } catch (error) {
       return { authenticated: false }
     }
+  },
+
+  getInsightsDashboard: async (days = 30) => {
+    const response = await api.get('/api/insights/dashboard', { params: { days } })
+    return response.data
+  },
+
+  workflowInit: async (formData) => {
+    const response = await api.post('/api/workflow/init', formData)
+    return response.data
+  },
+
+  workflowStart: async (formData) => {
+    const response = await api.post('/api/workflow/start', formData, { timeout: 600000 })
+    return response.data
+  },
+
+  workflowDownload: async (sessionId, email) => {
+    const response = await api.get(`/api/workflow/download/${sessionId}`, {
+      params: { email },
+      responseType: 'blob',
+      validateStatus: () => true,
+    })
+    return {
+      status: response.status,
+      ok: response.status >= 200 && response.status < 300,
+      data: response.data,
+      headers: { get: (name) => response.headers[name?.toLowerCase()] || response.headers[name] },
+    }
+  },
+
+  workflowStatus: async (sessionId, email) => {
+    const response = await api.get(`/api/workflow/status/${sessionId}`, { params: { email } })
+    return response.data
+  },
+
+  chatbotAsk: async (query) => {
+    const response = await api.post('/api/chatbot/ask', { query })
+    return response.data
   },
 
   // Test Case Generation

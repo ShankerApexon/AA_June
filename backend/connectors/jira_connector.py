@@ -53,16 +53,16 @@ def connect_to_jira(url, user, token, api_version="3"):
         raise Exception(f"Failed to connect to Jira: {e}")
 
 
-def load_config(config_file="./config/app.setting.json"):
+def load_config(config_file=None):
     try:
-        with open(config_file, "r") as file:
-            return json.load(file)
+        from postgresDB.fetch_config import fetch_app_config_from_db
+        return fetch_app_config_from_db()
     except Exception as e:
-        print(f"Failed to load config file: {e}")
+        print(f"Failed to load config from database: {e}")
         return {}
 
 
-def determine_key_type(input_key, config_file="./config/app.setting.json") -> str:
+def determine_key_type(input_key, config_file=None) -> str:
     config = load_config(config_file)
     key_patterns = config.get("Key_Patterns", {})
     for issue_type, pattern in key_patterns.items():
@@ -71,7 +71,7 @@ def determine_key_type(input_key, config_file="./config/app.setting.json") -> st
     return "Invalid Key"
 
 
-def generate_jql(input_key, config_file):
+def generate_jql(input_key, config_file=None):
     config = load_config(config_file)
     jql_templates = config.get("JQL_Templates", {})
     key_type = determine_key_type(input_key, config_file)
@@ -83,7 +83,7 @@ def generate_jql(input_key, config_file):
     return jql_template.replace("{key}", input_key)
 
 
-def generate_jql_create_tests(input_key, config_file):
+def generate_jql_create_tests(input_key, config_file=None):
     config = load_config(config_file)
     jql_templates = config.get("JQL_Templates", {})
     key_type = determine_key_type(input_key, config_file)

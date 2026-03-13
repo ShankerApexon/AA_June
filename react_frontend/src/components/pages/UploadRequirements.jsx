@@ -467,34 +467,6 @@ function UploadRequirements({ sessionState, updateSessionState }) {
     }
   }
 
-  // Helper: KG query strictly from the uploaded Requirements file (TXT/MD only)
-  const getKGQueryFromUploadFileOnly = () => {
-    return new Promise((resolve) => {
-      if (!selectedFile) return resolve('')
-
-      const lower = selectedFile.name.toLowerCase()
-      const isTextLike =
-        selectedFile.type === 'text/plain' ||
-        lower.endsWith('.txt') ||
-        lower.endsWith('.md')
-
-      if (!isTextLike) {
-        // Not readable (client-side) → do NOT fallback to contextText per requirement
-        return resolve('')
-      }
-
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        const text = (e.target?.result || '').toString()
-        resolve(text.trim())
-      }
-      reader.onerror = () => resolve('')
-      reader.readAsText(selectedFile)
-    })
-  }
-
- 
-
   return (
     <div className="max-w-6xl mx-auto pb-6">
       <h2 className="text-3xl font-bold text-gray-800 mb-2">Upload Requirements</h2>

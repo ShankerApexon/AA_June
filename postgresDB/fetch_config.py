@@ -8,18 +8,27 @@ import json
 import os
 from typing import Any, Dict
 
+from dotenv import load_dotenv
+
 import psycopg2
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(_SCRIPT_DIR)
-_DB_CONFIG_PATH = os.path.join(_PROJECT_ROOT, "config", "db_config.json")
+load_dotenv(os.path.join(_PROJECT_ROOT, ".env"))
+
 _db_config_cache: Dict[str, Any] = {}
 
 
 def get_db_config() -> Dict[str, Any]:
     if not _db_config_cache:
-        with open(_DB_CONFIG_PATH, "r", encoding="utf-8") as f:
-            _db_config_cache.update(json.load(f))
+        _db_config_cache.update({
+            "host": os.getenv("DB_HOST", "localhost"),
+            "database": os.getenv("DB_NAME", "AssureAlpha"),
+            "user": os.getenv("DB_USER", "postgres"),
+            "password": os.getenv("DB_PASSWORD", ""),
+            "port": int(os.getenv("DB_PORT", "5432")),
+            "schema": os.getenv("DB_SCHEMA", "assurealpha"),
+        })
     return _db_config_cache.copy()
 
 
@@ -335,9 +344,38 @@ def get_jira_config() -> Dict[str, Any]:
     """Public method to get Jira configuration from PostgreSQL."""
     return fetch_jira_config_from_db()
 
-APP_CONFIG = fetch_app_config_from_db()
-AWS_CONFIG = fetch_aws_config_from_db()
-JIRA_CONFIG = fetch_jira_config_from_db()
-SYSTEM_SETTINGS = fetch_system_settings_from_db()
+def get_app_config_safe() -> Dict[str, Any]:
+    try:
+        cfg = fetch_app_config_from_db()
+        try:
+            aws = fetch_aws_config_from_db()
+            for k, v in aws.items():
+                if k not in cfg:
+                    cfg[k] = v
+                elif isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                    cfg[k] = {**v, **cfg[k]}
+        except Exception:
+            pass
+        return cfg
+    except Exception:
+        return {}
 
-print(SYSTEM_SETTINGS["module_models"])
+try:
+    APP_CONFIG = fetch_app_config_from_db()
+except Exception:
+    APP_CONFIG = {}
+
+try:
+    AWS_CONFIG = fetch_aws_config_from_db()
+except Exception:
+    AWS_CONFIG = {}
+
+try:
+    JIRA_CONFIG = fetch_jira_config_from_db()
+except Exception:
+    JIRA_CONFIG = {"instances": [], "active_instance_id": None}
+
+try:
+    SYSTEM_SETTINGS = fetch_system_settings_from_db()
+except Exception:
+    SYSTEM_SETTINGS = {}

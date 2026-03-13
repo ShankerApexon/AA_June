@@ -1,4 +1,3 @@
-import json
 import os
 import sys
 from typing import Any, Dict
@@ -10,6 +9,19 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 from config.system_settings import settings_manager
+
+
+def _get_app_config():
+    try:
+        from postgresDB.fetch_config import get_app_config_safe
+        return get_app_config_safe()
+    except Exception:
+        return {}
+
+
+def _save_app_config(config: dict):
+    from postgresDB.write_config import upsert_app_config
+    upsert_app_config(config)
 from fastapi import APIRouter, HTTPException
 from utils.cache import clear_pattern, get as cache_get, set as cache_set
 from connectors.jira_connector import fetch_jira_issues_to_dropdown
@@ -392,112 +404,60 @@ def test_model_connection(request: Dict[str, Any]):
                     }
         elif model_type == "openai":
             try:
-                from postgresDB.fetch_config import fetch_app_config_from_db
                 from openai import AzureOpenAI, OpenAI
                 import os
+                from api.app_utils import _get_azure_credentials
                 
-                config = fetch_app_config_from_db()
-                openai_config = config.get("Openai", {})
-                azure_config = config.get("Azure", {})
-                
-                api_type = openai_config.get("API_Type", "").lower()
-                model_name = model_params.get("model") or openai_config.get("Engine", "gpt-4")
-                
-                if api_type == "azure":
-                    api_key = (
-                        azure_config.get("AzureApiKey") 
-                        or openai_config.get("API_Key")
-                        or os.getenv("AZURE_OPENAI_API_KEY")
-                        or os.getenv("OPENAI_API_KEY")
-                    )
-                    api_base = (
-                        azure_config.get("AzureEndpoint")
-                        or openai_config.get("API_Base")
-                        or os.getenv("AZURE_OPENAI_ENDPOINT")
-                    )
-                    api_version = (
-                        openai_config.get("API_Version")
-                        or os.getenv("AZURE_OPENAI_API_VERSION")
-                    )
-                    
-                    if not api_key:
-                        return {
-                            "status": "error",
-                            "message": "Azure OpenAI API key not configured",
-                        }
-                    if not api_base:
-                        return {
-                            "status": "error",
-                            "message": "Azure OpenAI endpoint not configured",
-                        }
-                    if not api_version:
-                        return {
-                            "status": "error",
-                            "message": "Azure OpenAI API version not configured",
-                        }
-                    if not model_name:
-                        return {
-                            "status": "error",
-                            "message": "Model/Deployment name not configured",
-                        }
-                    
+                api_key, api_base, api_version = _get_azure_credentials()
+                model_name = model_params.get("model") or os.getenv("AZURE_OPENAI_ENGINE", "gpt-4")
+                if not api_key:
+                    return {
+                        "status": "error",
+                        "message": "API key must be set in .env (AZURE_OPENAI_API_KEY or OPENAI_API_KEY)",
+                    }
+                if api_base:
                     api_base = api_base.rstrip("/")
                     client = AzureOpenAI(
-                        api_key=api_key,
-                        api_version=api_version,
-                        azure_endpoint=api_base,
+                    api_key=api_key,
+                    api_version=api_version,
+                    azure_endpoint=api_base,
+                )
+                try:
+                    response = client.chat.completions.create(
+                        model=model_name,
+                        messages=[
+                            {"role": "user", "content": "Say 'Hi' if you can hear me."}
+                        ],
+                        max_tokens=10,
+                        temperature=0.3
                     )
-                    
-                    try:
-                        response = client.chat.completions.create(
-                            model=model_name,
-                            messages=[
-                                {"role": "user", "content": "Say 'Hi' if you can hear me."}
-                            ],
-                            max_tokens=10,
-                            temperature=0.3
-                        )
-                        if response and response.choices:
-                            return {
-                                "status": "success",
-                                "message": f"Azure OpenAI connection successful. Model: {model_name}",
-                            }
-                        else:
-                            return {
-                                "status": "error",
-                                "message": "Azure OpenAI connection test failed - no response received",
-                            }
-                    except Exception as api_error:
-                        error_msg = str(api_error)
-                        if "DeploymentNotFound" in error_msg or "404" in error_msg:
-                            return {
-                                "status": "error",
-                                "message": f"Deployment '{model_name}' not found. Please verify the deployment name in Azure OpenAI.",
-                            }
-                        elif "401" in error_msg or "Unauthorized" in error_msg:
-                            return {
-                                "status": "error",
-                                "message": "Authentication failed. Please check your API key.",
-                            }
-                        else:
-                            return {
-                                "status": "error",
-                                "message": f"Azure OpenAI connection test failed: {error_msg}",
-                            }
-                else:
-                    api_key = (
-                        openai_config.get("API_Key")
-                        or os.getenv("OPENAI_API_KEY")
-                    )
-                    
-                    if not api_key:
+                    if response and response.choices:
+                        return {
+                            "status": "success",
+                            "message": f"Azure OpenAI connection successful. Model: {model_name}",
+                        }
+                    return {
+                        "status": "error",
+                        "message": "Azure OpenAI connection test failed - no response received",
+                    }
+                except Exception as api_error:
+                    error_msg = str(api_error)
+                    if "DeploymentNotFound" in error_msg or "404" in error_msg:
                         return {
                             "status": "error",
-                            "message": "OpenAI API key not configured",
+                            "message": f"Deployment '{model_name}' not found. Please verify the deployment name in Azure OpenAI.",
                         }
-                    
+                    if "401" in error_msg or "Unauthorized" in error_msg:
+                        return {
+                            "status": "error",
+                            "message": "Authentication failed. Please check your API key.",
+                        }
+                    return {
+                        "status": "error",
+                        "message": f"Azure OpenAI connection test failed: {error_msg}",
+                    }
+                else:
                     client = OpenAI(api_key=api_key)
-                    
                     try:
                         response = client.chat.completions.create(
                             model=model_name,
@@ -512,11 +472,10 @@ def test_model_connection(request: Dict[str, Any]):
                                 "status": "success",
                                 "message": f"OpenAI connection successful. Model: {model_name}",
                             }
-                        else:
-                            return {
-                                "status": "error",
-                                "message": "OpenAI connection test failed - no response received",
-                            }
+                        return {
+                            "status": "error",
+                            "message": "OpenAI connection test failed - no response received",
+                        }
                     except Exception as api_error:
                         error_msg = str(api_error)
                         if "401" in error_msg or "Unauthorized" in error_msg:
@@ -524,16 +483,15 @@ def test_model_connection(request: Dict[str, Any]):
                                 "status": "error",
                                 "message": "Authentication failed. Please check your API key.",
                             }
-                        elif "404" in error_msg or "model_not_found" in error_msg.lower():
+                        if "404" in error_msg or "model_not_found" in error_msg.lower():
                             return {
                                 "status": "error",
                                 "message": f"Model '{model_name}' not found. Please verify the model name.",
                             }
-                        else:
-                            return {
-                                "status": "error",
-                                "message": f"OpenAI connection test failed: {error_msg}",
-                            }
+                        return {
+                            "status": "error",
+                            "message": f"OpenAI connection test failed: {error_msg}",
+                        }
             except Exception as e:
                 return {
                     "status": "error",
@@ -554,17 +512,7 @@ def get_storage_provider():
     if cached is not None:
         return cached
     try:
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        config = _get_app_config()
         if not config:
             result = {"storage_provider": "azure", "aws_config": {}, "azure_config": {}}
         else:
@@ -584,26 +532,7 @@ def get_storage_provider():
 @system_settings_router.post("/storage-provider")
 def update_storage_provider(request: Dict[str, Any]):
     try:
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        config_path = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                config_path = path
-                break
-        if not config:
-            BASE_DIR = os.path.dirname(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            )
-            config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-            os.makedirs(os.path.dirname(config_path), exist_ok=True)
-            config = {}
+        config = _get_app_config()
         if "storage_provider" in request:
             config["storage_provider"] = request["storage_provider"]
         if "aws_config" in request:
@@ -614,8 +543,7 @@ def update_storage_provider(request: Dict[str, Any]):
             if "azure_config" not in config:
                 config["azure_config"] = {}
             config["azure_config"].update(request["azure_config"])
-        with open(config_path, "w") as f:
-            json.dump(config, f, indent=2)
+        _save_app_config(config)
         clear_pattern(_CACHE_PREFIX)
         return {
             "status": "success",
@@ -637,19 +565,9 @@ def test_storage_connection(request: Dict[str, Any]):
             from azure.core.credentials import AzureKeyCredential
             from azure.search.documents.indexes import SearchIndexClient
 
-            config_paths = [
-                "config/app.setting.json",
-                "../config/app.setting.json",
-                "../../config/app.setting.json",
-            ]
-            config = None
-            for path in config_paths:
-                if os.path.exists(path):
-                    with open(path, "r") as f:
-                        config = json.load(f)
-                    break
+            config = _get_app_config()
             if not config:
-                return {"success": False, "message": "Configuration file not found"}
+                return {"success": False, "message": "Configuration not found"}
             azure_config = config.get("AzureCognitiveSearch", {})
             endpoint = azure_config.get("SearchServiceEndpoint")
             if not endpoint:
@@ -697,19 +615,9 @@ def test_storage_connection(request: Dict[str, Any]):
                         "success": False,
                         "message": "OpenSearch connector not available. Please install: pip install opensearch-py",
                     }
-            config_paths = [
-                "config/app.setting.json",
-                "../config/app.setting.json",
-                "../../config/app.setting.json",
-            ]
-            config = None
-            for path in config_paths:
-                if os.path.exists(path):
-                    with open(path, "r") as f:
-                        config = json.load(f)
-                    break
+            config = _get_app_config()
             if not config:
-                return {"success": False, "message": "Configuration file not found"}
+                return {"success": False, "message": "Configuration not found"}
             aws_config = config.get("AWS", {})
             bedrock_config = config.get("AWSBedrock", {})
             opensearch_config = config.get("AWSOpenSearch", {})
@@ -779,19 +687,8 @@ def get_aws_options():
     if cached is not None:
         return cached
     try:
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
-        
-        current_index = "assurealpha-index"  # Default
+        config = _get_app_config()
+        current_index = "assurealpha-index"
         if config:
             opensearch_config = config.get("AWSOpenSearch", {})
             aws_config = config.get("AWS", {})
@@ -851,17 +748,7 @@ def get_opensearch_index():
     if cached is not None:
         return cached
     try:
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        config = _get_app_config()
         if not config:
             result = {"default_index": "assurealpha-index", "success": True}
         else:
@@ -879,45 +766,20 @@ def get_opensearch_index():
 
 @system_settings_router.post("/opensearch-index")
 def update_opensearch_index(request: Dict[str, Any]):
-    """Update the default OpenSearch index name"""
     try:
         new_index = request.get("index_name")
         if not new_index:
             raise HTTPException(status_code=400, detail="index_name is required")
-        
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        config_path = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                config_path = path
-                break
-        
-        if not config:
-            BASE_DIR = os.path.dirname(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            )
-            config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-            os.makedirs(os.path.dirname(config_path), exist_ok=True)
-            config = {}
-        
-        if "AWS" in config:
-            config["AWS"]["OpenSearchIndex"] = new_index
-        
-        if "AWSOpenSearch" in config:
-            config["AWSOpenSearch"]["IndexName"] = new_index
-        
+        config = _get_app_config()
+        if "AWS" not in config:
+            config["AWS"] = {}
+        config["AWS"]["OpenSearchIndex"] = new_index
+        if "AWSOpenSearch" not in config:
+            config["AWSOpenSearch"] = {}
+        config["AWSOpenSearch"]["IndexName"] = new_index
         if "aws_config" in config:
             config["aws_config"]["opensearch_index"] = new_index
-        
-        with open(config_path, "w") as f:
-            json.dump(config, f, indent=2)
+        _save_app_config(config)
         clear_pattern(_CACHE_PREFIX)
         return {
             "success": True,
@@ -939,17 +801,7 @@ def get_general_settings():
     if cached is not None:
         return cached
     try:
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                break
+        config = _get_app_config()
         if not config:
             result = {
                 "settings": {
@@ -983,31 +835,11 @@ def get_general_settings():
 @system_settings_router.post("/general")
 def update_general_settings(request: Dict[str, Any]):
     try:
-        config_paths = [
-            "config/app.setting.json",
-            "../config/app.setting.json",
-            "../../config/app.setting.json",
-        ]
-        config = None
-        config_path = None
-        for path in config_paths:
-            if os.path.exists(path):
-                with open(path, "r") as f:
-                    config = json.load(f)
-                config_path = path
-                break
-        if not config:
-            BASE_DIR = os.path.dirname(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            )
-            config_path = os.path.join(BASE_DIR, "config", "app.setting.json")
-            os.makedirs(os.path.dirname(config_path), exist_ok=True)
-            config = {}
+        config = _get_app_config()
         if "GeneralSettings" not in config:
             config["GeneralSettings"] = {}
         config["GeneralSettings"].update(request)
-        with open(config_path, "w") as f:
-            json.dump(config, f, indent=2)
+        _save_app_config(config)
         clear_pattern(_CACHE_PREFIX)
         return {"status": "success", "message": "General settings updated successfully"}
     except Exception as e:

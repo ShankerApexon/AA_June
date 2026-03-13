@@ -12,11 +12,17 @@ from psycopg2 import sql
 
 
 def get_db_config():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.dirname(script_dir)
-    config_path = os.path.join(project_root, "config", "db_config.json")
-    with open(config_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    from dotenv import load_dotenv
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    load_dotenv(os.path.join(project_root, ".env"))
+    return {
+        "host": os.getenv("DB_HOST", "localhost"),
+        "database": os.getenv("DB_NAME", "AssureAlpha"),
+        "user": os.getenv("DB_USER", "postgres"),
+        "password": os.getenv("DB_PASSWORD", ""),
+        "port": int(os.getenv("DB_PORT", "5432")),
+        "schema": os.getenv("DB_SCHEMA", "assurealpha"),
+    }
 
 
 def get_db_connection():
@@ -32,49 +38,74 @@ def get_db_connection():
     )
 
 
-def load_app_settings():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.dirname(script_dir)
-    config_file = os.path.join(project_root, "config", "app.setting.json")
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
+def _load_json_if_exists(project_root, rel_path):
+    p = os.path.join(project_root, rel_path)
+    if os.path.exists(p):
+        with open(p, 'r', encoding='utf-8') as f:
             return json.load(f)
-    except Exception as e:
-        print(f"Error loading app.setting.json: {e}")
-        raise
+    return None
+
+def _build_app_settings_from_env():
+    from dotenv import load_dotenv
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    load_dotenv(os.path.join(project_root, ".env"))
+    return {
+        "Openai": {
+            "API_Type": os.getenv("OPENAI_API_TYPE", "azure"),
+            "API_Base": os.getenv("AZURE_OPENAI_ENDPOINT", ""),
+            "API_Key": os.getenv("AZURE_OPENAI_API_KEY", ""),
+            "API_Version": os.getenv("AZURE_OPENAI_API_VERSION", ""),
+            "Engine": os.getenv("AZURE_OPENAI_ENGINE", "gpt-4-32k"),
+        },
+        "Azure": {
+            "AzureApiKey": os.getenv("AZURE_API_KEY", ""),
+            "AzureEndpoint": os.getenv("AZURE_ENDPOINT", ""),
+        },
+        "AzureCognitiveSearch": {
+            "SearchServiceName": os.getenv("AZURE_SEARCH_SERVICE", ""),
+            "SearchAdminKey": os.getenv("AZURE_SEARCH_ADMIN_KEY", ""),
+        },
+    }
+
+def load_app_settings():
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cfg = _load_json_if_exists(project_root, "config/app.setting.json")
+    if cfg:
+        return cfg
+    return _build_app_settings_from_env()
 
 def load_aws_settings():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.dirname(script_dir)
-    config_file = os.path.join(project_root, "config", "aws_app.setting.json")
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Error loading aws_app.setting.json: {e}")
-        raise
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cfg = _load_json_if_exists(project_root, "config/aws_app.setting.json")
+    if cfg:
+        return cfg
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(project_root, ".env"))
+    return {
+        "AWS": {
+            "AccessKey": os.getenv("AWS_ACCESS_KEY"),
+            "SecretKey": os.getenv("AWS_SECRET_KEY"),
+            "Region": os.getenv("AWS_REGION", "ap-south-1"),
+            "OpenSearchEndpoint": os.getenv("AWS_OPENSEARCH_ENDPOINT", ""),
+            "OpenSearchIndex": os.getenv("AWS_OPENSEARCH_INDEX", "test-cases-vector1"),
+        },
+        "AWSBedrock": {"Region": os.getenv("AWS_REGION", "ap-south-1"), "ModelId": os.getenv("AWS_BEDROCK_MODEL", "amazon.titan-embed-text-v2:0")},
+        "AWSOpenSearch": {"Endpoint": os.getenv("AWS_OPENSEARCH_ENDPOINT", ""), "IndexName": os.getenv("AWS_OPENSEARCH_INDEX", "test-cases-vector1")},
+    }
 
 def load_jira_instances():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.dirname(script_dir)
-    config_file = os.path.join(project_root, "config", "jira_instances.json")
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Error loading jira_instances.json: {e}")
-        raise
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cfg = _load_json_if_exists(project_root, "config/jira_instances.json")
+    if cfg:
+        return cfg
+    return {"instances": [], "active_instance_id": None}
 
 def load_system_settings():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.dirname(script_dir)
-    config_file = os.path.join(project_root, "config", "system_settings.json")
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Error loading system_settings.json: {e}")
-        raise
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cfg = _load_json_if_exists(project_root, "config/system_settings.json")
+    if cfg:
+        return cfg
+    return {}
 
 def create_assurealpha_schema(conn):
     schema = get_db_config().get("schema", "assurealpha")
@@ -543,22 +574,22 @@ def initialize_config_db():
         
         # App Config
         app_settings = load_app_settings()
-        print("Loaded app settings from app.setting.json.")
+        print("Loaded app settings.")
         insert_config_values(conn, app_settings)
         
         # AWS Config
         aws_settings = load_aws_settings()
-        print("Loaded AWS settings from aws_app.setting.json.")
+        print("Loaded AWS settings.")
         insert_aws_config_values(conn, aws_settings)
         
         # Jira Config - New normalized tables
         jira_instances = load_jira_instances()
-        print("Loaded Jira instances from jira_instances.json.")
+        print("Loaded Jira instances.")
         insert_jira_instances_data(conn, jira_instances)
         
         # System Settings
         system_settings = load_system_settings()
-        print("Loaded system settings from system_settings.json.")
+        print("Loaded system settings.")
         insert_system_settings_values(conn, system_settings)
         
         print("\n--- Creating auth table and migrating credentials ---")

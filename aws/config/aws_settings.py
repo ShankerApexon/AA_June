@@ -34,41 +34,31 @@ DEFAULT_AWS_SETTINGS = {
 
 def load_aws_settings() -> Dict[str, Any]:
     try:
-        config_path = os.path.join("backend", "config", "app.setting.json")
-        if os.path.exists(config_path):
-            with open(config_path, "r") as f:
-                config = json.load(f)
-            aws_settings = config.get("AWS", {})
-            bedrock_settings = config.get("AWSBedrock", {})
-            opensearch_settings = config.get("AWSOpenSearch", {})
-            merged_settings = DEFAULT_AWS_SETTINGS.copy()
-            merged_settings["AWS"].update(aws_settings)
-            merged_settings["AWSBedrock"].update(bedrock_settings)
-            merged_settings["AWSOpenSearch"].update(opensearch_settings)
-            log.info("AWS settings loaded from configuration file")
-            return merged_settings
-        else:
-            log.warning("Configuration file not found, using default AWS settings")
-            return DEFAULT_AWS_SETTINGS
+        from postgresDB.fetch_config import get_app_config_safe, fetch_aws_config_from_db
+        config = get_app_config_safe()
+        aws_config = fetch_aws_config_from_db()
+        merged = DEFAULT_AWS_SETTINGS.copy()
+        merged["AWS"].update(config.get("AWS", {}))
+        merged["AWS"].update(aws_config.get("AWS", {}))
+        merged["AWSBedrock"].update(config.get("AWSBedrock", {}))
+        merged["AWSBedrock"].update(aws_config.get("AWSBedrock", {}))
+        merged["AWSOpenSearch"].update(config.get("AWSOpenSearch", {}))
+        merged["AWSOpenSearch"].update(aws_config.get("AWSOpenSearch", {}))
+        return merged
     except Exception as e:
-        log.error(f"Error loading AWS settings: {e}")
+        log.warning(f"Could not load AWS settings from DB: {e}")
         return DEFAULT_AWS_SETTINGS
 
 
 def save_aws_settings(settings: Dict[str, Any]) -> bool:
     try:
-        config_path = os.path.join("backend", "config", "app.setting.json")
-        if os.path.exists(config_path):
-            with open(config_path, "r") as f:
-                config = json.load(f)
-        else:
-            config = {}
-        config["AWS"] = settings.get("AWS", {})
-        config["AWSBedrock"] = settings.get("AWSBedrock", {})
-        config["AWSOpenSearch"] = settings.get("AWSOpenSearch", {})
-        with open(config_path, "w") as f:
-            json.dump(config, f, indent=4)
-        log.info("AWS settings saved to configuration file")
+        from postgresDB.fetch_config import get_app_config_safe
+        from postgresDB.write_config import upsert_app_config
+        config = get_app_config_safe()
+        config["AWS"] = settings.get("AWS", config.get("AWS", {}))
+        config["AWSBedrock"] = settings.get("AWSBedrock", config.get("AWSBedrock", {}))
+        config["AWSOpenSearch"] = settings.get("AWSOpenSearch", config.get("AWSOpenSearch", {}))
+        upsert_app_config(config)
         return True
     except Exception as e:
         log.error(f"Error saving AWS settings: {e}")
@@ -190,8 +180,8 @@ def validate_aws_settings() -> Dict[str, Any]:
 
 def get_aws_credentials() -> Dict[str, str]:
     credentials = {
-        "access_key": os.getenv("AWS_ACCESS_KEY_ID", ""),
-        "secret_key": os.getenv("AWS_SECRET_ACCESS_KEY", ""),
+        "access_key": os.getenv("AWS_ACCESS_KEY_ID") or os.getenv("AWS_ACCESS_KEY", ""),
+        "secret_key": os.getenv("AWS_SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET_KEY", ""),
         "session_token": os.getenv("AWS_SESSION_TOKEN", ""),
         "region": os.getenv("AWS_DEFAULT_REGION", get_aws_region()),
     }

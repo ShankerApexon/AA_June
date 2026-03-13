@@ -1,19 +1,13 @@
 import { FileCode } from 'lucide-react'
 import React, { useState, useMemo } from 'react'
+import { API_BASE_URL } from '../../config'
 
 const getParivatakClientUrl = () => {
-  const hostname = window.location.hostname;
-
-  if (hostname.includes('azurewebsites.net')) {
-    return "/parivartak/home";
+  if (API_BASE_URL) {
+    return `${API_BASE_URL.replace(/\/$/, '')}/parivartak/home`
   }
-
-  if (hostname === 'localhost' || hostname === '127.0.0.1') {
-    return "http://localhost:3005/home";
-  }
-
-  return `http://${hostname}:3005/home`;
-};
+  return '/parivartak/home'
+}
 
 function AuthorScripts() {
   const [showTool, setShowTool] = useState(false)

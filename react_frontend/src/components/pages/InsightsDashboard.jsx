@@ -23,9 +23,7 @@ import {
     Sparkles,
     PieChart
 } from 'lucide-react'
-import { API_BASE_URL } from '../../config'
-
-const API_BASE = API_BASE_URL
+import { apiService } from '../../services/api'
 
 function DonutChart({ data, size = 160, strokeWidth = 28, colors }) {
     const total = Object.values(data).reduce((a, b) => a + b, 0)
@@ -178,11 +176,7 @@ function InsightsDashboard() {
     const { data: dashboardData, isLoading: loading, error, refetch, isFetching: refreshing } = useQuery({
         queryKey: ['insights-dashboard', periodDays],
         queryFn: async () => {
-            const response = await fetch(`${API_BASE}/api/insights/dashboard?days=${periodDays}`, {
-                credentials: 'include'
-            })
-            if (!response.ok) throw new Error('Failed to fetch insights data')
-            const data = await response.json()
+            const data = await apiService.getInsightsDashboard(periodDays)
             if (!data.success) throw new Error(data.message || 'Failed to load insights')
             return data.data
         },

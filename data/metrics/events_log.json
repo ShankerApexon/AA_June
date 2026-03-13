@@ -1603,5 +1603,102 @@
     ],
     "username": "admin",
     "timestamp": "2026-03-02T20:31:31.345404"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202603132141361",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-03-13T21:41:56.251995"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202603132207521",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-03-13T22:08:11.616239"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202603132208331",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-03-13T22:08:52.240359"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "paste",
+    "count": 5,
+    "user_story_id": "US_202603132211081",
+    "domain": "Not Specified",
+    "test_types": [
+      "Functional"
+    ],
+    "sub_types": [
+      "Positive",
+      "Negative"
+    ],
+    "username": "Anonymous",
+    "timestamp": "2026-03-13T22:11:28.777051"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "upload",
+    "count": 40,
+    "user_story_id": "US_202603132213511",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-03-13T22:14:54.079514"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "PLAT-93",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-03-13T22:18:12.245904"
+  },
+  {
+    "type": "test_case_generation",
+    "source": "jira",
+    "count": 0,
+    "user_story_id": "PLAT-93",
+    "domain": "Not Specified",
+    "test_types": [],
+    "sub_types": [],
+    "username": "Anonymous",
+    "timestamp": "2026-03-13T22:26:43.432114"
   }
 ]
