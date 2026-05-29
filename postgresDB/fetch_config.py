@@ -326,7 +326,7 @@ def fetch_system_settings_from_db() -> Dict[str, Any]:
         
     except Exception as e:
         print(f"Error fetching system settings from database: {e}")
-        raise
+        return {}
     finally:
         if cur:
             cur.close()
@@ -359,6 +359,67 @@ def get_app_config_safe() -> Dict[str, Any]:
         return cfg
     except Exception:
         return {}
+
+
+def get_runtime_app_config() -> Dict[str, Any]:
+    try:
+        config = fetch_app_config_from_db()
+    except Exception as e:
+        print(f"Warning: Could not fetch app_config from DB: {e}. Using env-only config.")
+        config = {}
+    if not isinstance(config, dict):
+        config = {}
+    if not config:
+        config = {
+            "Openai": {},
+            "Azure": {},
+            "AzureCognitiveSearch": {},
+            "AWS": {},
+            "AWSOpenSearch": {},
+            "AWSBedrock": {},
+        }
+    if "Openai" not in config:
+        config["Openai"] = {}
+    if "AzureCognitiveSearch" not in config:
+        config["AzureCognitiveSearch"] = {}
+    if "AWS" not in config:
+        config["AWS"] = {}
+    if "AWSOpenSearch" not in config:
+        config["AWSOpenSearch"] = {}
+    if "AWSBedrock" not in config:
+        config["AWSBedrock"] = {}
+    if "Azure" not in config:
+        config["Azure"] = {}
+    openai_cfg = config["Openai"]
+    azure_gen_cfg = config["Azure"]
+    azure_cfg = config["AzureCognitiveSearch"]
+    aws_cfg = config["AWS"]
+    aws_os_cfg = config["AWSOpenSearch"]
+    aws_br_cfg = config["AWSBedrock"]
+    openai_cfg["API_Type"] = os.getenv("OPENAI_API_TYPE") or openai_cfg.get("API_Type") or "azure"
+    openai_cfg["API_Key"] = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY") or openai_cfg.get("API_Key") or ""
+    openai_cfg["API_Base"] = os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or openai_cfg.get("API_Base") or ""
+    openai_cfg["API_Version"] = os.getenv("AZURE_OPENAI_API_VERSION") or openai_cfg.get("API_Version") or ""
+    openai_cfg["Engine"] = os.getenv("AZURE_OPENAI_ENGINE") or openai_cfg.get("Engine") or ""
+    azure_gen_cfg["AzureApiKey"] = openai_cfg["API_Key"] or azure_gen_cfg.get("AzureApiKey") or ""
+    azure_gen_cfg["AzureEndpoint"] = openai_cfg["API_Base"] or azure_gen_cfg.get("AzureEndpoint") or ""
+    azure_gen_cfg["EmbeddingModel"] = os.getenv("AZURE_EMBEDDING_MODEL") or azure_gen_cfg.get("EmbeddingModel") or "text-embedding-ada-002"
+    search_endpoint = os.getenv("AZURE_SEARCH_ENDPOINT") or azure_cfg.get("SearchServiceEndpoint", "")
+    search_service_name = azure_cfg.get("SearchServiceName", "")
+    if search_endpoint:
+        if search_endpoint.startswith("https://") and search_endpoint.endswith(".search.windows.net"):
+            search_service_name = search_endpoint.replace("https://", "").replace(".search.windows.net", "")
+            azure_cfg["SearchServiceEndpoint"] = search_endpoint
+    azure_cfg["SearchServiceName"] = search_service_name or (search_endpoint.replace("https://", "").replace(".search.windows.net", "") if search_endpoint else "")
+    azure_cfg["SearchAdminKey"] = os.getenv("AZURE_SEARCH_ADMIN_KEY") or azure_cfg.get("SearchAdminKey", "")
+    azure_cfg["IndexName"] = os.getenv("AZURE_SEARCH_INDEX", azure_cfg.get("IndexName", ""))
+    aws_cfg["AccessKey"] = os.getenv("AWS_ACCESS_KEY_ID") or os.getenv("AWS_ACCESS_KEY") or aws_cfg.get("AccessKey", "")
+    aws_cfg["SecretKey"] = os.getenv("AWS_SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET_KEY") or aws_cfg.get("SecretKey", "")
+    aws_cfg["Region"] = os.getenv("AWS_DEFAULT_REGION", os.getenv("AWS_REGION", "ap-south-1"))
+    aws_os_cfg["MasterPassword"] = os.getenv("AWS_OPENSEARCH_MASTER_PASSWORD", "")
+    aws_br_cfg["ModelId"] = os.getenv("AWS_BEDROCK_MODEL_ID", "")
+    return config
+
 
 try:
     APP_CONFIG = fetch_app_config_from_db()

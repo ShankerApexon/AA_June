@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -12,6 +13,26 @@ from docx import Document
 from logger import putlog
 
 log = putlog("ScriptGenerationUtils")
+
+
+def _artifacts_base_dir() -> str:
+    backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    return os.path.abspath(os.path.join(backend_dir, "generated_artifacts"))
+
+
+def clear_stale_artifacts_under_project(project_path: str) -> None:
+    base = os.path.join(_artifacts_base_dir(), project_path)
+    if not os.path.isdir(base):
+        return
+    for name in os.listdir(base):
+        full = os.path.join(base, name)
+        try:
+            if os.path.isdir(full):
+                shutil.rmtree(full)
+            else:
+                os.remove(full)
+        except OSError as e:
+            log.warning(f"Could not remove stale artifact {full}: {e}")
 
 
 def generate_script_folder(

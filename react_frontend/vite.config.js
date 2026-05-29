@@ -6,6 +6,7 @@ import appConfig from './src/app_config.json'
 export default defineConfig({
   plugins: [react()],
   envDir: path.resolve(__dirname, '..'),
+  envPrefix: ['VITE_', 'REACT_APP_', 'BACKEND_', 'FRONTEND_', 'LOGGING_'],
   server: {
     host: appConfig.FRONTEND_HOST,
     port: appConfig.FRONTEND_PORT,

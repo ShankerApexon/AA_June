@@ -4,6 +4,7 @@ import { apiService } from '../../services/api'
 import { sortTestCasesBySubType } from '../../utils/testCaseSorter'
 import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
+import logger from '../../utils/logger'
 
 const extractTextFromAtlassianDoc = (doc) => {
   if (!doc || typeof doc !== 'object') return ''
@@ -37,7 +38,7 @@ const extractTextFromAtlassianDoc = (doc) => {
 
     return JSON.stringify(doc)
   } catch (error) {
-    console.error('Error parsing Atlassian document:', error)
+    logger.error('Error parsing Atlassian document:', { error: String(error) }, { component: 'MoreTestCases.jsx' })
     return JSON.stringify(doc)
   }
 }
@@ -124,6 +125,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       if (file.size > 200 * 1024 * 1024) {
         const errorMessage = 'File size exceeds 200MB limit'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         return
       }
@@ -131,6 +133,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       if (!allowedTypes.some(type => file.type.includes(type.split('/')[1]) || file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.json') || file.name.toLowerCase().endsWith('.docx') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.png') || file.name.toLowerCase().endsWith('.pdf'))) {
         const errorMessage = 'Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         return
       }
@@ -166,6 +169,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
   }
 
   useEffect(() => {
+    logger.info('MoreTestCases page loaded', null, { component: 'MoreTestCases.jsx', action: 'mount' })
     loadDefaultIndex()
     loadDomains()
   }, [])
@@ -177,7 +181,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         setDefaultIndexName(response.default_index)
       }
     } catch (err) {
-      console.error('Error loading default index:', err)
+      logger.error('Error loading default index:', { error: String(err) }, { component: 'MoreTestCases.jsx' })
     }
   }
 
@@ -201,7 +205,8 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       setDomains(Array.isArray(domainsData) ? domainsData : [])
       setDomainSuccess(`Loaded ${domainsData.length} domain${domainsData.length !== 1 ? 's' : ''}`)
     } catch (err) {
-      console.error('Failed to load domains:', err)
+      logger.error('Failed to load domains:', { error: String(err) }, { component: 'MoreTestCases.jsx' })
+      logger.warn('[UI] ERROR', { message: String('Failed to load domains') }, { component: 'MoreTestCases.jsx' })
       setError('Failed to load domains')
     } finally {
       setLoadingDomains(false)
@@ -209,16 +214,19 @@ function MoreTestCases({ sessionState, updateSessionState }) {
   }
 
   const handleFetchStories = async () => {
+    logger.info('Fetching stories for more test cases', null, { component: 'MoreTestCases.jsx', action: 'handleFetchStories' })
     const trimmed = userStoryId.trim()
     if (!trimmed) {
       const errorMessage = 'Please enter a User Story ID'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       return
     }
     if (trimmed.length < 4 && !trimmed.includes('-')) {
       const errorMessage = 'Please enter a valid User Story ID (e.g. Jira key like PROJ-123 or at least 4 characters).'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       setUserStoryDetails(null)
       return
@@ -226,6 +234,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
 
     setFetching(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'MoreTestCases.jsx' })
     setSuccess('')
     setUserStoryDetails(null)
 
@@ -266,6 +275,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
           setExistingTestCases(existingTestCasesData)
           if (exactMatchOnly.length > 0) {
             const successMessage = `Found ${exactMatchOnly.length} existing test cases`
+            logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'MoreTestCases.jsx' })
             setToast({ message: successMessage, type: 'success', show: true })
           }
         } else {
@@ -283,6 +293,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         if (jiraKey !== userStoryId.trim()) {
           if (existingTestCasesData.length === 0) {
             setUserStoryDetails(null)
+            logger.error('[UI] ERROR', { message: String('No user story found for this ID. Please enter an exact User Story ID.') }, { component: 'MoreTestCases.jsx' })
             setToast({ message: 'No user story found for this ID. Please enter an exact User Story ID.', type: 'error', show: true })
           } else {
             const firstTestCase = existingTestCasesData[0]
@@ -341,16 +352,17 @@ function MoreTestCases({ sessionState, updateSessionState }) {
           AcceptanceCriteria: acceptanceCriteria
         }
 
-        console.log('Processed user story data:', userStoryData)
+        logger.info('Processed user story data:', userStoryData, { component: 'MoreTestCases.jsx' })
         setUserStoryDetails(userStoryData)
         }
       } else if (storyDetailsResponse.status === 'rejected') {
         const errorReason = storyDetailsResponse.reason
-        console.warn('Failed to fetch user story details from Jira:', errorReason)
+        logger.warn('Failed to fetch user story details from Jira:', errorReason, { component: 'MoreTestCases.jsx' })
 
         if (existingTestCasesData.length === 0) {
           setUserStoryDetails(null)
           setExistingTestCases([])
+          logger.error('[UI] ERROR', { message: String('No user story found for this ID. Please enter an exact User Story ID.') }, { component: 'MoreTestCases.jsx' })
           setToast({ message: 'No user story found for this ID. Please enter an exact User Story ID.', type: 'error', show: true })
         } else if (!jsonFileExists) {
           const indexDetails = {
@@ -392,9 +404,10 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         }
       }
     } catch (err) {
-      console.error('Fetch error:', err)
+      logger.error('Fetch error:', { error: String(err) }, { component: 'MoreTestCases.jsx' })
       const errorMessage = 'Failed to fetch existing test cases. You can still generate new ones.'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       setExistingTestCases([])
       setUserStoryDetails(null)
@@ -407,11 +420,13 @@ function MoreTestCases({ sessionState, updateSessionState }) {
     if (!userStoryId.trim()) {
       const errorMessage = 'Please enter a User Story ID'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       return
     }
 
     if (amplifiedStoryIds.has(userStoryId)) {
+      logger.warn('[UI] WARNING', { message: String('Test cases already amplified for this story') }, { component: 'MoreTestCases.jsx' })
       setToast({ message: 'Test cases already amplified for this story', type: 'warning', show: true })
       return
     }
@@ -422,12 +437,21 @@ function MoreTestCases({ sessionState, updateSessionState }) {
 
     setLoading(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'MoreTestCases.jsx' })
     setSuccess('')
 
     try {
+      const isImageOrPdf = (file) => {
+        if (!file) return false
+        const lower = (file.name || '').toLowerCase()
+        const t = file.type || ''
+        return lower.endsWith('.png') || lower.endsWith('.pdf') || lower.endsWith('.docx') ||
+          t.includes('image/png') || t.includes('application/pdf') || t.includes('wordprocessingml')
+      }
+
       let contextContent = additionalContext
 
-      if (uploadedFile) {
+      if (uploadedFile && !isImageOrPdf(uploadedFile)) {
         const fileText = await new Promise((resolve, reject) => {
           const reader = new FileReader()
           reader.onload = (e) => resolve(e.target.result)
@@ -439,21 +463,37 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         }
       }
 
-      const response = await apiService.amplifyTests({
-        user_story_id: userStoryId,
-        additional_context: contextContent,
-        domain: selectedDomain || undefined,
-        sub_domain: selectedSubDomain || undefined,
-        test_case_issue_type: testCaseIssueType,
-        preset: preset,
-        testCasesCount: String(testCasesCount),
-        test_types: selectedTypes.join(', '),
-        sub_types: selectedSubTypes.join(', '),
-      })
+      let response
+      if (uploadedFile && isImageOrPdf(uploadedFile)) {
+        const formData = new FormData()
+        formData.append('user_story_id', userStoryId)
+        formData.append('additional_context', contextContent)
+        formData.append('context_file', uploadedFile)
+        formData.append('domain', selectedDomain || '')
+        formData.append('preset', preset)
+        formData.append('testCasesCount', String(testCasesCount))
+        formData.append('test_types', selectedTypes.join(', '))
+        formData.append('sub_types', selectedSubTypes.join(', '))
+        formData.append('test_case_issue_type', testCaseIssueType || 'Testcase')
+        response = await apiService.amplifyTestsMultipart(formData)
+      } else {
+        response = await apiService.amplifyTests({
+          user_story_id: userStoryId,
+          additional_context: contextContent,
+          domain: selectedDomain || undefined,
+          sub_domain: selectedSubDomain || undefined,
+          test_case_issue_type: testCaseIssueType,
+          preset: preset,
+          testCasesCount: String(testCasesCount),
+          test_types: selectedTypes.join(', '),
+          sub_types: selectedSubTypes.join(', '),
+        })
+      }
 
       if (response.success === false || !response.success) {
         const errorMsg = response.message || 'No data found for this user story ID.'
         setError(errorMsg)
+        logger.error('[UI] ERROR', { message: String('No data found for this user story ID') }, { component: 'MoreTestCases.jsx' })
         setToast({ message: 'No data found for this user story ID', type: 'error', show: true })
         return
       }
@@ -514,7 +554,9 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       const successMessage = addedCount > 0
         ? `Analysis complete! ${totalRecommended} total test cases (${addedCount} added this run).`
         : `Analysis complete! ${totalRecommended} total test cases.`
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'MoreTestCases.jsx' })
       setSuccess(successMessage)
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
       setActiveTab('summary')
       setAmplifiedStoryIds(prev => new Set([...prev, userStoryId]))
@@ -532,28 +574,29 @@ function MoreTestCases({ sessionState, updateSessionState }) {
         } : null
       })
 
-      if (missing.length > 0 || additional.length > 0 || accessibility.length > 0) {
-        try {
-          const response = await apiService.saveToIndex({
-            test_cases: allTestCases,
-            unique_id: userStoryId,
-            metadata: {
-              source: 'amplification',
-              user_story_id: userStoryId,
-              user_story_title: userStoryDetails?.Summary || userStoryId,
-              user_story_description: userStoryDetails?.Description || '',
-            },
-            index_name: defaultIndexName,
-          })
-          const saveMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
-          setToast({ message: saveMessage, type: 'success', show: true })
-        } catch (saveErr) {
-          console.error('Auto-save error:', saveErr)
-        }
-      }
+      // if (missing.length > 0 || additional.length > 0 || accessibility.length > 0) {
+      //   try {
+      //     const response = await apiService.saveToIndex({
+      //       test_cases: allTestCases,
+      //       unique_id: userStoryId,
+      //       metadata: {
+      //         source: 'amplification',
+      //         user_story_id: userStoryId,
+      //         user_story_title: userStoryDetails?.Summary || userStoryId,
+      //         user_story_description: userStoryDetails?.Description || '',
+      //       },
+      //       index_name: defaultIndexName,
+      //     })
+      //     const saveMessage = response.message || 'Test cases saved to JSON files and vector database successfully!'
+      //     setToast({ message: saveMessage, type: 'success', show: true })
+      //   } catch (saveErr) {
+      //     console.error('Auto-save error:', saveErr)
+      //   }
+      // }
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to amplify test cases'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String('Amplify failed') }, { component: 'MoreTestCases.jsx' })
       setToast({ message: 'Amplify failed', type: 'error', show: true })
     } finally {
       setLoading(false)
@@ -590,6 +633,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
   }
 
   const handleSaveToIndex = async () => {
+    logger.info('Saving amplified test cases to index', null, { component: 'MoreTestCases.jsx', action: 'handleSaveToIndex' })
     try {
       let allTestCases = []
 
@@ -668,12 +712,14 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       if (allTestCases.length === 0) {
         const errorMessage = 'No test cases to save. Please generate missing or additional test cases first.'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         return
       }
 
       setSavingToIndex(true)
       setError('')
+      logger.info('[UI] SUCCESS', { message: String('') }, { component: 'MoreTestCases.jsx' })
       setSuccess('')
 
       const response = await apiService.saveToIndex({
@@ -692,6 +738,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       const isPartial = response.partial === true
       const toastType = isPartial ? 'warning' : 'success'
       const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
+      logger.info('[UI] SUCCESS', { message: String(toastMsg) }, { component: 'MoreTestCases.jsx' })
       setSuccess(toastMsg)
       setToast({ message: toastMsg, type: toastType, show: true })
       setSavedToIndexKeys(prev => new Set([...prev, `${userStoryId}_${defaultIndexName}`]))
@@ -710,9 +757,10 @@ function MoreTestCases({ sessionState, updateSessionState }) {
 
       setEditedTestCases({})
     } catch (err) {
-      console.error('Save to index error:', err)
+      logger.error('Save to index error:', { error: String(err) }, { component: 'MoreTestCases.jsx' })
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
       setError(errorMsg)
+      logger.error('[UI] ERROR', { message: String('Save to index failed') }, { component: 'MoreTestCases.jsx' })
       setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
@@ -783,6 +831,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       }
 
       if (allTestCases.length === 0) {
+        logger.error('[UI] ERROR', { message: String('No test cases available to download') }, { component: 'MoreTestCases.jsx' })
         setToast({ message: 'No test cases available to download', type: 'error', show: true })
         return
       }
@@ -822,11 +871,13 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       URL.revokeObjectURL(url)
 
       const successMessage = 'Excel file downloaded successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
     } catch (err) {
-      console.error('Error downloading Excel:', err)
+      logger.error('Error downloading Excel:', { error: String(err) }, { component: 'MoreTestCases.jsx' })
       const errorMessage = 'Failed to download Excel file'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
@@ -871,6 +922,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       }
 
       if (allTestCases.length === 0) {
+        logger.error('[UI] ERROR', { message: String('No test cases available to download') }, { component: 'MoreTestCases.jsx' })
         setToast({ message: 'No test cases available to download', type: 'error', show: true })
         return
       }
@@ -895,11 +947,13 @@ function MoreTestCases({ sessionState, updateSessionState }) {
       window.URL.revokeObjectURL(url)
 
       const successMessage = 'Word file downloaded successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
     } catch (err) {
-      console.error('Error downloading Word:', err)
+      logger.error('Error downloading Word:', { error: String(err) }, { component: 'MoreTestCases.jsx' })
       const errorMessage = 'Failed to download Word file'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'MoreTestCases.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
@@ -1570,6 +1624,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
                 setAdditionalContext('')
                 setUploadedFile(null)
                 setError('')
+                logger.info('[UI] SUCCESS', { message: String('') }, { component: 'MoreTestCases.jsx' })
                 setSuccess('')
                 setTableResults(null)
                 setEditedTestCases({})
@@ -1874,6 +1929,7 @@ function MoreTestCases({ sessionState, updateSessionState }) {
                   setAdditionalContext('')
                   setUploadedFile(null)
                   setError('')
+                  logger.info('[UI] SUCCESS', { message: String('') }, { component: 'MoreTestCases.jsx' })
                   setSuccess('')
                   setTableResults(null)
                   setEditedTestCases({})

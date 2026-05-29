@@ -26,9 +26,19 @@ class ClaudeConnector:
             self.client = None
             return
         try:
-            import os
-            access_key = os.getenv("AWS_ACCESS_KEY_ID") or os.getenv("AWS_ACCESS_KEY")
-            secret_key = os.getenv("AWS_SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET_KEY")
+            access_key = None
+            secret_key = None
+            try:
+                from postgresDB.fetch_config import get_runtime_app_config
+
+                config = get_runtime_app_config()
+                aws_config = config.get("AWS", {})
+                access_key = aws_config.get("AccessKey")
+                secret_key = aws_config.get("SecretKey")
+                if access_key and secret_key:
+                    self.logger.info("Using AWS credentials from database")
+            except Exception as config_error:
+                self.logger.warning(f"Could not load credentials from database: {config_error}")
             if access_key and secret_key:
                 self.client = boto3.client(
                     "bedrock-runtime",
@@ -44,7 +54,7 @@ class ClaudeConnector:
             self.client = None
 
     def generate_response(
-        self, prompt: str, max_tokens: int = 3000, temperature: float = 0.5
+        self, prompt: str, max_tokens: int = 3002, temperature: float = 0.5
     ) -> Optional[str]:
         if not self.client:
             self.logger.error(
@@ -64,6 +74,16 @@ class ClaudeConnector:
                 modelId=self.model_id, body=json.dumps(request_body)
             )
             response_body = json.loads(response["body"].read())
+            if "usage" in response_body:
+                usage = response_body["usage"]
+                input_tokens = usage.get("input_tokens", 0)
+                output_tokens = usage.get("output_tokens", 0)
+                self.logger.info(
+                    f"ClaudeConnector | Model: {self.model_id.split('/')[-1]} | "
+                    f"Input (prompt): {input_tokens:,} tokens | "
+                    f"Output (response): {output_tokens:,} tokens | "
+                    f"Total: {input_tokens + output_tokens:,} tokens"
+                )
             if "content" in response_body:
                 content = response_body["content"]
                 if isinstance(content, list) and len(content) > 0:
@@ -75,7 +95,7 @@ class ClaudeConnector:
             return None
 
     def generate_streaming_response(
-        self, prompt: str, max_tokens: int = 3000, temperature: float = 0.5
+        self, prompt: str, max_tokens: int = 3002, temperature: float = 0.5
     ):
         if not self.client:
             self.logger.error(

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { API_BASE_URL } from '../config'
+import logger, { generateCorrelationId } from '../utils/logger'
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -8,6 +9,32 @@ const api = axios.create({
   },
   withCredentials: true,
 })
+
+const TOKEN_KEY = 'assurealpha_token'
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  const cid = generateCorrelationId()
+  config.headers['X-Correlation-ID'] = cid
+  config.headers['X-Session-ID'] = logger.getSessionCorrelationId()
+  logger.setCorrelationId(cid)
+  config.metadata = { ...(config.metadata || {}), correlationId: cid }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => {
+    logger.clearCorrelationId()
+    return response
+  },
+  (error) => {
+    logger.clearCorrelationId()
+    return Promise.reject(error)
+  }
+)
 
 export const apiService = {
   // Authentication
@@ -56,9 +83,9 @@ export const apiService = {
   },
 
   // Analysis
-  coverageAnalysis: async (userStoryId) => {
+  coverageAnalysis: async (userStoryId, indexName) => {
     const response = await api.get('/api/coverage-analysis', {
-      params: { user_story_id: userStoryId }
+      params: { user_story_id: userStoryId, index_name: indexName }
     })
     return response.data
   },
@@ -83,7 +110,7 @@ export const apiService = {
       })
       return response.data
     } catch (error) {
-      console.error('Error fetching stories from index:', error)
+      logger.error('Error fetching stories from index:', { error: String(error) }, { component: 'api_direct.js' })
       // Return empty array as fallback
       return { success: false, stories: [], total: 0 }
     }
@@ -156,25 +183,6 @@ export const apiService = {
 
   saveSystemSettings: async (data) => {
     const response = await api.post('/api/system-settings', data)
-    return response.data
-  },
-
-  // Export Test Cases
-  exportTestCases: async (format) => {
-    const response = await api.get('/api/export-test-cases', {
-      params: { format },
-      responseType: 'blob'
-    })
-    return response.data
-  },
-
-  // Import Test Cases
-  importTestCases: async (formData) => {
-    const response = await api.post('/api/import-test-cases', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    })
     return response.data
   },
 

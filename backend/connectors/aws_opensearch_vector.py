@@ -1,4 +1,3 @@
-import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -8,11 +7,12 @@ import boto3
 from aws_requests_auth.aws_auth import AWSRequestsAuth
 from logger import putlog
 from opensearchpy import OpenSearch, RequestsHttpConnection
+from postgresDB.fetch_config import get_runtime_app_config
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 log = putlog(__file__)
 
-
+print("📦 AWS OpenSearch Vector Connector Loaded")
 class AWSOpenSearchVector:
 
     def __init__(
@@ -31,11 +31,19 @@ class AWSOpenSearchVector:
 
     def _get_opensearch_client(self):
         try:
-            access_key = os.getenv("AWS_ACCESS_KEY_ID") or os.getenv("AWS_ACCESS_KEY")
-            secret_key = os.getenv("AWS_SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET_KEY")
-            use_fgac = os.getenv("AWS_OPENSEARCH_USE_FGAC", "true").lower() == "true"
-            master_user = os.getenv("AWS_OPENSEARCH_MASTER_USER", "admin")
-            master_password = os.getenv("AWS_OPENSEARCH_MASTER_PASSWORD")
+            config = {}
+            opensearch_config = {}
+            aws_config = {}
+            try:
+                config = get_runtime_app_config()
+                opensearch_config = config.get("AWSOpenSearch", {})
+                aws_config = config.get("AWS", {})
+            except Exception:
+                pass
+            
+            use_fgac = opensearch_config.get("UseFGAC", False)
+            master_user = opensearch_config.get("MasterUser")
+            master_password = opensearch_config.get("MasterPassword")
             
             host = self.opensearch_endpoint.replace("https://", "").replace("http://", "")
             
@@ -55,14 +63,18 @@ class AWSOpenSearchVector:
                 return client
             else:
                 log.info("Using IAM-based authentication for OpenSearch")
+                access_key = aws_config.get("AccessKey")
+                secret_key = aws_config.get("SecretKey")
+                
                 if not access_key or not secret_key:
                     session = boto3.Session()
                     credentials = session.get_credentials()
-                    access_key = access_key or (credentials.access_key if credentials else None)
-                    secret_key = secret_key or (credentials.secret_key if credentials else None)
+                    access_key = credentials.access_key if credentials else None
+                    secret_key = credentials.secret_key if credentials else None
                     token = credentials.token if credentials else None
                 else:
                     token = None
+                    log.info("Using AWS credentials from database")
                 
                 awsauth = AWSRequestsAuth(
                     aws_access_key=access_key,

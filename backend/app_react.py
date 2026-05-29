@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import os
 import sys
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -24,14 +25,15 @@ from api.insights_routes import insights_router
 from api.workflow_routes import router as workflow_router
 from chatbot.routes import router as chatbot_router
 from config.config_file import APP_HOST, APP_PORT, FRONTEND_URL, FRONTEND_PORT, PARIVARTAK_CLIENT_PORT, PARIVARTAK_SERVER_PORT
+from starlette.datastructures import MutableHeaders
+from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from logger import get_session_id, putlog, reset_session
+from logger import get_session_id, putlog, reset_session, set_correlation_id, reset_correlation_id, set_tab_session_id, reset_tab_session_id
 from utilities.parivartak_manager import start_parivartak_async
-from starlette.middleware.base import BaseHTTPMiddleware
 from utils.jwt_auth import verify_token
 import httpx
 
@@ -137,6 +139,9 @@ PUBLIC_PATHS = {
     ("GET", "/health"),
     ("GET", "/api"),
     ("GET", "/api/"),
+    ("GET", "/api/workflow/allure-report/*"),
+    ("GET", "/allure-report/*"),
+    ("GET", "/backend/allure-report/*"),
 }
 
 STATIC_EXTENSIONS = (".html", ".js", ".css", ".json", ".ico", ".svg", ".png", ".jpg", ".jpeg", ".woff", ".woff2", ".ttf", ".eot")
@@ -156,6 +161,11 @@ def _is_public_path(method: str, path: str) -> bool:
             return True
     if path.startswith("/parivartak/"):
         return True
+    for (pub_method, pub_path) in PUBLIC_PATHS:
+        if pub_method == method and pub_path.endswith("/*"):
+            prefix = pub_path[:-2]
+            if path_normalized == prefix or path_normalized.startswith(prefix + "/"):
+                return True
     return False
 
 
@@ -174,6 +184,35 @@ class JWTAuthMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+class CorrelationIDMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers", []))
+        cid = headers.get(b"x-correlation-id", b"").decode("latin-1") or str(uuid.uuid4())
+        tab_sid = headers.get(b"x-session-id", b"").decode("latin-1") or "-"
+
+        cid_token = set_correlation_id(cid)
+        tab_token = set_tab_session_id(tab_sid)
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                mutable = MutableHeaders(scope=message)
+                mutable.append("X-Correlation-ID", cid)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            reset_correlation_id(cid_token)
+            reset_tab_session_id(tab_token)
+
+
 origins = [
     "https://assurealpha.azurewebsites.net",
     "https://assurealpha-react.azurewebsites.net",
@@ -189,6 +228,7 @@ origins = [
 ]
 app.add_middleware(GZipMiddleware, minimum_size=512)
 app.add_middleware(JWTAuthMiddleware)
+app.add_middleware(CorrelationIDMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,

@@ -26,6 +26,7 @@ import { apiService } from '../../services/api'
 import { sortTestCasesBySubType } from '../../utils/testCaseSorter'
 import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
+import logger from '../../utils/logger'
 
 const extractTextFromAtlassianDoc = (doc) => {
   if (!doc || typeof doc !== 'object') return ''
@@ -59,7 +60,7 @@ const extractTextFromAtlassianDoc = (doc) => {
 
     return JSON.stringify(doc)
   } catch (error) {
-    console.error('Error parsing Atlassian document:', error)
+    logger.error('Error parsing Atlassian document:', { error: String(error) }, { component: 'ImportFromJira.jsx' })
     return JSON.stringify(doc)
   }
 }
@@ -134,6 +135,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const availableSubTypes = ['Positive', 'Negative', 'Edge Case', 'Boundary', 'Error Handling', 'Regression', 'Smoke', 'Sanity']
 
   useEffect(() => {
+    logger.info('ImportFromJira page loaded', null, { component: 'ImportFromJira.jsx', action: 'mount' })
     loadJiraConfig()
     loadDefaultIndex()
     loadDomains()
@@ -146,7 +148,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         setDefaultIndexName(response.default_index)
       }
     } catch (err) {
-      console.error('Error loading default index:', err)
+      logger.error('Error loading default index:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
     }
   }
 
@@ -176,7 +178,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       const config = await apiService.getJiraConfig()
       setJiraConfig(config.active_instance)
     } catch (err) {
-      console.error('Failed to load Jira config:', err)
+      logger.error('Failed to load Jira config:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
     }
   }
 
@@ -186,7 +188,8 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       const response = await apiService.getJiraProjects()
       setAvailableProjects(response.projects || [])
     } catch (err) {
-      console.error('Failed to load projects:', err)
+      logger.error('Failed to load projects:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
+      logger.warn('[UI] ERROR', { message: String('Failed to load available projects') }, { component: 'ImportFromJira.jsx' })
       setError('Failed to load available projects')
     } finally {
       setLoadingProjects(false)
@@ -229,7 +232,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
       setStoryDetails(safeDetails)
     } catch (err) {
-      console.error('Failed to load story details:', err)
+      logger.error('Failed to load story details:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
 
       const selectedIssue = fetchedIssues.find(issue => issue.Key === storyKey)
       if (selectedIssue) {
@@ -254,8 +257,10 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           Updated: selectedIssue.Updated || ''
         }
         setStoryDetails(fallbackDetails)
+        logger.warn('[UI] ERROR', { message: String(`Using basic story details (detailed info unavailable): ${err.message || 'API error'}`) }, { component: 'ImportFromJira.jsx' })
         setError(`Using basic story details (detailed info unavailable): ${err.message || 'API error'}`)
       } else {
+        logger.warn('[UI] ERROR', { message: String(`Failed to load story details: ${err.message || 'Unknown error'}`) }, { component: 'ImportFromJira.jsx' })
         setError(`Failed to load story details: ${err.message || 'Unknown error'}`)
         setStoryDetails(null)
       }
@@ -263,18 +268,22 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   }
 
   const handleFetchIssues = async () => {
+    logger.info('Fetching Jira issues', null, { component: 'ImportFromJira.jsx', action: 'handleFetchIssues' })
     if (!projectKey.trim()) {
+      logger.warn('[UI] ERROR', { message: String('Please enter a project key') }, { component: 'ImportFromJira.jsx' })
       setError('Please enter a project key')
       return
     }
 
     if (!jiraConfig) {
+      logger.warn('[UI] ERROR', { message: String('No active Jira instance configured. Please configure Jira in System Settings → Jira Configuration') }, { component: 'ImportFromJira.jsx' })
       setError('No active Jira instance configured. Please configure Jira in System Settings → Jira Configuration')
       return
     }
 
     setFetching(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'ImportFromJira.jsx' })
     setSuccess('')
 
     try {
@@ -292,22 +301,27 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       setCurrentPage(1)
 
       if (response.issues && response.issues.length > 0) {
-        const successMessage = `Found ${response.issues.length} issues`
+        const label = issueTypeFilter === 'All Stories' ? 'issues' : issueTypeFilter.toLowerCase()
+        const successMessage = `Found ${response.issues.length} ${label}`
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
         setSuccess(successMessage)
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
         setToast({ message: successMessage, type: 'success', show: true })
       } else {
         const errorMessage = 'No issues found for the selected project and filters. Try adjusting your filters or check if the project key is correct.'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'ImportFromJira.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
       }
 
       setSelectedStory('')
       setStoryDetails(null)
     } catch (err) {
-      console.error('Fetch issues error:', err)
+      logger.error('Fetch issues error:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to fetch issues from Jira'
       const fullErrorMessage = `Failed to fetch issues: ${errorMessage}`
       setError(fullErrorMessage)
+      logger.error('[UI] ERROR', { message: String(fullErrorMessage) }, { component: 'ImportFromJira.jsx' })
       setToast({ message: fullErrorMessage, type: 'error', show: true })
       setFetchedIssues([])
     } finally {
@@ -332,10 +346,11 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         }))
       }
 
-      setDomains(Array.isArray(domainsData) ? domainsData : [] )
+      setDomains(Array.isArray(domainsData) ? domainsData : [])
       setDomainSuccess(`Loaded ${domainsData.length} domain${domainsData.length !== 1 ? 's' : ''}`)
     } catch (err) {
-      console.error('Failed to load domains:', err)
+      logger.error('Failed to load domains:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
+      logger.warn('[UI] ERROR', { message: String('Failed to load domains') }, { component: 'ImportFromJira.jsx' })
       setError('Failed to load domains')
     } finally {
       setLoadingDomains(false)
@@ -345,6 +360,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   const handleFileSelect = (file) => {
     if (file) {
       if (file.size > 200 * 1024 * 1024) {
+        logger.warn('[UI] ERROR', { message: String('File size exceeds 200MB limit') }, { component: 'ImportFromJira.jsx' })
         setError('File size exceeds 200MB limit')
         return
       }
@@ -365,6 +381,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         file.name.toLowerCase().endsWith('.png') ||
         file.name.toLowerCase().endsWith('.pdf')
       )) {
+        logger.warn('[UI] ERROR', { message: String('Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF') }, { component: 'ImportFromJira.jsx' })
         setError('Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF')
         return
       }
@@ -443,15 +460,18 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   }, [])
 
   const handleGenerate = async () => {
+    logger.info('Generating test cases from Jira', null, { component: 'ImportFromJira.jsx', action: 'handleGenerate' })
     try {
       if (!selectedStory) {
         const errorMessage = 'Please select an issue from the table'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'ImportFromJira.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         return
       }
 
       if (generatedStoryIds.has(selectedStory)) {
+        logger.warn('[UI] WARNING', { message: String('Test cases already generated for this story') }, { component: 'ImportFromJira.jsx' })
         setToast({ message: 'Test cases already generated for this story', type: 'warning', show: true })
         return
       }
@@ -462,17 +482,25 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
       setLoading(true)
       setError('')
+      logger.info('[UI] SUCCESS', { message: String('') }, { component: 'ImportFromJira.jsx' })
       setSuccess('')
       setComponentError(null)
 
       const presetDetails = getPresetConfigDetails()
       const testCasesCount = presetDetails.cases.toString()
 
-      // Collect context parts: manual contextualData, uploaded file text if any
+      const isImageOrPdf = (file) => {
+        if (!file) return false
+        const lower = (file.name || '').toLowerCase()
+        const t = file.type || ''
+        return lower.endsWith('.png') || lower.endsWith('.pdf') || lower.endsWith('.docx') ||
+          t.includes('image/png') || t.includes('application/pdf') || t.includes('wordprocessingml')
+      }
+
       const contextParts = []
       if (contextualData && contextualData.trim()) contextParts.push(contextualData.trim())
 
-      if (uploadedFile) {
+      if (uploadedFile && !isImageOrPdf(uploadedFile)) {
         const fileText = await new Promise((resolve, reject) => {
           const reader = new FileReader()
           reader.onload = (e) => resolve(e.target.result)
@@ -481,6 +509,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         }).catch(() => '')
         if (fileText && String(fileText).trim()) contextParts.push(String(fileText).trim())
       }
+
       const contextContent = contextParts.length ? contextParts.join('\n\n') : ''
 
       let backendPreset = 'basic'
@@ -517,7 +546,31 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         requestData.sub_types = Array.isArray(customSubTypes) ? customSubTypes.join(', ') : (presetDetails.subTypes || '')
       }
 
-      const response = await apiService.generateFromJira(requestData)
+      let response
+      if (uploadedFile && isImageOrPdf(uploadedFile)) {
+        const formData = new FormData()
+        formData.append('story_key', selectedStory)
+        formData.append('project_key', projectKey || '')
+        formData.append('context', contextContent)
+        formData.append('context_file', uploadedFile)
+        formData.append('domain', selectedDomain || '')
+        formData.append('preset', backendPreset)
+        formData.append('testCasesCount', testCasesCount)
+        formData.append('test_case_issue_type', testCaseIssueType || 'Testcase')
+        formData.append('auto_assign', autoAssign ? 'true' : 'false')
+        formData.append('add_labels', addLabels ? 'true' : 'false')
+        formData.append('create_in_bulk', createInBulk ? 'true' : 'false')
+        formData.append('include_acceptance_criteria', includeAcceptanceCriteria ? 'true' : 'false')
+        formData.append('include_issue_comments', includeIssueComments ? 'true' : 'false')
+        formData.append('include_attachments', includeAttachments ? 'true' : 'false')
+        if (presetConfig === 'custom') {
+          formData.append('test_types', Array.isArray(customTypes) ? customTypes.join(', ') : presetDetails.types || '')
+          formData.append('sub_types', Array.isArray(customSubTypes) ? customSubTypes.join(', ') : presetDetails.subTypes || '')
+        }
+        response = await apiService.generateFromJiraMultipart(formData)
+      } else {
+        response = await apiService.generateFromJira(requestData)
+      }
 
       if (response) {
         setResults(response)
@@ -529,18 +582,22 @@ function ImportFromJira({ sessionState, updateSessionState }) {
           jira_story_key: selectedStory,
         })
         const successMessage = 'Test cases generated successfully!'
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
         setSuccess(successMessage)
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
         setToast({ message: successMessage, type: 'success', show: true })
         setGeneratedStoryIds(prev => new Set([...prev, selectedStory]))
       } else {
         const errorMessage = 'No response received from server'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'ImportFromJira.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
       }
     } catch (apiErr) {
-      console.error('Generation error:', apiErr)
+      logger.error('Generation error:', { error: String(apiErr) }, { component: 'ImportFromJira.jsx' })
       const errorMsg = apiErr.response?.data?.detail || apiErr.message || 'Unknown error'
       setError(`Generation failed: ${errorMsg}`)
+      logger.error('[UI] ERROR', { message: String('Generation failed') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'Generation failed', type: 'error', show: true })
     } finally {
       setLoading(false)
@@ -548,13 +605,16 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   }
 
   const handleCreateInJira = async () => {
+    logger.info('Creating test cases in Jira', null, { component: 'ImportFromJira.jsx', action: 'handleCreateInJira' })
     if (!results) {
+      logger.error('[UI] ERROR', { message: String('No test cases available. Please generate test cases first.') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'No test cases available. Please generate test cases first.', type: 'error', show: true })
       return
     }
 
     setCreatingInJira(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'ImportFromJira.jsx' })
     setSuccess('')
 
     try {
@@ -584,7 +644,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         try {
           testCasesData = JSON.parse(results.test_case_json)
         } catch (e) {
-          console.error('Failed to parse test_case_json', e)
+          logger.error('Failed to parse test_case_json', { error: String(e) }, { component: 'ImportFromJira.jsx' })
         }
       }
 
@@ -646,24 +706,29 @@ function ImportFromJira({ sessionState, updateSessionState }) {
         const errorMessages = response.failed_issues.map(fi => `${fi.title}: ${fi.error}`).join('; ')
         const errorMessage = `${failureCount} test case(s) failed to create. ${successCount} succeeded. Errors: ${errorMessages.substring(0, 200)}`
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String('Some test cases failed to create in Jira') }, { component: 'ImportFromJira.jsx' })
         setToast({ message: 'Some test cases failed to create in Jira', type: 'error', show: true })
       }
 
       if (successCount > 0) {
         const successMessage = `Test cases created in Jira successfully! ${successCount} test case(s) created.`
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
         setSuccess(successMessage)
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
         setToast({ message: successMessage, type: 'success', show: true })
         updateSessionState({ has_unsaved_changes: false })
         setCreatedInJiraStoryIds(prev => new Set([...prev, selectedStory]))
       } else if (failureCount === 0) {
         const errorMessage = 'No test cases were created. Please check the test case data.'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'ImportFromJira.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
       }
     } catch (err) {
-      console.error('Create in Jira error:', err)
+      logger.error('Create in Jira error:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to create test cases in Jira'
       setError(`Failed to create test cases: ${errorMsg}`)
+      logger.error('[UI] ERROR', { message: String('Failed to create test cases in Jira') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'Failed to create test cases in Jira', type: 'error', show: true })
     } finally {
       setCreatingInJira(false)
@@ -671,13 +736,16 @@ function ImportFromJira({ sessionState, updateSessionState }) {
   }
 
   const handleSaveToIndex = async () => {
+    logger.info('Saving test cases to index', null, { component: 'ImportFromJira.jsx', action: 'handleSaveToIndex' })
     if (!results) {
+      logger.error('[UI] ERROR', { message: String('No test cases available. Please generate test cases first.') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'No test cases available. Please generate test cases first.', type: 'error', show: true })
       return
     }
 
     setSavingToIndex(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'ImportFromJira.jsx' })
     setSuccess('')
 
     try {
@@ -752,14 +820,16 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       const isPartial = response.partial === true
       const toastType = isPartial ? 'warning' : 'success'
       const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
+      logger.info('[UI] SUCCESS', { message: String(toastMsg) }, { component: 'ImportFromJira.jsx' })
       setSuccess(toastMsg)
       setToast({ message: toastMsg, type: toastType, show: true })
       updateSessionState({ has_unsaved_changes: false })
       setSavedToIndexKeys(prev => new Set([...prev, `${selectedStory}_${defaultIndexName}`]))
     } catch (err) {
-      console.error('Save to index error:', err)
+      logger.error('Save to index error:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
       setError(`Failed to save to index: ${errorMsg}`)
+      logger.error('[UI] ERROR', { message: String('Save to index failed') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
@@ -768,6 +838,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
   const handleDownloadJSON = () => {
     if (!results) {
+      logger.error('[UI] ERROR', { message: String('No test cases available to download') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'No test cases available to download', type: 'error', show: true })
       return
     }
@@ -782,17 +853,20 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       linkElement.click()
 
       const successMessage = 'JSON file downloaded successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
     } catch (err) {
-      console.error('Error downloading JSON:', err)
+      logger.error('Error downloading JSON:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
       const errorMessage = 'Failed to download JSON file'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'ImportFromJira.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
 
   const handleDownloadExcel = async () => {
     if (!results) {
+      logger.error('[UI] ERROR', { message: String('No test cases available to download') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'No test cases available to download', type: 'error', show: true })
       return
     }
@@ -837,17 +911,20 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       URL.revokeObjectURL(url)
 
       const successMessage = 'Excel file downloaded successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
     } catch (err) {
-      console.error('Error downloading Excel:', err)
+      logger.error('Error downloading Excel:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
       const errorMessage = 'Failed to download Excel file'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'ImportFromJira.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
 
   const handleDownloadWord = async () => {
     if (!results) {
+      logger.error('[UI] ERROR', { message: String('No test cases available to download') }, { component: 'ImportFromJira.jsx' })
       setToast({ message: 'No test cases available to download', type: 'error', show: true })
       return
     }
@@ -866,11 +943,13 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       window.URL.revokeObjectURL(url)
 
       const successMessage = 'Word file downloaded successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'ImportFromJira.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
     } catch (err) {
-      console.error('Error downloading Word:', err)
+      logger.error('Error downloading Word:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
       const errorMessage = 'Failed to download Word file'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'ImportFromJira.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
@@ -1308,7 +1387,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
 
         {selectedStory && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-            {/* LEFT: Settings + Context */}
+            {/* LEFT: Settings + Context + KG */}
             <div className="lg:col-span-2 space-y-6">
               {/* Settings Card */}
               <div className="bg-white rounded-lg shadow-md p-6">
@@ -1482,7 +1561,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                                       <input
                                         type="checkbox"
                                         checked={customTypes.includes(type)}
-                                        onChange={() => {}}
+                                        onChange={() => { }}
                                         className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
                                       />
                                       <span className="text-sm text-gray-700">{type}</span>
@@ -1536,7 +1615,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                                       <input
                                         type="checkbox"
                                         checked={customSubTypes.includes(subType)}
-                                        onChange={() => {}}
+                                        onChange={() => { }}
                                         className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
                                       />
                                       <span className="text-sm text-gray-700">{subType}</span>
@@ -1622,6 +1701,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                   </div>
                 </div>
               </div>
+
             </div>
 
             {/* RIGHT: Jira Settings panel */}
@@ -1841,6 +1921,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
                 onClick={() => {
                   setResults(null)
                   setError('')
+                  logger.info('[UI] SUCCESS', { message: String('') }, { component: 'ImportFromJira.jsx' })
                   setSuccess('')
                   setEditedTestCases({})
                   if (selectedStory) {
@@ -1882,7 +1963,7 @@ function ImportFromJira({ sessionState, updateSessionState }) {
       </div>
     )
   } catch (err) {
-    console.error('Component error:', err)
+    logger.error('Component error:', { error: String(err) }, { component: 'ImportFromJira.jsx' })
     setComponentError(err.message || 'An unexpected error occurred')
     return (
       <div className="max-w-7xl mx-auto">

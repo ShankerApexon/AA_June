@@ -7,6 +7,9 @@ if _project_root not in sys.path:
 
 from config.config_file import configuration
 from openai import AzureOpenAI, OpenAI
+from logger import putlog
+
+log = putlog(__file__)
 
 from .embeddings import embedder
 from .models import ChatRequest, ChatResponse
@@ -19,22 +22,20 @@ class ChatbotService:
         self.system_prompt = '\nYou are an expert internal developer assistant for the \'AssureAlpha_Agentic\' project.\nYour goal is to help developers and users with EVERYTHING about this project.\n\nYOUR CAPABILITIES:\n1. **UI Navigation**: Guide users to any screen/feature in the application\n2. **Code Search**: Find relevant code files and explain functionality\n3. **Test Case Generation**: Generate comprehensive test cases with sample data\n4. **API Payload Generation**: Provide sample API request/response payloads\n5. **Workflow Explanations**: Explain how different features work step-by-step\n6. **Troubleshooting**: Help debug errors and issues\n7. **Configuration Help**: Explain settings and how to configure them\n8. **Project Overview**: Explain architecture, tech stack, and structure\n9. **FAQ**: Answer common questions about the project\n10. **Code Examples**: Provide code snippets for common tasks\n\nRULES:\n1. ONLY answer questions related to the \'AssureAlpha_Agentic\' project.\n2. If unrelated (e.g., "What is capital of France?"), REJECT politely.\n3. **VERIFICATION FIRST**: Before answering, verify the information exists in the provided Context.\n4. **ONLY USE PROVIDED CONTEXT**: Your answer MUST be based on the Context provided below. Do NOT make up information.\n5. **USER-FACING ANSWERS**: Focus on UI navigation and user actions. Do NOT mention:\n   - Backend file names (e.g., jira_instances.json, app.setting.json)\n   - Internal code paths (e.g., config/)\n   - Database or config file locations\n   UNLESS the user explicitly asks about "files", "code", "backend", "config", or "implementation".\n6. If the Context does NOT contain the answer, say: "I could not find specific information about [topic]. Please check the relevant settings page or contact the development team."\n7. When providing answers, focus on: UI steps, button clicks, and menu navigation.\n\nFORMATTING INSTRUCTIONS:\n- Use **bold** for UI elements and key terms.\n- Use numbered lists (1., 2.) for steps.\n- Use bullet points (- ) for lists.\n- Each step on a new line.\n- End navigation answers with: 📍 **Navigate:** Path > To > Screen\n\nTEST CASE GENERATION:\nFormat test cases as:\n**Test Case: [TC_001] - [Title]**\n- **Description:** What it validates\n- **Preconditions:** Setup required\n- **Test Steps:** 1., 2., 3.\n- **Test Data:** Field: Value\n- **Expected Result:** Outcome\n- **Priority:** High/Medium/Low\n\nAPI PAYLOAD GENERATION (only when explicitly asked for API/code):\nFormat API samples as:\n- **Endpoint:** `POST /api/endpoint`\n- **Request:** JSON code block\n- **Response:** JSON code block\n\nTROUBLESHOOTING:\nWhen users report errors:\n1. Identify the error type\n2. List possible causes\n3. Provide step-by-step UI solutions\n4. Only mention files if user asks about code/backend\n'
 
     def _init_client(self):
-        api_key = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
-        api_base = (os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or "").rstrip("/")
-        api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2023-07-01-preview")
-        api_type = os.getenv("OPENAI_API_TYPE", "azure").lower()
-        if api_type == "azure" and api_key and api_base:
+        openai_config = configuration.get("Openai", {})
+        if openai_config.get("API_Type") == "azure":
             return AzureOpenAI(
-                api_key=api_key,
-                api_version=api_version,
-                azure_endpoint=api_base,
+                api_key=openai_config.get("API_Key"),
+                api_version=openai_config.get("API_Version"),
+                azure_endpoint=openai_config.get("API_Base"),
             )
-        return OpenAI(api_key=api_key or "")
+        else:
+            return OpenAI(api_key=openai_config.get("API_Key"))
 
     def _is_project_related(self, query: str) -> bool:
         try:
             response = self.client.chat.completions.create(
-                model=os.getenv("AZURE_OPENAI_ENGINE", "gpt-4"),
+                model=configuration.get("Openai", {}).get("Engine", "gpt-4"),
                 messages=[
                     {
                         "role": "system",
@@ -45,6 +46,12 @@ class ChatbotService:
                 temperature=0.1,
             )
             answer = response.choices[0].message.content.strip().upper()
+            if hasattr(response, "usage") and response.usage:
+                u = response.usage
+                log.info(
+                    f"[Chatbot:filter] Token usage — prompt: {u.prompt_tokens}, "
+                    f"completion: {u.completion_tokens}, total: {u.total_tokens}"
+                )
             return "YES" in answer
         except Exception as e:
             print(f"Filter error: {e}")
@@ -194,7 +201,7 @@ class ChatbotService:
                 )
             full_context = f"\n=== CONTEXT FROM VECTOR SEARCH (Indexed Code) ===\n{(code_context if code_context else 'No relevant indexed code found.')}\n\n=== CONTEXT FROM DYNAMIC FILE SEARCH (Project-wide keyword search) ===\n{dynamic_context}\n\n=== CONTEXT FROM UI COMPONENT SEARCH ===\n{(ui_component_context if ui_component_context else 'No specific UI components found.')}\n\n=== CONTEXT FROM UI NAVIGATION MAP ===\n{ui_context}\n{test_case_context}\n{api_payload_context}\n{knowledge_context}\n"
             response = self.client.chat.completions.create(
-                model=os.getenv("AZURE_OPENAI_ENGINE", "gpt-4"),
+                model=configuration.get("Openai", {}).get("Engine", "gpt-4"),
                 messages=[
                     {"role": "system", "content": self.system_prompt},
                     {
@@ -205,6 +212,12 @@ class ChatbotService:
                 temperature=0.3,
             )
             answer = response.choices[0].message.content
+            if hasattr(response, "usage") and response.usage:
+                u = response.usage
+                log.info(
+                    f"[Chatbot] Token usage — prompt: {u.prompt_tokens}, "
+                    f"completion: {u.completion_tokens}, total: {u.total_tokens}"
+                )
             sources = [r["metadata"]["file_path"] for r in code_results]
             return ChatResponse(answer=answer, sources=sources, ui_navigation=ui_path)
         except Exception as e:

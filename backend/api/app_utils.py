@@ -8,12 +8,19 @@ from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
-_project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_project_root = os.path.dirname(_backend_dir)
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
+if _backend_dir not in sys.path:
+    sys.path.insert(0, _backend_dir)
 
+import certifi
 import fitz
+import urllib3
 import numpy as np
+import pdfplumber
+import PyPDF2
 import openai
 import pandas as pd
 import requests
@@ -23,12 +30,13 @@ from connectors.claude_connector import get_claude_connector
 from docx import Document
 from fastapi import HTTPException
 from logger import putlog
+from utils.url_safety import is_safe_url, safe_fetch
 from openai import AzureOpenAI
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from utilities.jsonHelper import *
 from utilities.prompts import *
-from postgresDB.fetch_config import APP_CONFIG, SYSTEM_SETTINGS
+from postgresDB.fetch_config import APP_CONFIG, SYSTEM_SETTINGS, get_runtime_app_config
 
 try:
     import pytesseract
@@ -38,6 +46,22 @@ except ImportError:
     PYTESSERACT_AVAILABLE = False
     pytesseract = None
 log = putlog(__file__)
+
+
+def _log_openai_usage(response, caller: str = "OpenAI") -> None:
+    """Log token usage from any OpenAI SDK response object."""
+    try:
+        if hasattr(response, "usage") and response.usage:
+            u = response.usage
+            model = getattr(response, "model", configuration.get("Openai", {}).get("Engine", "unknown"))
+            log.info(
+                f"{caller} | Model: {model} | "
+                f"Input (prompt): {u.prompt_tokens:,} tokens | "
+                f"Output (response): {u.completion_tokens:,} tokens | "
+                f"Total: {u.total_tokens:,} tokens"
+            )
+    except Exception:
+        pass
 
 
 def readFile(filename):
@@ -82,64 +106,24 @@ def writeJson(filename, content):
     return status
 
 
-configuration = APP_CONFIG
-
-def _cfg(*key_paths):
-    for path in key_paths:
-        keys = path.split(".")
-        v = configuration
-        for k in keys:
-            v = v.get(k) if isinstance(v, dict) else None
-            if v is None:
-                break
-        if v is not None:
-            return v
-    return None
+# ===== Configuration Loading - PostgreSQL (Primary) =====
+configuration = get_runtime_app_config()
+log.info("Configuration loaded from PostgreSQL database successfully.")
 
 
-def _get_openai_engine():
-    return os.getenv("AZURE_OPENAI_ENGINE", "gpt-4-32k")
-
-
-def _get_azure_credentials():
-    api_key = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
-    api_base = (os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or "").rstrip("/")
-    api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2023-07-01-preview")
-    return api_key, api_base, api_version
-
-
-def _get_azure_search_config():
-    endpoint = os.getenv("AZURE_SEARCH_ENDPOINT", "").rstrip("/")
-    service_name = ""
-    if endpoint and ".search.windows.net" in endpoint:
-        try:
-            from urllib.parse import urlparse
-            host = urlparse(endpoint).netloc
-            service_name = host.split(".search.windows.net")[0] if host else ""
-        except Exception:
-            service_name = os.getenv("AZURE_SEARCH_SERVICE", "")
-    else:
-        service_name = os.getenv("AZURE_SEARCH_SERVICE", "")
-    return {
-        "endpoint": endpoint,
-        "service_name": service_name,
-        "admin_key": os.getenv("AZURE_SEARCH_ADMIN_KEY", ""),
-        "index_name": os.getenv("AZURE_SEARCH_INDEX", "test_jira"),
-    }
-
-
-openai.api_type = os.getenv("OPENAI_API_TYPE", "azure")
-openai.api_base = os.getenv("AZURE_OPENAI_API_BASE") or os.getenv("AZURE_OPENAI_ENDPOINT") or ""
-openai.api_key = (os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY") or "")
-if openai.api_key:
-    openai.api_key = str(openai.api_key).strip()
-AZURE_API_KEY = os.getenv("AZURE_API_KEY") or openai.api_key
-AZURE_ENDPOINT = os.getenv("AZURE_ENDPOINT") or os.getenv("AZURE_OPENAI_ENDPOINT") or os.getenv("AZURE_OPENAI_API_BASE") or ""
-EMBEDDING_MODEL = os.getenv("AZURE_EMBEDDING_MODEL", "text-embedding-ada-002")
-_azure_search = _get_azure_search_config()
-SEARCH_SERVICE_NAME = _azure_search["service_name"]
-SEARCH_ADMIN_KEY = _azure_search["admin_key"]
-INDEX_NAME = _azure_search["index_name"]
+_openai_cfg = configuration.get("Openai", {})
+_azure_cfg = configuration.get("Azure", {})
+_azure_search_cfg = configuration.get("AzureCognitiveSearch", {})
+openai.api_type = _openai_cfg.get("API_Type", "azure")
+openai.api_base = _openai_cfg.get("API_Base", "")
+openai.api_key = _openai_cfg.get("API_Key", "")
+openai.api_version = _openai_cfg.get("API_Version", "")
+AZURE_API_KEY = _azure_cfg.get("AzureApiKey", openai.api_key)
+AZURE_ENDPOINT = _azure_cfg.get("AzureEndpoint", openai.api_base)
+EMBEDDING_MODEL = _azure_cfg.get("EmbeddingModel", "text-embedding-ada-002")
+SEARCH_SERVICE_NAME = _azure_search_cfg.get("SearchServiceName", "")
+SEARCH_ADMIN_KEY = _azure_search_cfg.get("SearchAdminKey", "")
+INDEX_NAME = _azure_search_cfg.get("IndexName", "")
 
 
 def process_context_urls(context_text: str) -> str:
@@ -151,15 +135,21 @@ def process_context_urls(context_text: str) -> str:
         return context_text
     log.info(f"Found {len(urls)} URL(s) in context, attempting to scrape...")
     scraped_content = []
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.5",
+    }
     for url in urls[:3]:
         try:
+            if not is_safe_url(url):
+                log.warning(f"Skipping unsafe URL (SSRF protection): {url}")
+                continue
             log.info(f"Scraping URL: {url}")
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-                "Accept-Language": "en-US,en;q=0.5",
-            }
-            response = requests.get(url, headers=headers, timeout=15, verify=True)
+            response = safe_fetch(url, headers=headers, timeout=15)
+            if response is None:
+                log.warning(f"Failed to fetch or unsafe redirect for URL: {url}")
+                continue
             response.raise_for_status()
             content_type = response.headers.get("Content-Type", "")
             if "text/html" in content_type:
@@ -352,7 +342,6 @@ def update_user_story_ids(json_input):
                     "All validations should pass",
                     "User should be able to complete the workflow successfully",
                 ]
-        print(story["user_story_id"], "story")
     return json_input
 
 
@@ -409,7 +398,7 @@ def format_user_stories(json_data):
 
 
 def export(file):
-    print("Input JSON file:", file)
+    log.info(f"Input JSON file: {file}")
     sheets = {}
     try:
         with open(file, "r") as file:
@@ -458,7 +447,7 @@ def export(file):
             log.warning(f"Empty user story overview DataFrame in {file}")
     else:
         log.info(f"No user stories found in {file}")
-    print("Generated sheets:", {k: v.shape for (k, v) in sheets.items()})
+    log.info(f"Generated sheets: {dict((k, v.shape) for k, v in sheets.items())}")
     if not sheets:
         log.error(f"No valid sheets generated for {file}")
     return sheets
@@ -576,32 +565,20 @@ def parse_unstructured_text(
     log.info("="*80)
     log.info("[PROMPT LOGGING] Complete User Story prompt being sent to OpenAI:")
     log.info("="*80)
-    try:
-        from logger import _log_file_path
-        if _log_file_path:
-            with open(_log_file_path, "a", encoding="utf-8") as f:
-                from datetime import datetime
-                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-                f.write(f"[{timestamp}] [backend] [USER_STORY_PROMPT_CONTENT]\n")
-                f.write(prompt)
-                f.write("\n[END_USER_STORY_PROMPT_CONTENT]\n")
-    except Exception as e:
-        log.warning(f"Could not write user story prompt to log file: {e}")
     log.info("="*80)
     log.info(f"[PROMPT LOGGING] User Story prompt length: {len(prompt)} characters")
     log.info(f"[PROMPT LOGGING] Domain: {domain or 'None'}, Sub-Domain: {sub_domain or 'None'}")
     log.info("="*80)
     try:
         if openai.api_type == "azure":
-            api_key, api_base, api_version = _get_azure_credentials()
             try:
                 client = openai.AzureOpenAI(
-                    api_key=api_key,
-                    api_version=api_version,
-                    azure_endpoint=api_base,
+                    api_key=openai.api_key,
+                    api_version=openai.api_version,
+                    azure_endpoint=openai.api_base,
                 )
                 response = client.chat.completions.create(
-                    model=_get_openai_engine(),
+                    model=configuration["Openai"]["Engine"],
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -611,7 +588,7 @@ def parse_unstructured_text(
                     "AzureOpenAI not available, using legacy OpenAI configuration"
                 )
                 response = openai.ChatCompletion.create(
-                    engine=_get_openai_engine(),
+                    engine=configuration["Openai"]["Engine"],
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -635,6 +612,7 @@ def parse_unstructured_text(
                     max_tokens=7000,
                     temperature=0.2,
                 )
+        _log_openai_usage(response, "ParseUnstructuredText")
         log.info("Completed: parse_unstructured_text")
         if hasattr(response, "choices"):
             content = response.choices[0].message.content.strip()
@@ -700,6 +678,7 @@ def generate_test_case_from_user_story(
     sub_domain=None,
     test_config=None,
     apply_preset_per_story=False,
+    scenarios=None,
 ):
     log.info("Started: generate_test_case_from_user_story")
     user_stories = user_story_json.get("user_stories", [])
@@ -770,6 +749,7 @@ def generate_test_case_from_user_story(
             domain,
             sub_domain,
             story_test_config,
+            scenarios=scenarios,
         )
         log.info(
             f"Debug: comprehensive_test_cases type = {type(comprehensive_test_cases)}"
@@ -903,6 +883,7 @@ def generate_comprehensive_test_cases_enhanced(
     domain=None,
     sub_domain=None,
     test_config=None,
+    scenarios=None,
 ):
     log.info(f"Generating comprehensive test cases for user story: {user_story_id}")
     from utilities.prompts import get_domain_context
@@ -1007,6 +988,7 @@ def generate_comprehensive_test_cases_enhanced(
                     ),
                     test_config=full_test_config,
                     test_case_template=test_case_template,
+                    scenarios=scenarios,
                 )
                 response = call_openai_with_retry(prompt)
                 if response and hasattr(response, "choices") and response.choices:
@@ -1108,6 +1090,7 @@ def generate_comprehensive_test_cases_enhanced(
                         ),
                         test_config=chunk_test_config,
                         test_case_template=test_case_template,
+                        scenarios=scenarios,
                     )
                     
                     log.info(f"CHUNKING: Generating chunk {chunk_idx + 1}/{len(chunks_for_criterion)} ({chunk_size} test cases) for criterion {i + 1}")
@@ -1220,6 +1203,7 @@ def generate_comprehensive_test_cases_enhanced(
                     ),
                     test_config=chunk_test_config,
                     test_case_template=test_case_template,
+                    scenarios=scenarios,
                 )
                 
                 log.info(f"CHUNKING: Generating additional {chunk_size} test cases to reach target (Current: {len(all_test_cases)}/{num_test_cases})")
@@ -1417,6 +1401,36 @@ def generate_comprehensive_test_cases_enhanced(
                 log.info(
                     f"SUB-TYPE DISTRIBUTION after redistribution: {sub_type_counts}"
                 )
+        if isinstance(scenarios, list) and scenarios and all_test_cases:
+            normalized_scenarios = []
+            scenario_lookup = {}
+            for idx, scenario_item in enumerate(scenarios):
+                if not isinstance(scenario_item, dict):
+                    continue
+                scenario_id = str(
+                    scenario_item.get("id")
+                    or scenario_item.get("scenario_id")
+                    or idx + 1
+                ).strip()
+                scenario_title = str(
+                    scenario_item.get("title")
+                    or scenario_item.get("scenario_title")
+                    or f"Scenario {idx + 1}"
+                ).strip()
+                normalized = {"id": scenario_id, "title": scenario_title}
+                normalized_scenarios.append(normalized)
+                scenario_lookup[scenario_id] = normalized
+            if normalized_scenarios:
+                for tc_idx, tc in enumerate(all_test_cases):
+                    scenario_id_value = str(tc.get("scenario_id") or "").strip()
+                    scenario_match = scenario_lookup.get(scenario_id_value)
+                    if scenario_match is None:
+                        scenario_match = normalized_scenarios[
+                            tc_idx % len(normalized_scenarios)
+                        ]
+                    tc["scenario_id"] = scenario_match["id"]
+                    tc["scenario"] = scenario_match["title"]
+                    tc["test_case_title"] = scenario_match["title"]
         if len(all_test_cases) > num_test_cases:
             all_test_cases = all_test_cases[:num_test_cases]
             log.warning(
@@ -1498,17 +1512,17 @@ def fetch_document_from_azure_by_context(context_content):
         }
         response = requests.post(SEARCH_URL, headers=HEADERS, json=search_payload)
         if response.status_code != 200:
-            print(f"Failed to fetch data: {response.status_code}, {response.text}")
+            log.warning(f"Failed to fetch data: {response.status_code}, {response.text}")
             return None
         results = response.json().get("value", [])
         if not results:
-            print(f"No document found context conten: {context_content}")
+            log.warning(f"No document found for context_content: {context_content}")
             return None
         doc = results[0]
         content_data = json.loads(doc["content"])
         return content_data
     except Exception as e:
-        print(f"Error fetching document: {e}")
+        log.error(f"Error fetching document: {e}")
         return None
 
 
@@ -1520,19 +1534,17 @@ def generate_test_cases_with_retry(
     context = fetch_document_from_azure_by_context(context_content)
     if openai.api_type == "azure":
         try:
-            api_key, api_base, api_version = _get_azure_credentials()
             client = openai.AzureOpenAI(
-                api_key=api_key,
-                api_version=api_version,
-                azure_endpoint=api_base,
+                api_key=openai.api_key,
+                api_version=openai.api_version,
+                azure_endpoint=openai.api_base,
             )
         except AttributeError:
             log.warning("AzureOpenAI not available, using legacy OpenAI configuration")
             client = None
     else:
         try:
-            api_key, _, _ = _get_azure_credentials()
-            client = openai.OpenAI(api_key=api_key or openai.api_key)
+            client = openai.OpenAI(api_key=openai.api_key)
         except AttributeError:
             log.warning(
                 "OpenAI client not available, using legacy OpenAI configuration"
@@ -1544,11 +1556,12 @@ def generate_test_cases_with_retry(
         positive_prompt = f"\nGenerate 2-3 detailed positive test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Happy path scenarios\n- Valid user actions\n- Successful workflows\n- Proper data handling\n- UI interactions\n- Navigation flows\n- Search functionality\n- Filtering and sorting\n- CRUD operations\n\nGenerate test cases that cover:\n1. Admin configuration scenarios\n2. Buyer user navigation scenarios  \n3. Search and filtering scenarios\n4. Record management scenarios\n5. UI interaction scenarios\n6. Data validation scenarios\n7. Workflow completion scenarios\n8. Integration scenarios\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_positive = client.chat.completions.create(
-                model=_get_openai_engine(),
+                model=configuration["Openai"]["Engine"],
                 messages=[{"role": "user", "content": positive_prompt}],
                 max_tokens=8000,
                 temperature=0.2,
             )
+            _log_openai_usage(response_positive, "GenerateTestCases:positive")
             from utilities.jsonHelper import extract_json_from_text
 
             positive_cases = extract_json_from_text(
@@ -1563,11 +1576,12 @@ def generate_test_cases_with_retry(
         negative_prompt = f"\nGenerate 2-3 detailed negative test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Invalid inputs\n- Error conditions\n- Permission violations\n- Missing required fields\n- Invalid data formats\n- Boundary conditions\n- Unauthorized access\n- System errors\n- Network failures\n\nGenerate test cases that cover:\n1. Invalid configuration scenarios\n2. Permission denied scenarios\n3. Invalid search queries\n4. Missing required settings\n5. Invalid navigation attempts\n6. Data validation failures\n7. System error scenarios\n8. Edge case failures\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_negative = client.chat.completions.create(
-                model=_get_openai_engine(),
+                model=configuration["Openai"]["Engine"],
                 messages=[{"role": "user", "content": negative_prompt}],
                 max_tokens=8000,
                 temperature=0.2,
             )
+            _log_openai_usage(response_negative, "GenerateTestCases:negative")
             negative_cases = extract_json_from_text(
                 response_negative.choices[0].message.content
             )
@@ -1580,11 +1594,12 @@ def generate_test_cases_with_retry(
         edge_prompt = f"\nGenerate 2-3 detailed edge case test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Boundary conditions\n- Large data sets\n- Concurrent operations\n- Performance scenarios\n- Memory constraints\n- Timeout scenarios\n- Empty states\n- Maximum limits\n- Special characters\n- Unicode handling\n\nGenerate test cases that cover:\n1. Large number of navigation items\n2. Concurrent user access\n3. Performance with large datasets\n4. Memory usage scenarios\n5. Timeout handling\n6. Empty configuration scenarios\n7. Maximum field limits\n8. Special character handling\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_edge = client.chat.completions.create(
-                model=_get_openai_engine(),
+                model=configuration["Openai"]["Engine"],
                 messages=[{"role": "user", "content": edge_prompt}],
                 max_tokens=8000,
                 temperature=0.2,
             )
+            _log_openai_usage(response_edge, "GenerateTestCases:edge")
             edge_cases = extract_json_from_text(
                 response_edge.choices[0].message.content
             )
@@ -1597,11 +1612,12 @@ def generate_test_cases_with_retry(
         security_prompt = f"\nGenerate 3-5 detailed security test cases for the following acceptance criterion:\n\nUser Story: {user_story_desc}\nAcceptance Criterion: {criterion}\n\nFocus on:\n- Authentication bypass\n- Authorization violations\n- Input validation\n- SQL injection\n- XSS attacks\n- CSRF protection\n- Data exposure\n- Session management\n- Access control\n\nGenerate test cases that cover:\n1. Unauthorized access attempts\n2. Input validation bypass\n3. Privilege escalation\n4. Data exposure scenarios\n5. Session hijacking attempts\n\nTemplate to follow:\n{test_case_template}\n\nReturn only valid JSON with test cases in the specified format.\n"
         try:
             response_security = client.chat.completions.create(
-                model=_get_openai_engine(),
+                model=configuration["Openai"]["Engine"],
                 messages=[{"role": "user", "content": security_prompt}],
                 max_tokens=6000,
                 temperature=0.2,
             )
+            _log_openai_usage(response_security, "GenerateTestCases:security")
             security_cases = extract_json_from_text(
                 response_security.choices[0].message.content
             )
@@ -1668,9 +1684,6 @@ def paste_requirements(
         log.info(
             f"[PASTE] REQUIREMENTS - USING MODEL: {model_type.upper()} - {model_name}"
         )
-        print(
-            f"[PASTE] REQUIREMENTS - USING MODEL: {model_type.upper()} - {model_name}"
-        )
         log.info("[DEBUG] Paste Requirements Model Details:")
         log.info("[DEBUG] - Function: paste_requirements")
         log.info(f"[DEBUG] - Model Type: {model_type}")
@@ -1678,9 +1691,6 @@ def paste_requirements(
         log.info(f"[DEBUG] - Input Length: {len(input_text)} characters")
         log.info(
             f"[DEBUG] - Context Length: {(len(context_content) if context_content else 0)} characters"
-        )
-        print(
-            f"[DEBUG] Paste requirements using {model_type.upper()} '{model_name}' for {len(input_text)} character input"
         )
     if test_config:
         log.info(
@@ -1699,6 +1709,7 @@ def paste_requirements(
     test_case = generate_test_case_from_user_story(
         user_story, context_content, domain, sub_domain, test_config
     )
+    # import pdb;pdb.set_trace();
     if isinstance(test_case, dict) and "user_stories" in test_case:
         total_tc = sum(
             (len(story.get("test_cases", [])) for story in test_case["user_stories"])
@@ -1792,35 +1803,25 @@ def call_openai_with_retry(prompt, max_retries=5):
     log.info("="*80)
     log.info("[PROMPT LOGGING] Complete prompt being sent to OpenAI:")
     log.info("="*80)
-    try:
-        from logger import _log_file_path
-        if _log_file_path:
-            with open(_log_file_path, "a", encoding="utf-8") as f:
-                from datetime import datetime
-                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-                f.write(f"[{timestamp}] [backend] [PROMPT_CONTENT]\n")
-                f.write(prompt)
-                f.write("\n[END_PROMPT_CONTENT]\n")
-    except Exception as e:
-        log.warning(f"Could not write prompt to log file: {e}")
     log.info("="*80)
     log.info(f"[PROMPT LOGGING] Prompt length: {len(prompt)} characters")
     log.info("="*80)
     for attempt in range(max_retries):
         try:
             if openai.api_type == "azure":
-                api_key, api_base, api_version = _get_azure_credentials()
                 try:
+                    openai_timeout = float(os.environ.get("OPENAI_API_TIMEOUT", "300"))
                     client = openai.AzureOpenAI(
-                        api_key=api_key,
-                        api_version=api_version,
-                        azure_endpoint=api_base,
+                        api_key=openai.api_key,
+                        api_version=openai.api_version,
+                        azure_endpoint=openai.api_base,
                         max_retries=0,
+                        timeout=openai_timeout,
                     )
                     response = client.chat.completions.create(
-                        model=_get_openai_engine(),
+                        model=configuration["Openai"]["Engine"],
                         messages=[{"role": "user", "content": prompt}],
-                        max_tokens=3000,
+                        max_tokens=3002,
                         temperature=0.5,
                     )
                 except AttributeError:
@@ -1828,18 +1829,19 @@ def call_openai_with_retry(prompt, max_retries=5):
                         "AzureOpenAI not available, using legacy OpenAI configuration"
                     )
                     response = openai.ChatCompletion.create(
-                        engine=_get_openai_engine(),
+                        engine=configuration["Openai"]["Engine"],
                         messages=[{"role": "user", "content": prompt}],
-                        max_tokens=3000,
+                        max_tokens=3002,
                         temperature=0.5,
                     )
             else:
                 try:
-                    client = openai.OpenAI(api_key=openai.api_key, max_retries=0)
+                    openai_timeout = float(os.environ.get("OPENAI_API_TIMEOUT", "300"))
+                    client = openai.OpenAI(api_key=openai.api_key, max_retries=0, timeout=openai_timeout)
                     response = client.chat.completions.create(
                         model="gpt-4-32k",
                         messages=[{"role": "user", "content": prompt}],
-                        max_tokens=3000,
+                        max_tokens=3002,
                         temperature=0.5,
                     )
                 except AttributeError:
@@ -1849,9 +1851,10 @@ def call_openai_with_retry(prompt, max_retries=5):
                     response = openai.ChatCompletion.create(
                         model="gpt-4-32k",
                         messages=[{"role": "user", "content": prompt}],
-                        max_tokens=3000,
+                        max_tokens=3002,
                         temperature=0.5,
                     )
+            _log_openai_usage(response, "OpenAI")
             return response
         except Exception as e:
             if "rate limit" in str(e).lower() or "429" in str(e):
@@ -1890,9 +1893,6 @@ def get_model_config_for_current_module(
         log.info(
             f"[DEBUG] - Fallback Name: {fallback_params.get('model', fallback_params.get('model_id', 'unknown'))}"
         )
-        print(
-            f"[DEBUG] Fallback to default {fallback_type.upper()} for module '{module_name}'"
-        )
         return (fallback_type, fallback_params)
 
 
@@ -1902,17 +1902,6 @@ def call_ai_model_with_retry(prompt, model_type="openai", max_retries=5, **kwarg
     log.info("="*80)
     log.info(f"[PROMPT LOGGING] Complete prompt being sent to {model_type.upper()} (Model: {model_name}):")
     log.info("="*80)
-    try:
-        from logger import _log_file_path
-        if _log_file_path:
-            with open(_log_file_path, "a", encoding="utf-8") as f:
-                from datetime import datetime
-                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-                f.write(f"[{timestamp}] [backend] [AI_MODEL_PROMPT_CONTENT] Model: {model_type.upper()} - {model_name}\n")
-                f.write(prompt)
-                f.write("\n[END_AI_MODEL_PROMPT_CONTENT]\n")
-    except Exception as e:
-        log.warning(f"Could not write AI model prompt to log file: {e}")
     log.info("="*80)
     log.info(f"[PROMPT LOGGING] Prompt length: {len(prompt)} characters")
     log.info(f"[PROMPT LOGGING] Model type: {model_type}, Model name: {model_name}")
@@ -1927,7 +1916,7 @@ def call_ai_model_with_retry(prompt, model_type="openai", max_retries=5, **kwarg
                 )
                 response_text = claude_connector.generate_response(
                     prompt=prompt,
-                    max_tokens=kwargs.get("max_tokens", 3000),
+                    max_tokens=kwargs.get("max_tokens", 3002),
                     temperature=kwargs.get("temperature", 0.5),
                 )
                 if response_text:
@@ -1950,18 +1939,12 @@ def call_ai_model_with_retry(prompt, model_type="openai", max_retries=5, **kwarg
                     log.info(
                         f"[SUCCESS] CLAUDE MODEL RESPONSE RECEIVED: {len(response_text)} characters"
                     )
-                    print(
-                        f"[SUCCESS] CLAUDE MODEL RESPONSE RECEIVED: {len(response_text)} characters"
-                    )
                     log.info("[DEBUG] Claude Response Details:")
                     log.info(
                         f"[DEBUG] - Response Length: {len(response_text)} characters"
                     )
                     log.info(f"[DEBUG] - Model Used: {model_name}")
                     log.info(f"[DEBUG] - Region: {kwargs.get('region_name', 'N/A')}")
-                    print(
-                        f"[DEBUG] Claude '{model_name}' returned {len(response_text)} characters"
-                    )
                     return MockResponse(response_text)
                 else:
                     raise Exception("Claude returned empty response")
@@ -2080,6 +2063,7 @@ def validate_and_fix_test_case_structure(test_case, user_story_id, test_case_num
         "test_tag": test_case.get("test_tag", jira_settings.get("test_tag")),
         "test_type": test_case.get("test_type", jira_settings.get("test_type")),
         "sub_type": test_case.get("sub_type", jira_settings.get("sub_type")),
+        "scenario_id": test_case.get("scenario_id", jira_settings.get("scenario_id")),
         "preconditions": test_case.get("preconditions", []),
         "test_data": test_case.get("test_data", {}),
         "expected_result": test_case.get("expected_result") or test_case.get("Expected Result") or test_case.get("expectedResult") or "",
@@ -2302,11 +2286,10 @@ def generate_embeddings(text):
     try:
         if openai.api_type == "azure":
             try:
-                api_key, api_base, api_version = _get_azure_credentials()
                 client = openai.AzureOpenAI(
-                    api_key=api_key,
-                    api_version=api_version,
-                    azure_endpoint=api_base,
+                    api_key=openai.api_key,
+                    api_version=openai.api_version,
+                    azure_endpoint=openai.api_base,
                 )
                 response = client.embeddings.create(input=text, model=EMBEDDING_MODEL)
             except AttributeError:
@@ -2316,8 +2299,7 @@ def generate_embeddings(text):
                 response = openai.Embedding.create(input=text, model=EMBEDDING_MODEL)
         else:
             try:
-                api_key, _, _ = _get_azure_credentials()
-                client = openai.OpenAI(api_key=api_key or openai.api_key)
+                client = openai.OpenAI(api_key=openai.api_key)
                 response = client.embeddings.create(
                     input=text, model="text-embedding-ada-002"
                 )
@@ -2335,11 +2317,11 @@ def generate_embeddings(text):
     except Exception as e:
         error_msg = str(e).lower()
         if "invalid request" in error_msg or "bad request" in error_msg:
-            print(f"InvalidRequestError: {e}")
+            log.error(f"InvalidRequestError: {e}")
         elif "openai" in error_msg or "api" in error_msg:
-            print(f"OpenAI Error: {e}")
+            log.error(f"OpenAI Error: {e}")
         else:
-            print(f"Unexpected error: {e}")
+            log.error(f"Unexpected error: {e}")
 
 
 def create_search_index():
@@ -2377,54 +2359,11 @@ def create_search_index():
     }
     response = requests.put(url, headers=headers, json=index_schema)
     if response.status_code == 201:
-        print("Index created successfully.")
+        log.info("Index created successfully.")
     else:
-        print(f"Failed to create index: {response.status_code}, {response.text}")
+        log.warning(f"Failed to create index: {response.status_code}, {response.text}")
 
 
-def insert_data_to_index(data):
-    url = f"https://{SEARCH_SERVICE_NAME}.search.windows.net/indexes/{INDEX_NAME}/docs/index?api-version=2024-07-01"
-    headers = {"Content-Type": "application/json", "api-key": SEARCH_ADMIN_KEY}
-    documents = []
-    for item in data:
-        if not item.get("id") or not isinstance(item["id"], str):
-            print(f"Skipping item with invalid ID: {item}")
-            continue
-        embedding = generate_embeddings(item["text"])
-        if not embedding or not isinstance(embedding, list):
-            print(
-                f"Skipping item with missing or invalid embedding for ID: {item['id']}"
-            )
-            continue
-        if len(embedding) != 1536:
-            print(
-                f"Skipping item with incorrect embedding dimensions for ID: {item['id']}"
-            )
-            continue
-        created_date = datetime.now(timezone.utc).isoformat()
-        updated_date = datetime.now(timezone.utc).isoformat()
-        documents.append(
-            {
-                "@search.action": "upload",
-                "id": str(item["id"]),
-                "content": item["text"],
-                "vector": embedding,
-                "createdDate": created_date,
-                "updatedDate": updated_date,
-            }
-        )
-    print("Payload being sent to Azure Cognitive Search:")
-    print(json.dumps({"value": documents}, indent=2))
-    if documents:
-        response = requests.post(url, headers=headers, json={"value": documents})
-        print(f"Response Status Code: {response.status_code}")
-        print(f"Response Text: {response.text}")
-        if response.status_code == 200:
-            print("Data inserted successfully.")
-        else:
-            print(f"Failed to insert data: {response.status_code}, {response.text}")
-    else:
-        print("No valid documents to upload.")
 
 
 def similarity_search(query, top_k=3):
@@ -2436,11 +2375,10 @@ def similarity_search(query, top_k=3):
     }
     response = requests.post(url, headers=headers, json=search_payload)
     if response.status_code == 200:
-        print("Search passed")
         results = response.json()
         return results.get("value", [])
     else:
-        print(f"Search failed: {response.status_code}, {response.text}")
+        log.warning(f"Search failed: {response.status_code}, {response.text}")
         return []
 
 
@@ -2542,61 +2480,6 @@ def create_vector_azure_ada(unique_id, context_content):
     except Exception as index_error:
         log.warning(f"Azure Search indexing error (non-fatal): {index_error}")
         print(f"Warning: Azure Search indexing error (continuing anyway): {index_error}")
-
-
-def normalize_id_format(user_story_id, test_case_id, test_case_index=None):
-    import re
-
-    timestamp = None
-    tc_number = None
-    if test_case_id and test_case_id.startswith("TC_US_"):
-        parts = test_case_id.split("_")
-        if len(parts) >= 3:
-            timestamp = parts[2]
-            if len(parts) >= 5:
-                tc_number = f"{parts[3]}_{parts[4]}"
-            elif len(parts) >= 4:
-                tc_number = parts[3]
-        if not timestamp:
-            timestamp_match = re.search("TC_US_(\\d{14,15})", test_case_id)
-            if timestamp_match:
-                timestamp = timestamp_match.group(1)
-    if not timestamp and user_story_id:
-        if user_story_id.startswith("US_"):
-            parts = user_story_id.split("_")
-            if len(parts) >= 2:
-                timestamp = parts[1]
-        elif user_story_id.startswith("upload_"):
-            timestamp = user_story_id.replace("upload_", "")
-        else:
-            timestamp_match = re.search("(\\d{14,15})", user_story_id)
-            if timestamp_match:
-                timestamp = timestamp_match.group(1)
-    if not timestamp:
-        return (user_story_id or "", test_case_id or "", test_case_id or "")
-    if not tc_number:
-        if test_case_id and test_case_id.startswith("TC_US_"):
-            parts = test_case_id.split("_")
-            if len(parts) >= 5:
-                tc_number = f"{parts[3]}_{parts[4]}"
-            elif len(parts) >= 4:
-                tc_number = parts[3]
-            else:
-                tc_number_match = re.search("_(\\d+)$", test_case_id)
-                if tc_number_match:
-                    tc_number = tc_number_match.group(1)
-                else:
-                    tc_number = str(test_case_index) if test_case_index else "1"
-        else:
-            tc_number_match = re.search("_(\\d+)$", test_case_id or "")
-            if tc_number_match:
-                tc_number = tc_number_match.group(1)
-            else:
-                tc_number = str(test_case_index) if test_case_index else "1"
-    normalized_user_story_id = f"US_{timestamp}"
-    normalized_test_case_id = f"TC_US_{timestamp}_{tc_number}"
-    normalized_id = f"{normalized_user_story_id}_{normalized_test_case_id}"
-    return (normalized_user_story_id, normalized_test_case_id, normalized_id)
 
 
 def create_vector_azure_ada_from_data(
@@ -2970,11 +2853,11 @@ def fetch_document_from_azure_by_unique_id(unique_id):
         }
         response = requests.post(SEARCH_URL, headers=HEADERS, json=search_payload)
         if response.status_code != 200:
-            print(f"Failed to fetch data: {response.status_code}, {response.text}")
+            log.warning(f"Failed to fetch data: {response.status_code}, {response.text}")
             return None
         results = response.json().get("value", [])
         if not results:
-            print(f"No document found for unique_id: {unique_id}")
+            log.warning(f"No document found for unique_id: {unique_id}")
             return None
         doc = results[0]
         content_data = json.loads(doc["content"])
@@ -2998,12 +2881,12 @@ def fetch_document_from_azure_by_unique_id(unique_id):
             validate_and_save_json(
                 formatted_json, output_file=f"{unique_id}_generated_json.json"
             )
-            print(f"[SUCCESS] JSON saved as {unique_id}_generated_json.json")
+            log.info(f"JSON saved as {unique_id}_generated_json.json")
         else:
-            print("[ERROR] No data found for the given unique_id")
+            log.error("No data found for the given unique_id")
         return formatted_json
     except Exception as e:
-        print(f"Error fetching document: {e}")
+        log.error(f"Error fetching document: {e}")
         return None
 
 
@@ -4396,12 +4279,7 @@ def analyze_similarities_across_index(index_name, threshold=0.85):
         from azure.core.credentials import AzureKeyCredential
         from azure.search.documents import SearchClient
 
-        try:
-            from postgresDB.fetch_config import get_app_config_safe
-            config_data = get_app_config_safe()
-        except Exception as e:
-            log.error(f"Error reading Azure config: {e}")
-            config_data = {}
+        config_data = get_runtime_app_config()
         azure_search_config = config_data.get("AzureCognitiveSearch", {})
         search_service = azure_search_config.get(
             "SearchServiceName", "marriottpocsearchservice"
@@ -5359,8 +5237,7 @@ def analyze_similarities_across_index(index_name, threshold=0.85):
 
 def get_azure_config():
     try:
-        from postgresDB.fetch_config import get_app_config_safe
-        config_data = get_app_config_safe()
+        config_data = get_runtime_app_config()
         azure_search_config = config_data.get("AzureCognitiveSearch", {})
         return {
             "search_service": azure_search_config.get(
@@ -5943,7 +5820,6 @@ def generate_test_cases_with_config(
     log.info(
         f"[AI] GENERATING TEST CASES WITH MODEL: {model_type.upper()} - {model_name}"
     )
-    print(f"[AI] GENERATING TEST CASES WITH MODEL: {model_type.upper()} - {model_name}")
     log.info("[DEBUG] Model Configuration Details:")
     log.info(f"[DEBUG] - Model Type: {model_type}")
     log.info(f"[DEBUG] - Model Name: {model_name}")
@@ -5951,9 +5827,6 @@ def generate_test_cases_with_config(
     log.info(f"[DEBUG] - Temperature: {model_params.get('temperature', 'N/A')}")
     if "region_name" in model_params:
         log.info(f"[DEBUG] - Region: {model_params.get('region_name', 'N/A')}")
-    print(
-        f"[DEBUG] Using {model_type.upper()} model '{model_name}' for test case generation"
-    )
     log.info(
         f"Debug: generate_test_cases_with_config called with test_config = {test_config}"
     )
@@ -5969,7 +5842,7 @@ def generate_test_cases_with_config(
     if not user_stories:
         return user_story_json
     if not test_config:
-        log.warning("⚠️ No test_config provided! Using default of 10 test cases")
+        log.warning("️ No test_config provided! Using default of 10 test cases")
         test_config = {
             "num_test_cases": 10,
             "types": ["Functional", "UI/UX", "API"],
@@ -5977,10 +5850,10 @@ def generate_test_cases_with_config(
         }
     else:
         log.info(
-            f"✅ test_config received: num_test_cases={test_config.get('num_test_cases')}"
+            f" test_config received: num_test_cases={test_config.get('num_test_cases')}"
         )
     total_num_test_cases = test_config.get("num_test_cases", 10)
-    log.info(f"🎯 TARGET: Generating EXACTLY {total_num_test_cases} test cases total")
+    log.info(f" TARGET: Generating EXACTLY {total_num_test_cases} test cases total")
     num_user_stories = len(user_stories)
     test_cases_per_story = (
         max(1, total_num_test_cases // num_user_stories)
@@ -6497,7 +6370,7 @@ def generate_test_cases_with_config(
     log.info(f"Target was: {total_num_test_cases} test cases")
     if final_total > total_num_test_cases:
         log.error(
-            f"❌ CRITICAL ERROR: Generated {final_total} test cases but target was {total_num_test_cases} - EMERGENCY TRUNCATING"
+            f" CRITICAL ERROR: Generated {final_total} test cases but target was {total_num_test_cases} - EMERGENCY TRUNCATING"
         )
         remaining = total_num_test_cases
         for story in reversed(user_stories):
@@ -6511,13 +6384,13 @@ def generate_test_cases_with_config(
                 remaining -= len(story_test_cases)
         final_total = sum((len(story.get("test_cases", [])) for story in user_stories))
         log.info(
-            f"✅ After emergency truncation: {final_total} test cases (target: {total_num_test_cases})"
+            f" After emergency truncation: {final_total} test cases (target: {total_num_test_cases})"
         )
     elif final_total == total_num_test_cases:
-        log.info(f"✅ SUCCESS: Generated exactly {final_total} test cases as requested")
+        log.info(f" SUCCESS: Generated exactly {final_total} test cases as requested")
     else:
         log.warning(
-            f"⚠️ Generated {final_total} test cases (less than target {total_num_test_cases})"
+            f"️ Generated {final_total} test cases (less than target {total_num_test_cases})"
         )
     if user_story_json.get("user_stories"):
         all_test_cases = []
@@ -6559,35 +6432,6 @@ def test_parameterized_prompt():
     return prompt
 
 
-def extract_text_from_docx(file_bytes: bytes) -> str:
-    doc = Document(BytesIO(file_bytes))
-    parts = []
-    for para in doc.paragraphs:
-        text = para.text.strip()
-        if text:
-            parts.append(text)
-    for table in doc.tables:
-        for row in table.rows:
-            row_values = []
-            for cell in row.cells:
-                cell_text = cell.text.strip()
-                if cell_text:
-                    row_values.append(cell_text)
-            if row_values:
-                parts.append(" | ".join(row_values))
-    return "\n".join(parts).strip()
-
-
-def extract_text_from_pdf(file_bytes: bytes) -> str:
-    pdf_doc = fitz.open(stream=file_bytes, filetype="pdf")
-    parts = []
-    for page in pdf_doc:
-        page_text = page.get_text().strip()
-        if page_text:
-            parts.append(page_text)
-    return "\n\n".join(parts).strip()
-
-
 def extract_images_from_docx(file_bytes: bytes) -> list:
     images = []
     doc = Document(BytesIO(file_bytes))
@@ -6610,13 +6454,84 @@ def extract_images_from_pdf(file_bytes: bytes) -> list:
     return images
 
 
-def load_config():
+def extract_text_from_pdf(file_bytes: bytes) -> str:
     try:
-        from postgresDB.fetch_config import get_app_config_safe
-        return get_app_config_safe()
+        pdf_file = BytesIO(file_bytes)
+        pdf_reader = PyPDF2.PdfReader(pdf_file)
+        text_parts = []
+        for page in pdf_reader.pages:
+            text_parts.append(page.extract_text() or "")
+        pdf_file.seek(0)
+        with pdfplumber.open(pdf_file) as pdf:
+            for page in pdf.pages:
+                tables = page.extract_tables()
+                for table in tables:
+                    if not table or not table[0]:
+                        continue
+                    for row in table[1:]:
+                        row_data = [cell.strip() for cell in row if cell and str(cell).strip()]
+                        if row_data:
+                            text_parts.append(" | ".join(row_data))
+        return "\n".join(p for p in text_parts if p and p.strip())
     except Exception as e:
-        print(f"[WARNING] Failed to load config: {e}")
-        return {}
+        log.warning(f"PDF text extraction failed: {e}")
+        return ""
+
+
+def extract_text_from_docx(file_bytes: bytes) -> str:
+    try:
+        doc = Document(BytesIO(file_bytes))
+        text_parts = []
+        for paragraph in doc.paragraphs:
+            if paragraph.text.strip():
+                text_parts.append(paragraph.text.strip())
+        for table in doc.tables:
+            for row in table.rows[1:]:
+                row_data = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                if row_data:
+                    text_parts.append(" | ".join(row_data))
+        return "\n".join(text_parts)
+    except Exception as e:
+        log.warning(f"DOCX text extraction failed: {e}")
+        return ""
+
+
+def load_config():
+    import json
+    import os
+    
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(BASE_DIR, ".env"))
+    
+    try:
+        from postgresDB.fetch_config import get_runtime_app_config
+        config = get_runtime_app_config()
+    except Exception as e:
+        raise RuntimeError(f"Failed to load app config from postgres: {e}") from e
+            
+    if "Openai" not in config:
+        config["Openai"] = {}
+    config["Openai"]["API_Key"] = os.getenv("AZURE_OPENAI_API_KEY", config["Openai"].get("API_Key"))
+    config["Openai"]["API_Base"] = os.getenv("AZURE_OPENAI_API_BASE", config["Openai"].get("API_Base"))
+    config["Openai"]["API_Version"] = os.getenv("AZURE_OPENAI_API_VERSION", config["Openai"].get("API_Version", "2024-02-15-preview"))
+    config["Openai"]["Engine"] = os.getenv("AZURE_OPENAI_ENGINE", config["Openai"].get("Engine"))
+    
+    if "Openai_Settings" not in config:
+        config["Openai_Settings"] = {}
+    config["Openai_Settings"]["deployment_name"] = os.getenv("AZURE_OPENAI_ENGINE", config["Openai"].get("Engine"))
+    
+    if "AzureCognitiveSearch" not in config:
+        config["AzureCognitiveSearch"] = {}
+    
+    search_service = os.getenv("AZURE_SEARCH_ENDPOINT", config["AzureCognitiveSearch"].get("SearchServiceName"))
+    if search_service and search_service.startswith("https://"):
+        search_service = search_service.replace("https://", "").replace(".search.windows.net", "")
+    config["AzureCognitiveSearch"]["SearchServiceName"] = search_service
+    config["AzureCognitiveSearch"]["SearchAdminKey"] = os.getenv("AZURE_SEARCH_ADMIN_KEY", config["AzureCognitiveSearch"].get("SearchAdminKey"))
+    config["AzureCognitiveSearch"]["IndexName"] = os.getenv("AZURE_SEARCH_INDEX", config["AzureCognitiveSearch"].get("IndexName", "tcop291"))
+
+    return config
 
 
 def parse_image_requirements_text(
@@ -6630,14 +6545,13 @@ def parse_image_requirements_text(
     try:
         if openai.api_type == "azure":
             try:
-                api_key, api_base, api_version = _get_azure_credentials()
                 client = openai.AzureOpenAI(
-                    api_key=api_key,
-                    api_version=api_version,
-                    azure_endpoint=api_base,
+                    api_key=openai.api_key,
+                    api_version=openai.api_version,
+                    azure_endpoint=openai.api_base,
                 )
                 response = client.chat.completions.create(
-                    model=_get_openai_engine(),
+                    model="gpt-4-32k",
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -6647,17 +6561,16 @@ def parse_image_requirements_text(
                     "AzureOpenAI not available, using legacy OpenAI configuration"
                 )
                 response = openai.ChatCompletion.create(
-                    engine=_get_openai_engine(),
+                    model="gpt-4-32k",
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
                 )
         else:
             try:
-                api_key, _, _ = _get_azure_credentials()
-                client = openai.OpenAI(api_key=api_key or openai.api_key)
+                client = openai.OpenAI(api_key=openai.api_key)
                 response = client.chat.completions.create(
-                    model=_get_openai_engine(),
+                    model="gpt-4-32k",
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
@@ -6667,11 +6580,12 @@ def parse_image_requirements_text(
                     "OpenAI client not available, using legacy OpenAI configuration"
                 )
                 response = openai.ChatCompletion.create(
-                    model=_get_openai_engine(),
+                    model="gpt-4-32k",
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=7000,
                     temperature=0.2,
                 )
+        _log_openai_usage(response, "ParseImageRequirementsText")
         log.info("Completed: parse_unstructured_text")
         if hasattr(response, "choices"):
             content = response.choices[0].message.content.strip()
@@ -6684,15 +6598,28 @@ def parse_image_requirements_text(
 
 
 def parse_image_with_azure(image_bytes: bytes, context_content: str):
-    api_key, azure_endpoint, api_version = _get_azure_credentials()
-    deployment_name = _get_openai_engine()
+    config = load_config()
+    api_key = config.get("Openai", {}).get("API_Key")
+    azure_endpoint = config.get("Openai", {}).get("API_Base")
+    api_version = config.get("Openai", {}).get("API_Version")
+    model_name = config.get("Openai_Settings", {}).get("openai_model", "gpt-4-32k")
+    deployment_name = config.get("Openai_Settings", {}).get(
+        "deployment_name", "gpt-4-32k"
+    )
     client = AzureOpenAI(
         api_key=api_key, api_version=api_version, azure_endpoint=azure_endpoint
     )
     b64_img = base64.b64encode(image_bytes).decode("utf-8")
-    prompt = f"\n    You are a business analyst. Extract requirements, user stories, and test cases from this image.\n    Context: {context_content}\n    Respond in JSON format.\n    "
+    prompt = (
+        "You are a business analyst. Use BOTH this image AND the following requirements/context together. "
+        "Treat them as complementary sources - merge and reconcile information from both. "
+        "Extract requirements, user stories, and test cases considering all provided inputs equally. "
+        "Do not prioritize the image over the text; synthesize both into a unified output.\n\n"
+        f"Requirements and additional context:\n{context_content}\n\n"
+        "Respond in JSON format."
+    )
     response = client.chat.completions.create(
-        model=deployment_name,
+        model=model_name,
         messages=[
             {
                 "role": "user",
@@ -6707,6 +6634,7 @@ def parse_image_with_azure(image_bytes: bytes, context_content: str):
         ],
         max_tokens=8000,
     )
+    _log_openai_usage(response, "ParseImageWithAzure")
     content = response.choices[0].message.content.strip()
     if content.startswith("```") and content.endswith("```"):
         content = "\n".join(content.split("\n")[1:-1]).strip()
@@ -6875,3 +6803,13 @@ def Optimizer_US_TC(json_data, additional_context="", domain=None, test_config=N
     )
     added_accessibility.extend(new_access)
     return (json_data, added_functional, added_edge, added_accessibility)
+
+def sanitize_for_json(obj):
+    """Recursively replace NaN/Inf float values with None."""
+    if isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)):
+        return None
+    elif isinstance(obj, dict):
+        return {k: sanitize_for_json(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [sanitize_for_json(i) for i in obj]
+    return obj

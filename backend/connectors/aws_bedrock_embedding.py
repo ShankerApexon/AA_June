@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 
 import boto3
 from logger import putlog
+from postgresDB.fetch_config import get_runtime_app_config
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 log = putlog(__file__)
@@ -28,16 +29,14 @@ class AWSBedrockEmbedding:
             access_key = None
             secret_key = None
             try:
-                access_key = access_key or os.getenv("AWS_ACCESS_KEY_ID") or os.getenv("AWS_ACCESS_KEY")
-                secret_key = secret_key or os.getenv("AWS_SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET_KEY")
-                if not access_key or not secret_key:
-                    from postgresDB.fetch_config import get_app_config_safe
-                    config = get_app_config_safe()
-                    aws_config = config.get("AWS", config.get("aws_config", {}))
-                    access_key = access_key or aws_config.get("AccessKey") or aws_config.get("access_key")
-                    secret_key = secret_key or aws_config.get("SecretKey") or aws_config.get("secret_key")
+                config = get_runtime_app_config()
+                aws_config = config.get("AWS", {})
+                access_key = aws_config.get("AccessKey")
+                secret_key = aws_config.get("SecretKey")
+                if access_key and secret_key:
+                    log.info("Using AWS credentials from database")
             except Exception as config_error:
-                log.warning(f"Could not load credentials: {config_error}")
+                log.warning(f"Could not load credentials from config: {config_error}")
             if access_key and secret_key:
                 client = boto3.client(
                     "bedrock-runtime",

@@ -1,4 +1,4 @@
-// src/components/pages/UploadRequirements.jsx
+// react_frontend/src/components/pages/UploadRequirements.jsx
 
 import {
   AlertCircle,
@@ -12,15 +12,16 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { apiService } from '../../services/api'
+import logger from '../../utils/logger'
+import { buildSaveToIndexPayload } from '../../utils/saveToIndexPayload'
 import { sortTestCasesBySubType } from '../../utils/testCaseSorter'
 import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
- 
 
 function UploadRequirements({ sessionState, updateSessionState }) {
   const [defaultIndexName, setDefaultIndexName] = useState('test_jira')
-  const [selectedFile, setSelectedFile] = useState(null) // For requirements file
-  const [selectedContextFile, setSelectedContextFile] = useState(null) // For context file
+  const [selectedFile, setSelectedFile] = useState(null) // Requirements file
+  const [selectedContextFile, setSelectedContextFile] = useState(null) // Context file
   const [contextText, setContextText] = useState(sessionState.uploaded_context || '')
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState(null)
@@ -36,8 +37,8 @@ function UploadRequirements({ sessionState, updateSessionState }) {
   const [selectedSubDomain, setSelectedSubDomain] = useState('')
   const [loadingDomains, setLoadingDomains] = useState(false)
   const [domainSuccess, setDomainSuccess] = useState('')
-  const fileInputRef = useRef(null) // For requirements file
-  const contextFileInputRef = useRef(null) // For context file
+  const fileInputRef = useRef(null)
+  const contextFileInputRef = useRef(null)
   const [customTestCases, setCustomTestCases] = useState(10)
   const [customTypes, setCustomTypes] = useState(['Functional', 'UI/UX', 'API'])
   const [customSubTypes, setCustomSubTypes] = useState(['Positive', 'Negative', 'Edge Case'])
@@ -46,14 +47,12 @@ function UploadRequirements({ sessionState, updateSessionState }) {
   const [editedTestCases, setEditedTestCases] = useState({})
   const [savedCurrentResultsToIndex, setSavedCurrentResultsToIndex] = useState(false)
 
- 
-
   const handleTestCaseEdit = (storyId, index, field, value) => {
     const editKey = `table_${storyId}_${index}`
     setEditedTestCases(prev => ({
       ...prev,
       [editKey]: {
-        ...prev[editKey],
+        ...(prev[editKey] || {}),
         [field]: value
       }
     }))
@@ -85,6 +84,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
   }
 
   useEffect(() => {
+    logger.info('UploadRequirements page loaded', null, { component: 'UploadRequirements.jsx', action: 'mount' })
     loadDefaultIndex()
     loadDomains()
   }, [])
@@ -123,7 +123,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
         setDefaultIndexName(response.default_index)
       }
     } catch (err) {
-      console.error('Error loading default index:', err)
+      logger.error('Error loading default index:', { error: String(err) }, { component: 'UploadRequirements.jsx' })
     }
   }
 
@@ -148,24 +148,26 @@ function UploadRequirements({ sessionState, updateSessionState }) {
       )
       setDomainSuccess(`Loaded ${domainsData.length} domain${domainsData.length !== 1 ? 's' : ''}`)
     } catch (err) {
-      console.error('Failed to load domains:', err)
+      logger.error('Failed to load domains:', { error: String(err) }, { component: 'UploadRequirements.jsx' })
       const errorMessage = 'Failed to load domains'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     } finally {
       setLoadingDomains(false)
     }
   }
 
+  // === Validation (include text/markdown & .md) ===
   const validateRequirementsFile = (file) => {
     const validTypes = [
       'application/pdf',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'text/plain'
+      'text/plain',
+      'text/markdown'
     ]
     const validExtensions = ['.pdf', '.docx', '.txt', '.md']
 
-    // Check by MIME type or file extension
     const isValidType = validTypes.includes(file.type)
     const hasValidExtension = validExtensions.some(ext => file.name.toLowerCase().endsWith(ext))
 
@@ -183,7 +185,6 @@ function UploadRequirements({ sessionState, updateSessionState }) {
     ]
     const validExtensions = ['.pdf', '.docx', '.txt', '.json', '.csv', '.png']
 
-    // Check by MIME type or file extension
     const isValidType = validTypes.includes(file.type)
     const hasValidExtension = validExtensions.some(ext => file.name.toLowerCase().endsWith(ext))
 
@@ -199,6 +200,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
       } else {
         const errorMessage = 'Please upload a PDF, DOCX, TXT, or MD file for requirements'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         setSelectedFile(null)
       }
@@ -208,12 +210,13 @@ function UploadRequirements({ sessionState, updateSessionState }) {
   const handleContextFileChange = (e) => {
     const file = e.target.files[0]
     if (file) {
-    if (validateContextFile(file)) {
+      if (validateContextFile(file)) {
         setSelectedContextFile(file)
         setError('')
       } else {
         const errorMessage = 'Please upload a TXT, JSON, DOCX, CSV, PNG, or PDF file for context'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         setSelectedContextFile(null)
       }
@@ -245,6 +248,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
       } else {
         const errorMessage = 'Please upload a PDF, DOCX, TXT, or MD file for requirements'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         setSelectedFile(null)
       }
@@ -276,6 +280,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
       } else {
         const errorMessage = 'Please upload a TXT, JSON, DOCX, CSV, PNG, or PDF file for context'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         setSelectedContextFile(null)
       }
@@ -290,101 +295,240 @@ function UploadRequirements({ sessionState, updateSessionState }) {
     contextFileInputRef.current?.click()
   }
 
+  /**
+   * Normalize backend /api/* generated payload so TestCaseTable sees expected fields:
+   * - test_case_title / test_case_description
+   * - steps (array)
+   * - expected_result (string; join array with \n)
+   *
+   * This mirrors the way PasteRequirements flow ensures the UI shape it needs.
+   */
+  /**
+ * Normalize backend payload so TestCaseTable sees:
+ * - test_case_title / test_case_description
+ * - steps (array)
+ * - expected_result (string; join array with \n)
+ *
+ * Handles:
+ *   - results.test_case_json (string | obj | array)
+ *   - results.test_case (array | obj)
+ *   - results.formatted_test_cases (array | obj)
+ *   -  root-level: results.user_stories[].test_cases
+ *   -  root-level: results.test_cases
+ */
+  // ========== FULL CORRECTED NORMALIZER (DROP-IN REPLACEMENT) ==========
+  const normalizeResultsForTable = (raw) => {
+    if (!raw) return raw;
+
+    const resultsClone = JSON.parse(JSON.stringify(raw));
+
+    // Helper – ensure expected is always string
+    const toExpectedString = (val) => {
+      if (!val) return "";
+      if (Array.isArray(val)) return val.join("\n");
+      return String(val);
+    };
+
+    // Helper – pick steps array
+    const pickSteps = (tc) => {
+      if (tc?.test_steps?.plain_english && Array.isArray(tc.test_steps.plain_english))
+        return tc.test_steps.plain_english;
+
+      if (Array.isArray(tc?.test_steps)) return tc.test_steps;
+      if (Array.isArray(tc?.steps)) return tc.steps;
+      return [];
+    };
+
+    // Normalize one test case structure
+    // Normalize one test case structure
+    const hydrateTc = (tc) => {
+    if (!tc || typeof tc !== "object") return tc;
+
+    const steps = pickSteps(tc);
+    const expected = toExpectedString(tc.expected_result);
+
+    // compute a single title value we will use everywhere
+    const finalTitle =
+      tc.test_case_title || tc.name || tc.title || tc.summary || tc.id || "";
+
+    const finalDescription = tc.test_case_description || tc.description || "";
+
+    return {
+      ...tc,
+
+      // Table-friendly fields
+      test_case_id: tc.test_case_id || tc.id || "",
+      test_case_title: finalTitle,
+      test_case_description: finalDescription,
+
+      // Also populate generic fields for any component that reads name/title
+      name: finalTitle,
+      title: finalTitle,
+      description: finalDescription,
+
+      // Story linkage
+      user_story_id: tc.user_story_id || tc.story_id || "",
+
+      // Steps / expected
+      steps,
+      expected_result: expected,
+
+      // Keep a consistent structure for exports that look for test_steps.plain_english
+      test_steps: {
+        ...(tc.test_steps && typeof tc.test_steps === "object" ? tc.test_steps : {}),
+        plain_english: steps
+      }
+    };
+  };
+
+    // Normalize user story
+    const normalizeStory = (us) => {
+      if (!us) return us;
+
+      const id = us.user_story_id || us.id || "";
+      return {
+        ...us,
+        id,
+        user_story_id: id,
+        title: us.title || us.name || id,
+        name: us.title || us.name || id,
+        description: us.description || "",
+        test_cases: Array.isArray(us.test_cases)
+          ? us.test_cases.map(hydrateTc)
+          : []
+      };
+    };
+
+    // Handle various wrapper shapes
+    const normalizeContainer = (container) => {
+      if (!container) return container;
+
+      if (Array.isArray(container)) return container.map(hydrateTc);
+
+      if (Array.isArray(container.user_stories)) {
+        return {
+          ...container,
+          user_stories: container.user_stories.map(normalizeStory)
+        };
+      }
+
+      if (Array.isArray(container.test_cases)) {
+        return {
+          ...container,
+          test_cases: container.test_cases.map(hydrateTc)
+        };
+      }
+
+      return hydrateTc(container);
+    };
+
+    // Normalize known formats
+    if (resultsClone.test_case_json) {
+      const data =
+        typeof resultsClone.test_case_json === "string"
+          ? JSON.parse(resultsClone.test_case_json)
+          : resultsClone.test_case_json;
+
+      resultsClone.test_case_json = normalizeContainer(data);
+    }
+
+    if (resultsClone.test_case) {
+      resultsClone.test_case = normalizeContainer(resultsClone.test_case);
+    }
+
+    if (resultsClone.formatted_test_cases) {
+      resultsClone.formatted_test_cases = normalizeContainer(
+        resultsClone.formatted_test_cases
+      );
+    }
+
+    // Root‑level user_stories
+    if (Array.isArray(resultsClone.user_stories)) {
+      resultsClone.user_stories = resultsClone.user_stories.map(normalizeStory);
+    }
+
+    // Root‑level test_cases (UPLOAD ROUTE RETURNS THIS)
+    if (Array.isArray(resultsClone.test_cases)) {
+      resultsClone.test_cases = resultsClone.test_cases.map(hydrateTc);
+    }
+
+    // ========= SYNTHESIZE test_case_json (MOST IMPORTANT FIX) ============
+    // TestCaseTable ONLY reads test_case_json.user_stories[].test_cases
+    if (!resultsClone.test_case_json) {
+      // Prefer if user_stories exist
+      if (Array.isArray(resultsClone.user_stories) && resultsClone.user_stories.length) {
+        resultsClone.test_case_json = {
+          user_stories: resultsClone.user_stories.map(normalizeStory)
+        };
+      }
+      // Otherwise build synthetic story from test_cases[]
+      else if (Array.isArray(resultsClone.test_cases) && resultsClone.test_cases.length) {
+        const syntheticId =
+          resultsClone.test_cases[0].user_story_id || "US_UPLOADED";
+
+        resultsClone.test_case_json = {
+          user_stories: [
+            {
+              id: syntheticId,
+              user_story_id: syntheticId,
+              title: "Uploaded Requirements",
+              name: "Uploaded Requirements",
+              description: "",
+              test_cases: resultsClone.test_cases.map(hydrateTc)
+            }
+          ]
+        };
+      }
+    }
+
+    return resultsClone;
+  };
+
+
+  
   const handleSaveToIndex = async () => {
+    logger.info('Saving test cases to index', null, { component: 'UploadRequirements.jsx', action: 'handleSaveToIndex' })
     if (!results) {
       const errorMessage = 'No test cases available. Please generate test cases first.'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       return
     }
 
     setSavingToIndex(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'UploadRequirements.jsx' })
     setSuccess('')
 
     try {
-      let allTestCases = []
-      let userStoryTitle = selectedFile?.name || 'Uploaded Requirements'
-      let userStoryDescription = ''
-
-      // Parse the test case data from results
-      if (results.test_case_json) {
-        const parsedData = typeof results.test_case_json === 'string'
-          ? JSON.parse(results.test_case_json)
-          : results.test_case_json
-
-        if (parsedData.user_stories && Array.isArray(parsedData.user_stories)) {
-          parsedData.user_stories.forEach((story) => {
-            userStoryTitle = story.title || results.formatted_user_stories?.title || results.formatted_user_stories?.Summary || selectedFile?.name || 'Uploaded Requirements'
-            userStoryDescription = story.description || results.formatted_user_stories?.description || ''
-
-            if (story.test_cases && Array.isArray(story.test_cases)) {
-              story.test_cases.forEach((tc) => {
-                const mergedTestCase = { ...tc }
-                allTestCases.push(mergedTestCase)
-              })
-            }
-          })
-        } else if (Array.isArray(parsedData)) {
-          allTestCases = parsedData
-        } else {
-          allTestCases = [parsedData]
-        }
-      } else if (results.test_case) {
-        allTestCases = Array.isArray(results.test_case) ? results.test_case : [results.test_case]
-      } else if (results.formatted_test_cases) {
-        allTestCases = Array.isArray(results.formatted_test_cases) ? results.formatted_test_cases : [results.formatted_test_cases]
-      }
-
-      if (allTestCases.length === 0) {
-        throw new Error('No test case data available to save')
-      }
-
-      // Determine user story ID
-      let userStoryId = results.unique_id
-
-      if (!userStoryId) {
-        if (allTestCases.length > 0) {
-          const firstTc = allTestCases[0]
-          if (firstTc.user_story_id) {
-            userStoryId = firstTc.user_story_id
-          } else if (firstTc.test_case_id && firstTc.test_case_id.startsWith('TC_US_')) {
-            const parts = firstTc.test_case_id.split('_')
-            if (parts.length >= 3) {
-              userStoryId = `US_${parts[2]}`
-            }
-          }
-        }
-      }
-
-      if (!userStoryId) {
-        userStoryId = `upload_${Date.now()}`
-      }
-
-      const response = await apiService.saveToIndex({
-        test_cases: allTestCases,
-        unique_id: userStoryId,
-        context_content: contextText || '',
-        metadata: {
-          source: 'upload_requirements',
-          user_story_id: userStoryId,
-          user_story_title: userStoryTitle,
-          user_story_description: userStoryDescription,
-        },
-        index_name: defaultIndexName,
+      const payload = buildSaveToIndexPayload(results, editedTestCases, {
+        source: 'upload_requirements',
+        defaultTitle: selectedFile?.name || 'Uploaded Requirements',
+        contextContent: contextText || '',
+        indexName: defaultIndexName,
+        uniqueId: results.unique_id || null,
       })
+
+      const response = await apiService.saveToIndex(payload)
 
       const isPartial = response.partial === true
       const toastType = isPartial ? 'warning' : 'success'
-      const toastMsg = isPartial ? 'Saved to files only (rate limit reached)' : 'Saved successfully'
+      const savedCount = response.saved_stories || payload.user_stories?.length || 1
+      const toastMsg = isPartial
+        ? `Saved ${savedCount} user stor${savedCount === 1 ? 'y' : 'ies'} to files only (rate limit reached)`
+        : `Saved ${savedCount} user stor${savedCount === 1 ? 'y' : 'ies'} successfully`
+      logger.info('[UI] SUCCESS', { message: String(toastMsg) }, { component: 'UploadRequirements.jsx' })
       setSuccess(toastMsg)
       setToast({ message: toastMsg, type: toastType, show: true })
       updateSessionState({ has_unsaved_changes: false })
       setSavedCurrentResultsToIndex(true)
+      setEditedTestCases({})
     } catch (err) {
-      console.error('Save to index error:', err)
+      logger.error('Save to index error:', { error: String(err) }, { component: 'UploadRequirements.jsx' })
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to save to index'
       setError(errorMsg)
+      logger.error('[UI] ERROR', { message: String('Save to index failed') }, { component: 'UploadRequirements.jsx' })
       setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
@@ -392,9 +536,11 @@ function UploadRequirements({ sessionState, updateSessionState }) {
   }
 
   const handleGenerate = async () => {
+    logger.info('Generating test cases from upload', null, { component: 'UploadRequirements.jsx', action: 'handleGenerate' })
     if (!selectedFile) {
       const errorMessage = 'Please select a requirements file to upload'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       return
     }
@@ -403,14 +549,31 @@ function UploadRequirements({ sessionState, updateSessionState }) {
     setError('')
 
     try {
+      const isTextContextFile = (file) => {
+        if (!file) return false
+        const lower = (file.name || '').toLowerCase()
+        const t = file.type || ''
+        return lower.endsWith('.txt') || lower.endsWith('.json') || lower.endsWith('.csv') ||
+          t.includes('text/plain') || t.includes('application/json') || t.includes('text/csv')
+      }
+
+      const contextParts = [contextText].map(s => (s || '').trim()).filter(Boolean)
+
+      if (selectedContextFile && isTextContextFile(selectedContextFile)) {
+        const fileText = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = (e) => resolve(e.target.result)
+          reader.onerror = reject
+          reader.readAsText(selectedContextFile)
+        }).catch(() => '')
+        if (fileText && String(fileText).trim()) {
+          contextParts.push(String(fileText).trim())
+        }
+      }
+
+      const combinedContext = contextParts.join('\n\n')
       const formData = new FormData()
       formData.append('file', selectedFile)
-
-      // Include manual context only
-      const combinedContext = [contextText]
-        .map(s => (s || '').trim())
-        .filter(Boolean)
-        .join('\n\n')
       formData.append('context', combinedContext)
 
       if (selectedDomain) {
@@ -440,32 +603,39 @@ function UploadRequirements({ sessionState, updateSessionState }) {
       formData.append('preset', backendPreset)
       formData.append('testCasesCount', testCasesCount)
 
-      // Add context file if selected
-      if (selectedContextFile) {
-        formData.append('contextFile', selectedContextFile)
+      if (selectedContextFile && !isTextContextFile(selectedContextFile)) {
+        formData.append('context_file', selectedContextFile)
       }
 
       const response = await apiService.generateFromUpload(formData)
 
-      setResults(response)
+      //  Normalize so UI table sees test_case_title/description, steps, expected_result
+      const normalized = normalizeResultsForTable(response)
+      setResults(normalized)
       setSavedCurrentResultsToIndex(false)
       updateSessionState({
-        generated_results: response,
+        generated_results: normalized,
         has_unsaved_changes: true,
         generation_timestamp: new Date().toISOString(),
         generated_page: 'upload_requirements',
       })
       const successMessage = 'Test cases generated successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'UploadRequirements.jsx' })
       setSuccess(successMessage)
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'UploadRequirements.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to generate test cases'
       setError(errorMessage)
-      setToast({ message: 'Generation failed', type: 'error', show: true })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
+      logger.error('Generation failed:', { error: String(err) }, { component: 'UploadRequirements.jsx', action: 'handleGenerate' })
+      setToast({ message: errorMessage, type: 'error', show: true })
     } finally {
       setLoading(false)
     }
   }
+
+
 
   return (
     <div className="max-w-6xl mx-auto pb-6">
@@ -495,7 +665,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                   <p className="text-xs text-gray-500">Limit 200MB per file. (PDF, DOCX, TXT, MD)</p>
                   {selectedFile && (
                     <div className="text-sm text-green-600 font-medium mt-2">
-                      <p>✓ Selected: {selectedFile.name}</p>
+                      <p> Selected: {selectedFile.name}</p>
                       <p className={`text-xs ${(selectedFile.size / (1024 * 1024)) <= 200 ? 'text-green-600' : 'text-blue-600'}`}>
                         File Size: {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
                       </p>
@@ -599,7 +769,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                 value={selectedPreset}
                 onChange={(e) => {
                   setSelectedPreset(e.target.value)
-                  console.log(`Preset changed to: ${e.target.value}`, presets[e.target.value])
+                  logger.info(`Preset changed to: ${e.target.value}`, presets[e.target.value], { component: 'UploadRequirements.jsx' })
                 }}
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent appearance-none bg-white text-gray-900"
               >
@@ -788,7 +958,7 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                 <p className="text-xs text-gray-500">Limit 200MB per file. (TXT, JSON, DOCX, CSV, PNG, PDF)</p>
                 {selectedContextFile && (
                   <div className="text-sm text-green-600 font-medium mt-2">
-                    <p>✓ Selected: {selectedContextFile.name}</p>
+                    <p> Selected: {selectedContextFile.name}</p>
                     <p className={`text-xs ${(selectedContextFile.size / (1024 * 1024)) <= 200 ? 'text-green-600' : 'text-blue-600'}`}>
                       File Size: {(selectedContextFile.size / (1024 * 1024)).toFixed(2)} MB
                     </p>
@@ -817,14 +987,12 @@ function UploadRequirements({ sessionState, updateSessionState }) {
           </div>
         </div>
 
- 
-
         {/* Generate button */}
-        <div className="flex justify-start">
+        <div className="bg-white rounded-lg shadow-md p-6">
           <button
             onClick={handleGenerate}
             disabled={loading || !selectedFile || results}
-            className="bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
+            className="w-full bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
           >
             {loading ? (
               <>
@@ -954,9 +1122,10 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                   link.click()
                   URL.revokeObjectURL(url)
                 } catch (err) {
-                  console.error('Error downloading Excel:', err)
+                  logger.error('Error downloading Excel:', { error: String(err) }, { component: 'UploadRequirements.jsx' })
                   const errorMessage = 'Failed to download Excel file'
                   setError(errorMessage)
+                  logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
                   setToast({ message: errorMessage, type: 'error', show: true })
                 }
               }}
@@ -981,9 +1150,10 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                   document.body.removeChild(link)
                   window.URL.revokeObjectURL(url)
                 } catch (err) {
-                  console.error('Error downloading Word:', err)
+                  logger.error('Error downloading Word:', { error: String(err) }, { component: 'UploadRequirements.jsx' })
                   const errorMessage = 'Failed to download Word file'
                   setError(errorMessage)
+                  logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'UploadRequirements.jsx' })
                   setToast({ message: errorMessage, type: 'error', show: true })
                 }
               }}
@@ -999,10 +1169,10 @@ function UploadRequirements({ sessionState, updateSessionState }) {
                 setSelectedContextFile(null)
                 setContextText('')
                 setError('')
+                logger.info('[UI] SUCCESS', { message: String('') }, { component: 'UploadRequirements.jsx' })
                 setSuccess('')
                 setEditedTestCases({})
                 setSavedCurrentResultsToIndex(false)
- 
                 if (fileInputRef.current) fileInputRef.current.value = ''
                 if (contextFileInputRef.current) contextFileInputRef.current.value = ''
                 updateSessionState({

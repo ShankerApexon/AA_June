@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiService } from '../services/api';
+import logger from '../utils/logger';
 
 const ChatbotWidget = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -28,7 +29,7 @@ const ChatbotWidget = () => {
       };
 
       recognitionRef.current.onerror = (event) => {
-        console.error('Speech recognition error:', event.error);
+        logger.error('Speech recognition error', { error: event.error }, { component: 'ChatbotWidget.jsx', action: 'speechRecognition' });
         setIsListening(false);
         if (event.error === 'not-allowed') {
           setMessages(prev => [...prev, {
@@ -67,7 +68,7 @@ const ChatbotWidget = () => {
         recognitionRef.current.start();
         setIsListening(true);
       } catch (error) {
-        console.error('Failed to start speech recognition:', error);
+        logger.error('Failed to start speech recognition', { error: String(error) }, { component: 'ChatbotWidget.jsx', action: 'toggleListening' });
         setIsListening(false);
       }
     }
@@ -122,29 +123,30 @@ const ChatbotWidget = () => {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const data = await apiService.chatbotAsk(userMsg.content);
-
+        const data = await apiService.askChatbot(userMsg.content);
         const botMsg = {
           role: 'assistant',
           content: data.answer,
           sources: data.sources,
           ui_navigation: data.ui_navigation
         };
-
         setMessages(prev => [...prev, botMsg]);
         setLoading(false);
         return;
       } catch (error) {
         lastError = error;
-        const status = error?.response?.status;
-        if (attempt < maxRetries && (status >= 500 || error.message?.includes('fetch') || error.message?.includes('network'))) {
+        const status = error.response?.status;
+        if (status === 401) {
+          break;
+        }
+        if (attempt < maxRetries && status >= 500) {
           await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
           continue;
         }
       }
     }
 
-    console.error("Chatbot API Error:", lastError);
+    logger.error('Chatbot API Error', { error: String(lastError) }, { component: 'ChatbotWidget.jsx', action: 'handleSendMessage' });
     setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${lastError?.message || 'Could not reach the chatbot. Please try again.'}` }]);
     setLoading(false);
   };

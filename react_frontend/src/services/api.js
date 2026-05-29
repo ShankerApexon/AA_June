@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { API_BASE_URL } from '../config'
+import logger, { generateCorrelationId } from '../utils/logger'
 
 const TOKEN_KEY = 'assurealpha_token'
 
@@ -20,12 +21,21 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  const cid = generateCorrelationId()
+  config.headers['X-Correlation-ID'] = cid
+  config.headers['X-Session-ID'] = logger.getSessionCorrelationId()
+  logger.setCorrelationId(cid)
+  config.metadata = { ...(config.metadata || {}), correlationId: cid }
   return config
 })
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    logger.clearCorrelationId()
+    return response
+  },
   (error) => {
+    logger.clearCorrelationId()
     if (error.response && error.response.status === 401) {
       localStorage.removeItem(TOKEN_KEY)
       window.dispatchEvent(new CustomEvent('auth:unauthorized'))
@@ -221,7 +231,7 @@ export const apiService = {
       })
       return response.data
     } catch (error) {
-      console.error('Error fetching user stories list:', error)
+      logger.error('Error fetching user stories list', { error: String(error) }, { component: 'api.js', action: 'getUserStoriesList' })
       return { success: false, user_stories: [], total: 0 }
     }
   },
@@ -234,8 +244,7 @@ export const apiService = {
       })
       return response.data
     } catch (error) {
-      console.error('Error fetching stories from index:', error)
-      // Return empty array as fallback
+      logger.error('Error fetching stories from index', { error: String(error) }, { component: 'api.js', action: 'getStoriesFromIndex' })
       return { success: false, stories: [], total: 0 }
     }
   },

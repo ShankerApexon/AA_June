@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle, Loader, Minus, Plus, Save } from 'lucide-reac
 import React, { useEffect, useState } from 'react'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
+import logger from '../../utils/logger'
 
 function GeneralSettings() {
   const [loading, setLoading] = useState(false)
@@ -18,6 +19,7 @@ function GeneralSettings() {
   })
 
   useEffect(() => {
+    logger.info('GeneralSettings page loaded', null, { component: 'GeneralSettings.jsx', action: 'mount' })
     loadSettings()
   }, [])
 
@@ -28,18 +30,21 @@ function GeneralSettings() {
         setSettings(prev => ({ ...prev, ...response.settings }))
       }
     } catch (err) {
-      console.error('Failed to load settings:', err)
+      logger.error('Failed to load settings:', { error: String(err) }, { component: 'GeneralSettings.jsx' })
     }
   }
 
   const handleSave = async () => {
+    logger.info('Saving general settings', null, { component: 'GeneralSettings.jsx', action: 'handleSave' })
     setLoading(true)
     setMessage({ type: '', text: '' })
 
     try {
       await apiService.updateGeneralSettings(settings)
       const successMessage = 'Settings saved successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'GeneralSettings.jsx' })
       setMessage({ type: 'success', text: successMessage })
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'GeneralSettings.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to save settings'
@@ -47,6 +52,7 @@ function GeneralSettings() {
         type: 'error',
         text: errorMessage
       })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'GeneralSettings.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     } finally {
       setLoading(false)

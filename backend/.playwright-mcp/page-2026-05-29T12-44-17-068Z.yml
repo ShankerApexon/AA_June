@@ -1,0 +1,272 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e3]: This is a demo application. Orders will not be fulfilled. Do not enter ANY personal and sensitive data!
+    - navigation [ref=e4]:
+      - generic [ref=e5]:
+        - link "Posters Demo Store Posters" [ref=e6] [cursor=pointer]:
+          - /url: /en-US/
+          - img "Posters Demo Store" [ref=e7]
+          - text: Posters
+        - generic [ref=e8]:
+          - list [ref=e9]:
+            - listitem [ref=e10]:
+              - button "World of Nature" [ref=e11] [cursor=pointer]
+            - listitem [ref=e12]:
+              - button "Dining" [ref=e13] [cursor=pointer]
+            - listitem [ref=e14]:
+              - button "Transportation" [ref=e15] [cursor=pointer]
+            - listitem [ref=e16]:
+              - button "Panoramas" [ref=e17] [cursor=pointer]
+          - generic [ref=e18]:
+            - search [ref=e19]:
+              - searchbox "Search" [ref=e20]
+              - button "" [ref=e21] [cursor=pointer]:
+                - generic [ref=e22]: 
+            - list [ref=e23]:
+              - listitem [ref=e24]:
+                - button "🇺🇸" [ref=e25] [cursor=pointer]:
+                  - generic [ref=e26]: 🇺🇸
+              - listitem [ref=e27]:
+                - button "" [ref=e28] [cursor=pointer]:
+                  - generic [ref=e29]: 
+                - text:  
+              - listitem [ref=e30]:
+                - button " 0" [ref=e31] [cursor=pointer]:
+                  - generic [ref=e32]: 
+                  - generic [ref=e33]: "0"
+  - main [ref=e34]:
+    - generic [ref=e36]:
+      - generic [ref=e37]:
+        - generic [ref=e38]:
+          - button "Slide 1" [ref=e39] [cursor=pointer]
+          - button "Slide 2" [ref=e40] [cursor=pointer]
+        - link "Summer Sale - Up to 30% off!" [ref=e43] [cursor=pointer]:
+          - /url: "#"
+        - button "Previous" [ref=e44] [cursor=pointer]:
+          - generic [ref=e46]: Previous
+        - button "Next" [ref=e47] [cursor=pointer]:
+          - generic [ref=e49]: Next
+      - generic [ref=e51]:
+        - generic [ref=e52]:
+          - heading "Premium Vintage Posters." [level=1] [ref=e53]
+          - paragraph [ref=e54]: Give your walls the art they deserve with our curated collection of high-quality prints.
+          - link "Buy Here" [ref=e55] [cursor=pointer]:
+            - /url: /en-US/product/Grizzly Bear/1
+        - img "Grizzly Bear" [ref=e58]
+      - generic [ref=e61]:
+        - generic [ref=e62]:
+          - generic [ref=e63]: 
+          - heading "Free Shipping" [level=4] [ref=e64]
+          - paragraph [ref=e65]: On all orders over $50
+        - generic [ref=e66]:
+          - generic [ref=e67]: 
+          - heading "Premium Quality" [level=4] [ref=e68]
+          - paragraph [ref=e69]: Archival paper & vivid inks
+        - generic [ref=e70]:
+          - generic [ref=e71]: 
+          - heading "Easy Returns" [level=4] [ref=e72]
+          - paragraph [ref=e73]: 30-day money-back guarantee
+      - generic [ref=e75]:
+        - link "World of Nature category image World of Nature" [ref=e77] [cursor=pointer]:
+          - /url: /en-US/topCategory/World of Nature?categoryId=1
+          - generic [ref=e78]:
+            - img "World of Nature category image" [ref=e79]
+            - generic:
+              - heading "World of Nature" [level=3]
+        - link "Dining category image Dining" [ref=e81] [cursor=pointer]:
+          - /url: /en-US/topCategory/Dining?categoryId=5
+          - generic [ref=e82]:
+            - img "Dining category image" [ref=e83]
+            - generic:
+              - heading "Dining" [level=3]
+        - link "Transportation category image Transportation" [ref=e85] [cursor=pointer]:
+          - /url: /en-US/topCategory/Transportation?categoryId=9
+          - generic [ref=e86]:
+            - img "Transportation category image" [ref=e87]
+            - generic:
+              - heading "Transportation" [level=3]
+        - link "Panoramas category image Panoramas" [ref=e89] [cursor=pointer]:
+          - /url: /en-US/topCategory/Panoramas?categoryId=13
+          - generic [ref=e90]:
+            - img "Panoramas category image" [ref=e91]
+            - generic:
+              - heading "Panoramas" [level=3]
+      - generic [ref=e92]:
+        - heading "Trending Now" [level=2] [ref=e93]
+        - paragraph [ref=e94]: Our most popular prints this week.
+      - generic [ref=e96]:
+        - generic [ref=e98]:
+          - link "picture of Grizzly Bear" [ref=e99] [cursor=pointer]:
+            - /url: /en-US/product/Grizzly Bear/1
+            - img "picture of Grizzly Bear" [ref=e100]
+          - generic [ref=e101]:
+            - heading "Grizzly Bear" [level=3] [ref=e102]
+            - paragraph [ref=e103]: Bear looking tired.
+          - generic [ref=e104]:
+            - paragraph [ref=e105]: $17.00
+            - link "Buy Here" [ref=e106] [cursor=pointer]:
+              - /url: /en-US/product/Grizzly Bear/1
+        - generic [ref=e108]:
+          - link "picture of Great Grey Owl" [ref=e109] [cursor=pointer]:
+            - /url: /en-US/product/Great Grey Owl/2
+            - img "picture of Great Grey Owl" [ref=e110]
+          - generic [ref=e111]:
+            - heading "Great Grey Owl" [level=3] [ref=e112]
+            - paragraph [ref=e113]: A large grey owl in the woods.
+          - generic [ref=e114]:
+            - paragraph [ref=e115]: $17.00
+            - link "Buy Here" [ref=e116] [cursor=pointer]:
+              - /url: /en-US/product/Great Grey Owl/2
+        - generic [ref=e118]:
+          - link "picture of Swedish Moose" [ref=e119] [cursor=pointer]:
+            - /url: /en-US/product/Swedish Moose/3
+            - img "picture of Swedish Moose" [ref=e120]
+          - generic [ref=e121]:
+            - heading "Swedish Moose" [level=3] [ref=e122]
+            - paragraph [ref=e123]: A mooze with antlers.
+          - generic [ref=e124]:
+            - paragraph [ref=e125]: $9.30
+            - link "Buy Here" [ref=e126] [cursor=pointer]:
+              - /url: /en-US/product/Swedish Moose/3
+        - generic [ref=e128]:
+          - link "picture of European Hornet" [ref=e129] [cursor=pointer]:
+            - /url: /en-US/product/European Hornet/4
+            - img "picture of European Hornet" [ref=e130]
+          - generic [ref=e131]:
+            - heading "European Hornet" [level=3] [ref=e132]
+            - paragraph [ref=e133]: Close up shot of a hornet.
+          - generic [ref=e134]:
+            - paragraph [ref=e135]: $15.64
+            - link "Buy Here" [ref=e136] [cursor=pointer]:
+              - /url: /en-US/product/European Hornet/4
+        - generic [ref=e138]:
+          - link "picture of Roman Snail" [ref=e139] [cursor=pointer]:
+            - /url: /en-US/product/Roman Snail/5
+            - img "picture of Roman Snail" [ref=e140]
+          - generic [ref=e141]:
+            - heading "Roman Snail" [level=3] [ref=e142]
+            - paragraph [ref=e143]: Close up of a snail sticking on the side of a tree.
+          - generic [ref=e144]:
+            - paragraph [ref=e145]: $26.45
+            - link "Buy Here" [ref=e146] [cursor=pointer]:
+              - /url: /en-US/product/Roman Snail/5
+        - generic [ref=e148]:
+          - link "picture of Blue Morpho Butterfly" [ref=e149] [cursor=pointer]:
+            - /url: /en-US/product/Blue Morpho Butterfly/6
+            - img "picture of Blue Morpho Butterfly" [ref=e150]
+          - generic [ref=e151]:
+            - heading "Blue Morpho Butterfly" [level=3] [ref=e152]
+            - paragraph [ref=e153]: A beautiful blue and black butterfly on a leaf.
+          - generic [ref=e154]:
+            - paragraph [ref=e155]: $20.69
+            - link "Buy Here" [ref=e156] [cursor=pointer]:
+              - /url: /en-US/product/Blue Morpho Butterfly/6
+        - generic [ref=e158]:
+          - link "picture of Red Birdwing" [ref=e159] [cursor=pointer]:
+            - /url: /en-US/product/Red Birdwing/7
+            - img "picture of Red Birdwing" [ref=e160]
+          - generic [ref=e161]:
+            - heading "Red Birdwing" [level=3] [ref=e162]
+            - paragraph [ref=e163]: Looking up at a butterfly sitting on a blossom.
+          - generic [ref=e164]:
+            - paragraph [ref=e165]: $8.75
+            - link "Buy Here" [ref=e166] [cursor=pointer]:
+              - /url: /en-US/product/Red Birdwing/7
+        - generic [ref=e168]:
+          - link "picture of Bird" [ref=e169] [cursor=pointer]:
+            - /url: /en-US/product/Bird/8
+            - img "picture of Bird" [ref=e170]
+          - generic [ref=e171]:
+            - heading "Bird" [level=3] [ref=e172]
+            - paragraph [ref=e173]: A small black bird sitting on a gutter.
+          - generic [ref=e174]:
+            - paragraph [ref=e175]: $22.99
+            - link "Buy Here" [ref=e176] [cursor=pointer]:
+              - /url: /en-US/product/Bird/8
+        - generic [ref=e178]:
+          - link "picture of Red Domestic Cat" [ref=e179] [cursor=pointer]:
+            - /url: /en-US/product/Red Domestic Cat/9
+            - img "picture of Red Domestic Cat" [ref=e180]
+          - generic [ref=e181]:
+            - heading "Red Domestic Cat" [level=3] [ref=e182]
+            - paragraph [ref=e183]: A red colored cat looking straight at you.
+          - generic [ref=e184]:
+            - paragraph [ref=e185]: $17.99
+            - link "Buy Here" [ref=e186] [cursor=pointer]:
+              - /url: /en-US/product/Red Domestic Cat/9
+        - generic [ref=e188]:
+          - link "picture of Brown Domestic Cat" [ref=e189] [cursor=pointer]:
+            - /url: /en-US/product/Brown Domestic Cat/10
+            - img "picture of Brown Domestic Cat" [ref=e190]
+          - generic [ref=e191]:
+            - heading "Brown Domestic Cat" [level=3] [ref=e192]
+            - paragraph [ref=e193]: A brownish cat looking like its about to jump at you.
+          - generic [ref=e194]:
+            - paragraph [ref=e195]: $20.58
+            - link "Buy Here" [ref=e196] [cursor=pointer]:
+              - /url: /en-US/product/Brown Domestic Cat/10
+        - generic [ref=e198]:
+          - link "picture of Pink Dahlia" [ref=e199] [cursor=pointer]:
+            - /url: /en-US/product/Pink Dahlia/11
+            - img "picture of Pink Dahlia" [ref=e200]
+          - generic [ref=e201]:
+            - heading "Pink Dahlia" [level=3] [ref=e202]
+            - paragraph [ref=e203]: A pink dhalia blossom close up.
+          - generic [ref=e204]:
+            - paragraph [ref=e205]: $0.34
+            - link "Buy Here" [ref=e206] [cursor=pointer]:
+              - /url: /en-US/product/Pink Dahlia/11
+        - generic [ref=e208]:
+          - link "picture of Cactus Dahlia Pink White" [ref=e209] [cursor=pointer]:
+            - /url: /en-US/product/Cactus Dahlia Pink White/12
+            - img "picture of Cactus Dahlia Pink White" [ref=e210]
+          - generic [ref=e211]:
+            - heading "Cactus Dahlia Pink White" [level=3] [ref=e212]
+            - paragraph [ref=e213]: A pink and white dahlia blossom close up.
+          - generic [ref=e214]:
+            - paragraph [ref=e215]: $4.00
+            - link "Buy Here" [ref=e216] [cursor=pointer]:
+              - /url: /en-US/product/Cactus Dahlia Pink White/12
+      - button "Shop All Products" [ref=e218] [cursor=pointer]
+    - text: 
+  - contentinfo [ref=e219]:
+    - generic [ref=e221]:
+      - generic [ref=e222]:
+        - heading "About" [level=3] [ref=e223]
+        - paragraph [ref=e224]: The Posters Demo Store is a demonstration web shop by Xceptance.
+        - list [ref=e225]:
+          - listitem [ref=e226]:
+            - text: "GitHub:"
+            - link "" [ref=e227] [cursor=pointer]:
+              - /url: https://github.com/Xceptance/posters-demo-store
+              - generic [ref=e228]: 
+      - generic [ref=e229]:
+        - heading "Support" [level=3] [ref=e230]
+        - list [ref=e231]:
+          - listitem [ref=e232]:
+            - link "Contact Support" [ref=e233] [cursor=pointer]:
+              - /url: mailto:kontakt@xceptance.de
+      - generic [ref=e234]:
+        - heading "Information" [level=3] [ref=e235]
+        - list [ref=e236]:
+          - listitem [ref=e237]: Terms and Conditions apply.
+      - generic [ref=e238]:
+        - heading "Contact" [level=3] [ref=e239]
+        - list [ref=e240]:
+          - listitem [ref=e241]: Xceptance Software Technologies GmbH
+          - listitem [ref=e242]:
+            - text: Leutragraben 2-4
+            - text: 07743 Jena
+            - text: Germany
+          - listitem [ref=e243]:
+            - text: "E-Mail:"
+            - link "kontakt@xceptance.de" [ref=e244] [cursor=pointer]:
+              - /url: mailto:kontakt@xceptance.de
+          - listitem [ref=e245]:
+            - text: "Website:"
+            - link "https://www.xceptance.com" [ref=e246] [cursor=pointer]:
+              - /url: https://www.xceptance.com
+    - generic [ref=e247]:
+      - text: © 2013-2024 Xceptance Software Technologies GmbH
+      - text: Photo copyrights belong to their respective owners.
+    - generic [ref=e248]: Version 3.0.0-SNAPSHOT

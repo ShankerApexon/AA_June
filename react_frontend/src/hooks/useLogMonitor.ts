@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import logger from '../utils/logger';
 
 // Types
 interface LogEvent {
@@ -89,8 +90,10 @@ interface UseLogMonitorReturn {
     getEventStats: () => Promise<EventStats>;
 }
 
-const DEFAULT_BASE_URL = 'http://localhost:9000/log-monitor';
-const DEFAULT_WS_URL = 'ws://localhost:9000/log-monitor/ws/events';
+import { API_BASE_URL } from '../config';
+
+const DEFAULT_BASE_URL = `${API_BASE_URL}/log-monitor`;
+const DEFAULT_WS_URL = `${API_BASE_URL.replace(/^http/, 'ws')}/log-monitor/ws/events`;
 const MAX_EVENTS = 100;
 
 export function useLogMonitor(options: UseLogMonitorOptions = {}): UseLogMonitorReturn {
@@ -129,7 +132,7 @@ export function useLogMonitor(options: UseLogMonitorOptions = {}): UseLogMonitor
             ws.onopen = () => {
                 setIsConnected(true);
                 setConnecting(false);
-                console.log('[LogMonitor] WebSocket connected');
+                logger.info('LogMonitor WebSocket connected', null, { component: 'useLogMonitor.ts', action: 'connect' });
 
                 // Start ping interval
                 pingIntervalRef.current = setInterval(() => {
@@ -169,7 +172,7 @@ export function useLogMonitor(options: UseLogMonitorOptions = {}): UseLogMonitor
                         onEvent?.(logEvent);
                     }
                 } catch (err) {
-                    console.error('[LogMonitor] Parse error:', err);
+                    logger.error('LogMonitor WebSocket message parse error', { error: String(err) }, { component: 'useLogMonitor.ts', action: 'onmessage' });
                 }
             };
 
@@ -177,13 +180,13 @@ export function useLogMonitor(options: UseLogMonitorOptions = {}): UseLogMonitor
                 const err = new Error('WebSocket error');
                 setError(err);
                 onError?.(err);
-                console.error('[LogMonitor] WebSocket error:', event);
+                logger.error('LogMonitor WebSocket error', { event: String(event) }, { component: 'useLogMonitor.ts', action: 'onerror' });
             };
 
             ws.onclose = () => {
                 setIsConnected(false);
                 setConnecting(false);
-                console.log('[LogMonitor] WebSocket closed');
+                logger.info('LogMonitor WebSocket closed', null, { component: 'useLogMonitor.ts', action: 'onclose' });
 
                 // Clear ping interval
                 if (pingIntervalRef.current) {
@@ -193,7 +196,7 @@ export function useLogMonitor(options: UseLogMonitorOptions = {}): UseLogMonitor
                 // Attempt reconnection
                 if (reconnectInterval > 0) {
                     reconnectTimeoutRef.current = setTimeout(() => {
-                        console.log('[LogMonitor] Attempting reconnection...');
+                        logger.info('LogMonitor attempting WebSocket reconnection', null, { component: 'useLogMonitor.ts', action: 'reconnect' });
                         connect();
                     }, reconnectInterval);
                 }

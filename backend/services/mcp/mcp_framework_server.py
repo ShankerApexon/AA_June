@@ -250,7 +250,11 @@ class MCPFrameworkServer:
             email, file_name, SCRIPT_CONFIG["qafFolderPath"]
         )
         result = await process_qaf(
-            document_buffer, file_name, email, framework_structure_zip
+            document_buffer=document_buffer,
+            file_name=file_name,
+            email=email,
+            application_url=application_url,
+            framework_structure_zip=framework_structure_zip,
         )
         return {
             "success": True,

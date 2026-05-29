@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react'
 import React, { useState } from 'react'
 import Header from './Header'
+import logger from '../utils/logger'
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState('')
@@ -37,10 +38,15 @@ function Login({ onLogin }) {
 
     setLoading(true)
 
+    logger.info('Login attempt', { username }, { component: 'Login.jsx', action: 'handleSubmit' })
     const result = await onLogin(username, password)
 
     if (!result.success) {
+      logger.warn('Login failed', { username, reason: result.message }, { component: 'Login.jsx', action: 'handleSubmit' })
+      logger.warn('[UI] ERROR', { message: String(result.message || 'Invalid credentials') }, { component: 'Login.jsx' })
       setError(result.message || 'Invalid credentials')
+    } else {
+      logger.info('Login successful', { username }, { component: 'Login.jsx', action: 'handleSubmit' })
     }
 
     setLoading(false)
@@ -55,6 +61,7 @@ function Login({ onLogin }) {
       // In a production SSO implementation, this would redirect to the SSO provider
       // For now, it uses the same login endpoint with credentials from AuthSystem storage
       if (!username.trim() || !password.trim()) {
+        logger.warn('[UI] ERROR', { message: String('Please enter your username and password for SSO authentication.') }, { component: 'Login.jsx' })
         setError('Please enter your username and password for SSO authentication.')
         setSsoLoading(false)
         return
@@ -63,9 +70,12 @@ function Login({ onLogin }) {
       const result = await onLogin(username, password)
 
       if (!result.success) {
+        logger.warn('[UI] ERROR', { message: String(result.message || 'SSO authentication failed. Please check your credentials.') }, { component: 'Login.jsx' })
         setError(result.message || 'SSO authentication failed. Please check your credentials.')
       }
     } catch (error) {
+      logger.error('SSO authentication error', { error: String(error) }, { component: 'Login.jsx', action: 'handleSSOLogin' })
+      logger.warn('[UI] ERROR', { message: String('SSO authentication error. Please use Basic Auth login.') }, { component: 'Login.jsx' })
       setError('SSO authentication error. Please use Basic Auth login.')
     }
 

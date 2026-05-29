@@ -190,11 +190,21 @@ class AuthSystem:
 
     def _load_credentials(self) -> Dict[str, Dict]:
         db_creds = self._get_db_credentials()
+        env_creds = self._get_env_credentials()
+
+        if db_creds and env_creds:
+            merged = dict(db_creds)
+            merged.update(env_creds)
+            logger.info(
+                f"Loaded {len(db_creds)} credentials from database, "
+                f"merged with {len(env_creds)} from .env"
+            )
+            return merged
+
         if db_creds:
             logger.info(f"Loaded {len(db_creds)} credentials from database")
             return db_creds
-        
-        env_creds = self._get_env_credentials()
+
         logger.info(f"Loaded {len(env_creds)} credentials from .env file")
         return env_creds
     

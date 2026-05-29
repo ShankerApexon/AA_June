@@ -34,7 +34,7 @@ class PlaywrightExecutor(BaseExecutor):
                 ),
             }
         log.info(
-            f"✅ Dependencies OK - Node.js {dep_check['nodejs']['version']}, npm {dep_check['npm']['version']}"
+            f" Dependencies OK - Node.js {dep_check['nodejs']['version']}, npm {dep_check['npm']['version']}"
         )
         node_modules_path = self.test_folder / "node_modules"
         if not node_modules_path.exists():
@@ -64,7 +64,9 @@ class PlaywrightExecutor(BaseExecutor):
         playwright_browsers = (
             self.test_folder / "node_modules" / ".cache" / "ms-playwright"
         )
-        if not playwright_browsers.exists():
+        home_cache = Path.home() / ".cache" / "ms-playwright"
+        browsers_installed = playwright_browsers.exists() or home_cache.exists()
+        if not browsers_installed:
             log.info("Installing Playwright browsers...")
             browser_command = ["npx", "playwright", "install", "chromium"]
             browser_result = self.run_command(browser_command, timeout=600)
@@ -77,7 +79,9 @@ class PlaywrightExecutor(BaseExecutor):
                 "Playwright browsers already installed, skipping (saves ~30 seconds)"
             )
         log.info("Running Playwright tests...")
-        command = ["npx", "playwright", "test", "--reporter=json", "--workers=4"]
+        import os as _os
+        workers = "1" if _os.environ.get("WEBSITE_SITE_NAME") else "4"
+        command = ["npx", "playwright", "test", "--reporter=json", f"--workers={workers}"]
         log.info(f"Test command: {' '.join(command)}")
         log.info(f"Test folder: {self.test_folder}")
         result = self.run_command(command, timeout=600)

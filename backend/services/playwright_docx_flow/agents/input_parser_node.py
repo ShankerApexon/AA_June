@@ -1,4 +1,5 @@
 import os
+import uuid
 from pathlib import Path
 from typing import Any, Dict
 from urllib.parse import urlparse
@@ -9,11 +10,27 @@ from services.playwright_docx_flow.graph.playwright_docx_state import Playwright
 from services.playwright_docx_flow.utils.docx_parser import parse_docx
 from services.playwright_docx_flow.utils.pw_logger import get_logger
 
+# Import Langfuse configuration (gracefully handles if not installed)
+try:
+    from utils.langfuse_config import observe_agent
+    LANGFUSE_AVAILABLE = True
+except ImportError:
+    LANGFUSE_AVAILABLE = False
+    # Define no-op function if Langfuse not available
+    def observe_agent(name):
+        def decorator(func):
+            return func
+        return decorator
+
 log = get_logger("InputParser")
 
 GENERATED_TESTS_BASE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "generated_artifacts",
+    os.path.join(
+        os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        ),
+        "generated_artifacts",
+    ),
     "generated_tests",
 )
 
@@ -34,6 +51,7 @@ async def _validate_url(url: str) -> bool:
         return False
 
 
+@observe_agent("input_parser")
 async def process_input_parser(state: PlaywrightDocxState) -> Dict[str, Any]:
     log.info("Input Parser: Starting")
     try:
@@ -51,7 +69,12 @@ async def process_input_parser(state: PlaywrightDocxState) -> Dict[str, Any]:
         log.info(f"Base URL: {base_url} (from {application_url})")
 
         input_filename = Path(docx_file_path).stem
-        output_dir = os.path.join(GENERATED_TESTS_BASE, input_filename)
+        # Append a uuid suffix to guarantee uniqueness across concurrent requests
+        # (prevents shutil.rmtree from deleting another user's in-progress run)
+        unique_suffix = uuid.uuid4().hex[:8]
+        output_dir = os.path.join(GENERATED_TESTS_BASE, f"{input_filename}_{unique_suffix}")
+
+        # No cleanup needed — each run gets its own unique directory
 
         for subdir in ["scripts", "report", "logs"]:
             os.makedirs(os.path.join(output_dir, subdir), exist_ok=True)

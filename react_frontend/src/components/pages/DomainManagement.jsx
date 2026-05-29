@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle, ChevronDown, ChevronUp, Edit2, Layers, Loader
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
+import logger from '../../utils/logger'
 
 function normalizeDomains(response) {
   let domainsData = response.domains || []
@@ -56,11 +57,14 @@ function DomainManagement() {
   })
 
   const saveMutation = useMutation({
-    mutationFn: ({ editingDomain, requestData }) =>
-      editingDomain
+    mutationFn: ({ editingDomain, requestData }) => {
+      logger.info(editingDomain ? 'Updating domain' : 'Adding domain', { domainName: requestData.domain_name }, { component: 'DomainManagement.jsx', action: 'saveDomain' })
+      return editingDomain
         ? apiService.updateDomain(editingDomain.name, requestData)
-        : apiService.saveDomain(requestData),
-    onSuccess: (response, { editingDomain }) => {
+        : apiService.saveDomain(requestData)
+    },
+    onSuccess: (response, { editingDomain, requestData }) => {
+      logger.info(editingDomain ? 'Domain updated successfully' : 'Domain added successfully', { domainName: requestData.domain_name }, { component: 'DomainManagement.jsx', action: 'saveDomain' })
       queryClient.invalidateQueries({ queryKey: ['domains'] })
       setMessage({
         type: 'success',
@@ -70,6 +74,8 @@ function DomainManagement() {
     },
     onError: (err) => {
       const errorMessage = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to save domain'
+      logger.error('Failed to save domain', { error: errorMessage }, { component: 'DomainManagement.jsx', action: 'saveDomain' })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'DomainManagement.jsx' })
       setMessage({ type: 'error', text: errorMessage })
     },
     onSettled: () => setLoading(false),
@@ -78,6 +84,7 @@ function DomainManagement() {
   const handleSubmit = (e) => {
     e.preventDefault()
     if (!formData.name || !formData.name.trim()) {
+      logger.error('[UI] ERROR', { message: String('Domain name is required') }, { component: 'DomainManagement.jsx' })
       setMessage({ type: 'error', text: 'Domain name is required' })
       return
     }
@@ -95,13 +102,20 @@ function DomainManagement() {
   }
 
   const deleteMutation = useMutation({
-    mutationFn: (domainName) => apiService.deleteDomain(domainName),
-    onSuccess: (response) => {
+    mutationFn: (domainName) => {
+      logger.info('Deleting domain', { domainName }, { component: 'DomainManagement.jsx', action: 'deleteDomain' })
+      return apiService.deleteDomain(domainName)
+    },
+    onSuccess: (response, domainName) => {
+      logger.info('Domain deleted successfully', { domainName }, { component: 'DomainManagement.jsx', action: 'deleteDomain' })
       queryClient.invalidateQueries({ queryKey: ['domains'] })
+      logger.info('[UI] SUCCESS', { message: String(response?.message || 'Domain deleted successfully!') }, { component: 'DomainManagement.jsx' })
       setMessage({ type: 'success', text: response?.message || 'Domain deleted successfully!' })
     },
     onError: (err) => {
       const errorMessage = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to delete domain'
+      logger.error('Failed to delete domain', { error: errorMessage }, { component: 'DomainManagement.jsx', action: 'deleteDomain' })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'DomainManagement.jsx' })
       setMessage({ type: 'error', text: errorMessage })
     },
   })

@@ -1,4 +1,6 @@
 import os
+import re
+import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -7,6 +9,69 @@ from typing import Dict, List, Optional
 from logger import putlog
 
 log = putlog("BaseExecutor")
+
+
+def _strip_ansi(text: str) -> str:
+    """Remove ANSI terminal escape sequences from text."""
+    return re.sub(r"\x1b\[[0-9;]*[mGKHF]", "", text or "")
+
+
+def _strip_env_quotes(value: str) -> str:
+    value = (value or "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("\"", "'"):
+        return value[1:-1]
+    return value
+
+
+def _jdk_home_is_usable(home: Path) -> bool:
+    java_bin = home / "bin" / ("java.exe" if os.name == "nt" else "java")
+    if not java_bin.is_file():
+        return False
+    jvm_cfg = home / "lib" / "jvm.cfg"
+    if not jvm_cfg.is_file():
+        return False
+    return True
+
+
+def _resolve_java_home_for_maven(env: dict) -> Optional[str]:
+    raw = _strip_env_quotes(env.get("JAVA_HOME", "") or "")
+    if raw:
+        p = Path(raw)
+        if _jdk_home_is_usable(p):
+            try:
+                return str(p.resolve())
+            except OSError:
+                return str(p)
+    java_exe = shutil.which("java")
+    if not java_exe:
+        return None
+    try:
+        proc = subprocess.run(
+            [java_exe, "-XshowSettings:properties", "-version"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        blob = (proc.stderr or "") + (proc.stdout or "")
+        for line in blob.splitlines():
+            m = re.match(r"\s*java\.home\s*=\s*(.+)\s*$", line)
+            if m:
+                jh = Path(m.group(1).strip())
+                if _jdk_home_is_usable(jh):
+                    try:
+                        return str(jh.resolve())
+                    except OSError:
+                        return str(jh)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return None
+
+
+def _command_is_maven(command: List[str]) -> bool:
+    if not command:
+        return False
+    bn = Path(command[0]).name.lower()
+    return bn in ("mvn", "mvn.cmd", "mvn.exe")
 
 
 class BaseExecutor(ABC):
@@ -41,12 +106,27 @@ class BaseExecutor(ABC):
                     "command": " ".join(command),
                     "stderr": error_msg,
                 }
+            env = os.environ.copy()
+            if _command_is_maven(command):
+                resolved_jh = _resolve_java_home_for_maven(env)
+                if resolved_jh:
+                    env["JAVA_HOME"] = resolved_jh
+            nvm_dir = os.environ.get("NVM_DIR", os.path.expanduser("~/.nvm"))
+            nvm_bin = os.path.join(nvm_dir, "versions", "node")
+            if os.path.isdir(nvm_bin):
+                node_versions = sorted(os.listdir(nvm_bin), reverse=True)
+                if node_versions:
+                    node_bin = os.path.join(nvm_bin, node_versions[0], "bin")
+                    if node_bin not in env.get("PATH", ""):
+                        env["PATH"] = node_bin + os.pathsep + env.get("PATH", "")
+                        log.info(f"Added NVM node bin to PATH: {node_bin}")
             result = subprocess.run(
                 command,
                 cwd=working_dir,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
+                env=env,
             )
             log.info(f"Command finished with return code: {result.returncode}")
             if result.stdout:
@@ -56,8 +136,8 @@ class BaseExecutor(ABC):
             return {
                 "success": result.returncode == 0,
                 "returncode": result.returncode,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
+                "stdout": _strip_ansi(result.stdout),
+                "stderr": _strip_ansi(result.stderr),
                 "command": " ".join(command),
             }
         except subprocess.TimeoutExpired:

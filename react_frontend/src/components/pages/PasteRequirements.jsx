@@ -5,8 +5,7 @@ import { apiService } from '../../services/api'
 import { sortTestCasesBySubType } from '../../utils/testCaseSorter'
 import TestCaseTable from '../TestCaseTable'
 import Toast from '../Toast'
-
- 
+import logger from '../../utils/logger'
 
 function PasteRequirements({ sessionState, updateSessionState }) {
   const [requirementsText, setRequirementsText] = useState('')
@@ -34,8 +33,6 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   const [editedTestCases, setEditedTestCases] = useState({})
   const [savedCurrentResultsToIndex, setSavedCurrentResultsToIndex] = useState(false)
 
- 
-
   const handleTestCaseEdit = (storyId, index, field, value) => {
     const editKey = `table_${storyId}_${index}`
     setEditedTestCases(prev => ({
@@ -49,6 +46,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   const availableSubTypes = ['Positive', 'Negative', 'Edge Case', 'Boundary', 'Error Handling', 'Regression', 'Smoke', 'Sanity']
 
   useEffect(() => {
+    logger.info('PasteRequirements page loaded', null, { component: 'PasteRequirements.jsx', action: 'mount' })
     loadDefaultIndex()
     loadDomains()
   }, [])
@@ -60,7 +58,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
         setDefaultIndexName(response.default_index)
       }
     } catch (err) {
-      console.error('Error loading default index:', err)
+      logger.error('Error loading default index:', { error: String(err) }, { component: 'PasteRequirements.jsx' })
     }
   }
 
@@ -84,8 +82,9 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       setDomains(Array.isArray(domainsData) ? domainsData : [])
       setDomainSuccess(`Loaded ${domainsData.length} domain${domainsData.length !== 1 ? 's' : ''}`)
     } catch (err) {
-      console.error('Failed to load domains:', err)
+      logger.error('Failed to load domains:', { error: String(err) }, { component: 'PasteRequirements.jsx' })
       setError('Failed to load domains')
+      logger.error('[UI] ERROR', { message: String('Failed to load domains') }, { component: 'PasteRequirements.jsx' })
       setToast({ message: 'Failed to load domains', type: 'error', show: true })
     } finally {
       setLoadingDomains(false)
@@ -96,12 +95,14 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     if (file) {
       if (file.size > 200 * 1024 * 1024) {
         setError('File size exceeds 200MB limit')
+        logger.error('[UI] ERROR', { message: String('File size exceeds 200MB limit') }, { component: 'PasteRequirements.jsx' })
         setToast({ message: 'File size exceeds 200MB limit', type: 'error', show: true })
         return
       }
       const allowedTypes = ['text/plain', 'application/json', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/csv', 'image/png', 'application/pdf']
       if (!allowedTypes.some(type => file.type.includes(type.split('/')[1]) || file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.json') || file.name.toLowerCase().endsWith('.docx') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.png') || file.name.toLowerCase().endsWith('.pdf'))) {
         setError('Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF')
+        logger.error('[UI] ERROR', { message: String('Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF') }, { component: 'PasteRequirements.jsx' })
         setToast({ message: 'Invalid file type. Allowed: TXT, JSON, DOCX, CSV, PNG, PDF', type: 'error', show: true })
         return
       }
@@ -166,8 +167,10 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   }
 
   const handleGenerate = async () => {
+    logger.info('Generating test cases from paste', null, { component: 'PasteRequirements.jsx', action: 'handleGenerate' })
     if (!requirementsText.trim()) {
       setError('Please enter requirements text')
+      logger.error('[UI] ERROR', { message: String('Please enter requirements text') }, { component: 'PasteRequirements.jsx' })
       setToast({ message: 'Please enter requirements text', type: 'error', show: true })
       return
     }
@@ -178,6 +181,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
     try {
       let contextContent = contextText
 
+      // Merge uploaded text file content (non-binary)
       if (uploadedFile && !isImageOrPdf(uploadedFile)) {
         const fileText = await new Promise((resolve, reject) => {
           const reader = new FileReader()
@@ -189,8 +193,6 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           contextContent = contextContent ? `${contextContent}\n\n${fileText}` : fileText
         }
       }
-
- 
 
       const presetDetails = getPresetConfigDetails()
       const testCasesCount = presetDetails.cases.toString()
@@ -234,10 +236,12 @@ function PasteRequirements({ sessionState, updateSessionState }) {
         generation_timestamp: new Date().toISOString(),
         generated_page: 'paste_requirements',
       })
+      logger.info('[UI] SUCCESS', { message: String('Test cases generated successfully!') }, { component: 'PasteRequirements.jsx' })
       setToast({ message: 'Test cases generated successfully!', type: 'success', show: true })
     } catch (err) {
       const errorMessage = err.response?.data?.detail || 'Failed to generate test cases'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String('Generation failed') }, { component: 'PasteRequirements.jsx' })
       setToast({ message: 'Generation failed', type: 'error', show: true })
     } finally {
       setLoading(false)
@@ -245,8 +249,10 @@ function PasteRequirements({ sessionState, updateSessionState }) {
   }
 
   const handleSaveToIndex = async () => {
+    logger.info('Saving test cases to index', null, { component: 'PasteRequirements.jsx', action: 'handleSaveToIndex' })
     if (!results) {
       setError('No test cases available. Please generate test cases first.')
+      logger.error('[UI] ERROR', { message: String('No test cases available. Please generate test cases first.') }, { component: 'PasteRequirements.jsx' })
       setToast({ message: 'No test cases available. Please generate test cases first.', type: 'error', show: true })
       return
     }
@@ -351,16 +357,15 @@ function PasteRequirements({ sessionState, updateSessionState }) {
       setSavedCurrentResultsToIndex(true)
       setEditedTestCases({})
     } catch (err) {
-      console.error('Save to index error:', err)
+      logger.error('Save to index error:', { error: String(err) }, { component: 'PasteRequirements.jsx' })
       const raw = err.response?.data?.detail || err.message || 'Failed to save to index'
       setError(raw)
+      logger.error('[UI] ERROR', { message: String('Save to index failed') }, { component: 'PasteRequirements.jsx' })
       setToast({ message: 'Save to index failed', type: 'error', show: true })
     } finally {
       setSavingToIndex(false)
     }
   }
-
- 
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -438,7 +443,172 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           )}
         </div>
 
-        {/* Add Context */}
+        <div className="mb-6">
+          <h3 className="text-lg font-semibold text-gray-800 mb-2">Quick Configuration</h3>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Choose a preset configuration:
+          </label>
+          <select
+            value={presetConfig}
+            onChange={(e) => setPresetConfig(e.target.value)}
+            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-gray-900 bg-white mb-2"
+          >
+            <option value="basic">Basic (5 test cases)</option>
+            <option value="standard">Standard (10 test cases)</option>
+            <option value="comprehensive">Comprehensive (20 test cases)</option>
+            <option value="custom">Custom</option>
+          </select>
+          {presetConfig === 'custom' ? (
+            <div className="bg-gray-50 rounded-lg p-4 mt-2 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                  Number of Test Cases:
+                  <Info className="h-4 w-4 text-gray-400" />
+                </label>
+                <div className="relative">
+                  <input
+                    type="range"
+                    min="1"
+                    max="100"
+                    value={customTestCases}
+                    onChange={(e) => setCustomTestCases(parseInt(e.target.value))}
+                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                    style={{
+                      background: `linear-gradient(to right, #dc2626 0%, #dc2626 ${(customTestCases - 1) / 99 * 100}%, #e5e7eb ${(customTestCases - 1) / 99 * 100}%, #e5e7eb 100%)`
+                    }}
+                  />
+                  <div className="flex justify-between items-center mt-2">
+                    <span className="text-xs text-gray-500">1</span>
+                    <span className="text-lg font-semibold text-red-600">{customTestCases}</span>
+                    <span className="text-xs text-gray-500">100</span>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                  Select Test Case Types:
+                  <Info className="h-4 w-4 text-gray-400" />
+                </label>
+                <div className="relative">
+                  <div
+                    className="w-full min-h-[42px] px-3 py-2 border-2 border-red-500 rounded-lg bg-white flex flex-wrap gap-2 items-center cursor-pointer"
+                    onClick={() => setShowTypesDropdown(!showTypesDropdown)}
+                  >
+                    {customTypes.length > 0 ? (
+                      customTypes.map((type) => (
+                        <span
+                          key={type}
+                          className="inline-flex items-center gap-1 px-3 py-1 bg-red-600 text-white text-sm rounded-full"
+                        >
+                          {type}
+                          <X
+                            className="h-3 w-3 cursor-pointer hover:text-red-200"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleTypeToggle(type)
+                            }}
+                          />
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-gray-400 text-sm">Select types...</span>
+                    )}
+                    <ChevronDown className="h-4 w-4 text-gray-400 ml-auto" />
+                  </div>
+                  {showTypesDropdown && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
+                      {availableTypes.map((type) => (
+                        <div
+                          key={type}
+                          className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customTypes.includes(type) ? 'bg-red-50' : ''}`}
+                          onClick={() => { handleTypeToggle(type) }}
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={customTypes.includes(type)}
+                              onChange={() => { }}
+                              className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
+                            />
+                            <span className="text-sm text-gray-700">{type}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                  Select Test Case Sub-Types:
+                  <Info className="h-4 w-4 text-gray-400" />
+                </label>
+                <div className="relative">
+                  <div
+                    className="w-full min-h-[42px] px-3 py-2 border-2 border-red-500 rounded-lg bg-white flex flex-wrap gap-2 items-center cursor-pointer"
+                    onClick={() => setShowSubTypesDropdown(!showSubTypesDropdown)}
+                  >
+                    {customSubTypes.length > 0 ? (
+                      customSubTypes.map((subType) => (
+                        <span
+                          key={subType}
+                          className="inline-flex items-center gap-1 px-3 py-1 bg-red-600 text-white text-sm rounded-full"
+                        >
+                          {subType}
+                          <X
+                            className="h-3 w-3 cursor-pointer hover:text-red-200"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleSubTypeToggle(subType)
+                            }}
+                          />
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-gray-400 text-sm">Select sub-types...</span>
+                    )}
+                    <ChevronDown className="h-4 w-4 text-gray-400 ml-auto" />
+                  </div>
+                  {showSubTypesDropdown && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
+                      {availableSubTypes.map((subType) => (
+                        <div
+                          key={subType}
+                          className={`px-4 py-2 cursor-pointer hover:bg-gray-100 ${customSubTypes.includes(subType) ? 'bg-red-50' : ''}`}
+                          onClick={() => { handleSubTypeToggle(subType) }}
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={customSubTypes.includes(subType)}
+                              onChange={() => { }}
+                              className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
+                            />
+                            <span className="text-sm text-gray-700">{subType}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            (() => {
+              const details = getPresetConfigDetails()
+              return (
+                <div className="bg-gray-50 rounded-lg p-4">
+                  <div className="flex justify-between items-center text-sm text-gray-600">
+                    <span><strong>Test Cases:</strong> {details.cases}</span>
+                    <span><strong>Types:</strong> {details.types}</span>
+                    <span><strong>Sub-Types:</strong> {details.subTypes}</span>
+                  </div>
+                </div>
+              )
+            })()
+          )}
+        </div>
+
         <div className="mb-6">
           <h3 className="text-lg font-semibold text-gray-800 mb-2">Add Contextual Data (Optional)</h3>
           <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -477,8 +647,6 @@ function PasteRequirements({ sessionState, updateSessionState }) {
           </div>
         </div>
 
- 
-
         {error && (
           <div className="mb-6 bg-blue-50 border-l-4 border-blue-200 p-4">
             <div className="flex">
@@ -490,7 +658,7 @@ function PasteRequirements({ sessionState, updateSessionState }) {
 
         <button
           onClick={handleGenerate}
-          disabled={loading || results}
+          disabled={loading || results || !requirementsText.trim()}
           className="w-full bg-gradient-to-r from-blue-200 to-blue-300 hover:from-blue-300 hover:to-blue-400 text-blue-800 px-6 py-3 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
         >
           {loading ? (<><Loader className="animate-spin h-5 w-5 mr-2" />Generating Test Cases...</>)
@@ -591,8 +759,9 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                   link.click()
                   URL.revokeObjectURL(url)
                 } catch (err) {
-                  console.error('Error downloading Excel:', err)
+                  logger.error('Error downloading Excel:', { error: String(err) }, { component: 'PasteRequirements.jsx' })
                   setError('Failed to download Excel file')
+                  logger.error('[UI] ERROR', { message: String('Failed to download Excel file') }, { component: 'PasteRequirements.jsx' })
                   setToast({ message: 'Failed to download Excel file', type: 'error', show: true })
                 }
               }}
@@ -617,8 +786,9 @@ function PasteRequirements({ sessionState, updateSessionState }) {
                   document.body.removeChild(link)
                   window.URL.revokeObjectURL(url)
                 } catch (err) {
-                  console.error('Error downloading Word:', err)
+                  logger.error('Error downloading Word:', { error: String(err) }, { component: 'PasteRequirements.jsx' })
                   setError('Failed to download Word file')
+                  logger.error('[UI] ERROR', { message: String('Failed to download Word file') }, { component: 'PasteRequirements.jsx' })
                   setToast({ message: 'Failed to download Word file', type: 'error', show: true })
                 }
               }}

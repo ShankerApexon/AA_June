@@ -2,6 +2,7 @@ import { AlertCircle, BarChart3, Brain, CheckCircle, ChevronDown, ChevronRight, 
 import { useEffect, useState } from 'react'
 import { apiService } from '../../services/api'
 import { exportToDocx } from '../../utils/wordExport'
+import logger from '../../utils/logger'
 
 function TestDataGenerator() {
   const [schema, setSchema] = useState('')
@@ -111,6 +112,7 @@ function TestDataGenerator() {
   }
 
   useEffect(() => {
+    logger.info('TestDataGenerator page loaded', null, { component: 'TestDataGenerator.jsx', action: 'mount' })
     if (showAdvancedOptions) {
       loadAvailableUserStories()
     }
@@ -153,10 +155,12 @@ function TestDataGenerator() {
         setAdvancedOptions(prev => ({ ...prev, availableUserStories: response.user_stories }))
       } else {
         setAdvancedOptions(prev => ({ ...prev, availableUserStories: [] }))
+        logger.warn('[UI] ERROR', { message: String('No user stories found in local JSON files') }, { component: 'TestDataGenerator.jsx' })
         setError('No user stories found in local JSON files')
       }
     } catch (err) {
-      console.error('Failed to load user stories:', err)
+      logger.error('Failed to load user stories:', { error: String(err) }, { component: 'TestDataGenerator.jsx' })
+      logger.warn('[UI] ERROR', { message: String(err.response?.data?.detail || 'Failed to load user stories from files') }, { component: 'TestDataGenerator.jsx' })
       setError(err.response?.data?.detail || 'Failed to load user stories from files')
       setAdvancedOptions(prev => ({ ...prev, availableUserStories: [] }))
     } finally {
@@ -176,9 +180,11 @@ function TestDataGenerator() {
       if (response.success) {
         setTestCasesData(response)
       } else {
+        logger.warn('[UI] ERROR', { message: String('Failed to load test cases') }, { component: 'TestDataGenerator.jsx' })
         setError('Failed to load test cases')
       }
     } catch (err) {
+      logger.warn('[UI] ERROR', { message: String(err.response?.data?.detail || 'Failed to load test cases') }, { component: 'TestDataGenerator.jsx' })
       setError(err.response?.data?.detail || 'Failed to load test cases')
     } finally {
       setLoading(false)
@@ -195,6 +201,7 @@ function TestDataGenerator() {
         setFieldAnalysis(response.field_analysis)
       }
     } catch (err) {
+      logger.warn('[UI] ERROR', { message: String(err.response?.data?.detail || 'Failed to analyze test data') }, { component: 'TestDataGenerator.jsx' })
       setError(err.response?.data?.detail || 'Failed to analyze test data')
     } finally {
       setLoading(false)
@@ -202,12 +209,15 @@ function TestDataGenerator() {
   }
 
   const handleGenerateEnhanced = async () => {
+    logger.info('Generating enhanced test data', null, { component: 'TestDataGenerator.jsx', action: 'handleGenerateEnhanced' })
     if (selectedFields.length === 0) {
+      logger.warn('[UI] ERROR', { message: String('Please select at least one field to generate data for') }, { component: 'TestDataGenerator.jsx' })
       setError('Please select at least one field to generate data for')
       return
     }
 
     if (!showAdvancedOptions) {
+      logger.warn('[UI] ERROR', { message: String('Advanced Options must be visible to generate enhanced test data') }, { component: 'TestDataGenerator.jsx' })
       setError('Advanced Options must be visible to generate enhanced test data')
       return
     }
@@ -233,6 +243,7 @@ function TestDataGenerator() {
         setGenerationStatus('')
       }
     } catch (err) {
+      logger.warn('[UI] ERROR', { message: String(err.response?.data?.detail || 'Failed to generate enhanced test data') }, { component: 'TestDataGenerator.jsx' })
       setError(err.response?.data?.detail || 'Failed to generate enhanced test data')
       setGenerationStatus('')
     } finally {
@@ -241,12 +252,15 @@ function TestDataGenerator() {
   }
 
   const handleGenerate = async () => {
+    logger.info('Generating test data', null, { component: 'TestDataGenerator.jsx', action: 'handleGenerate' })
     if (!schema.trim()) {
+      logger.warn('[UI] ERROR', { message: String('Please enter a schema definition') }, { component: 'TestDataGenerator.jsx' })
       setError('Please enter a schema definition')
       return
     }
 
     if (showAdvancedOptions) {
+      logger.warn('[UI] ERROR', { message: String('Please hide Advanced Options first to use the default generator') }, { component: 'TestDataGenerator.jsx' })
       setError('Please hide Advanced Options first to use the default generator')
       return
     }
@@ -264,6 +278,7 @@ function TestDataGenerator() {
       setResults(response)
       setShowPreview(true)
     } catch (err) {
+      logger.warn('[UI] ERROR', { message: String(err.response?.data?.detail || 'Failed to generate test data') }, { component: 'TestDataGenerator.jsx' })
       setError(err.response?.data?.detail || 'Failed to generate test data')
     } finally {
       setLoading(false)
@@ -430,7 +445,8 @@ function TestDataGenerator() {
       link.click()
       URL.revokeObjectURL(url)
     } catch (err) {
-      console.error('Error downloading Excel:', err)
+      logger.error('Error downloading Excel:', { error: String(err) }, { component: 'TestDataGenerator.jsx' })
+      logger.warn('[UI] ERROR', { message: String('Failed to download Excel file') }, { component: 'TestDataGenerator.jsx' })
       setError('Failed to download Excel file')
     }
   }
@@ -488,7 +504,8 @@ function TestDataGenerator() {
 
       await exportToDocx(sections, `enhanced_test_data_${new Date().toISOString().split('T')[0]}`, 'Generated Test Data')
     } catch (err) {
-      console.error('Error downloading Word:', err)
+      logger.error('Error downloading Word:', { error: String(err) }, { component: 'TestDataGenerator.jsx' })
+      logger.warn('[UI] ERROR', { message: String('Failed to download Word file') }, { component: 'TestDataGenerator.jsx' })
       setError('Failed to download Word file')
     }
   }

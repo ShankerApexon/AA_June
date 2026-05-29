@@ -2,6 +2,9 @@ from typing import Dict, Set
 import asyncio
 import json
 from fastapi import WebSocket
+from logger import putlog
+
+log = putlog("WebSocketManager")
 
 class ConnectionManager:
     def __init__(self):
@@ -24,10 +27,17 @@ class ConnectionManager:
     async def send(self, session_id: str, message: str):
         async with self._lock:
             conns = list(self.conns.get(session_id, set()))
+        sid_short = session_id[:8]
+        if not conns:
+            log.debug(f"ws_mgr.send session_id={sid_short} no_connections=True (message dropped)")
+            return
+        log.debug(f"ws_mgr.send session_id={sid_short} connections={len(conns)}")
         for ws in conns:
             try:
                 await ws.send_text(message)
-            except Exception:
+                log.debug(f"ws_mgr.send session_id={sid_short} send_ok")
+            except Exception as e:
+                log.warning(f"ws_mgr.send session_id={sid_short} send_failed error={e}")
                 await self.disconnect(session_id, ws)
 
 ws_mgr = ConnectionManager()

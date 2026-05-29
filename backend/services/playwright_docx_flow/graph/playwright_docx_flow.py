@@ -9,6 +9,8 @@ from services.playwright_docx_flow.agents.input_parser_node import process_input
 from services.playwright_docx_flow.agents.reporter_agent import process_reporter
 from services.playwright_docx_flow.graph.playwright_docx_state import PlaywrightDocxState
 from services.playwright_docx_flow.utils.pw_logger import get_logger
+from services.playwright_docx_flow.swagger_api_flow.swagger_agentic_orchestrator import run_swagger_agentic_workflow
+# ------------------------------------------------------------------
 
 log = get_logger("PlaywrightDocxFlow")
 
@@ -37,35 +39,48 @@ def _notify(node_name: str, event: str, output: Optional[Dict[str, Any]] = None)
             log.warning(f"Status callback error for {ui_agent}/{event}: {e}")
 
 
+# ─── UI‑DOCX FLOW NODES ──────────────────────────────────────────────────────
+
 async def _call_input_parser(state: PlaywrightDocxState) -> Dict[str, Any]:
     _notify("input_parser", "start")
     result = await process_input_parser(state)
-    _notify("input_parser", "complete", {"locator_map": result.get("locator_map", {})})
+    _notify("input_parser", "complete", {
+        "locator_map": result.get("locator_map", {}),
+        "success": result.get("status") != "failed",
+        "error": result.get("error")
+    })
     return result
 
 
 async def _call_generator(state: PlaywrightDocxState) -> Dict[str, Any]:
     if state.get("status") == "failed":
+        _notify("generator", "complete", {"success": False, "error": "Skipped due to upstream failure"})
         return dict(state)
     _notify("generator", "start")
     result = await process_generator(state)
-    _notify("generator", "complete", {"destination_folder": result.get("output_dir", "tests")})
+    _notify("generator", "complete", {
+        "destination_folder": result.get("output_dir", "tests"),
+        "success": result.get("status") != "failed",
+        "error": result.get("error")
+    })
     return result
 
 
 async def _call_evaluator(state: PlaywrightDocxState) -> Dict[str, Any]:
     if state.get("status") == "failed":
+        _notify("evaluator", "complete", {"success": False, "error": "Skipped due to upstream failure"})
         return dict(state)
     _notify("evaluator", "start")
     result = await process_evaluator(state)
-    
+
     tests = result.get("execution_results", [])
     passed = sum(1 for t in tests if t.get("status") in ("passed", "expected"))
     failed = sum(1 for t in tests if t.get("status") in ("failed", "unexpected", "timedOut"))
     skipped = sum(1 for t in tests if t.get("status") == "skipped")
 
     eval_output = {
-        "success": result.get("status") != "has_failures",
+        "success": result.get("status") != "failed",  # True even when tests fail — agent itself succeeded
+        "total_tests": len(tests),
         "passed": passed,
         "failed": failed,
         "skipped": skipped,
@@ -80,15 +95,22 @@ async def _call_evaluator(state: PlaywrightDocxState) -> Dict[str, Any]:
 
 async def _call_healer(state: PlaywrightDocxState) -> Dict[str, Any]:
     if state.get("status") == "failed":
+        _notify("healer", "complete", {"success": False, "error": "Skipped due to upstream failure"})
         return dict(state)
     _notify("healer", "start")
     result = await process_healer(state)
-    _notify("healer", "complete", {"healed_tests": result.get("healed_tests", [])})
+    _notify("healer", "complete", {
+        "healed_tests": result.get("healed_tests", []),
+        "permanent_failures": result.get("permanent_failures", []),
+        "success": result.get("status") != "failed",
+        "error": result.get("error")
+    })
     return result
 
 
 async def _call_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
     if state.get("status") == "failed":
+        _notify("reporter", "complete", {"success": False, "error": "Skipped due to upstream failure"})
         return dict(state)
     _notify("reporter", "start")
     result = await process_reporter(state)
@@ -96,7 +118,13 @@ async def _call_reporter(state: PlaywrightDocxState) -> Dict[str, Any]:
         "report": {
             "statistics": result.get("execution_summary", {})
         },
-        "tests": result.get("execution_results", [])
+        "tests": result.get("execution_results", []),
+        "execution_results": result.get("execution_results", []),  # For UI table
+        "healed_tests": result.get("healed_tests", []),  # For UI table
+        "permanent_failures": result.get("permanent_failures", []),  # For UI table
+        "execution_summary": result.get("execution_summary", {}),  # For final metrics
+        "success": result.get("status") != "failed",
+        "error": result.get("error")
     }
     _notify("reporter", "complete", rep_output)
     return result
@@ -107,8 +135,11 @@ def _check_evaluator_result(state: PlaywrightDocxState) -> str:
     if status == "has_failures":
         log.info("Evaluator found failures → routing to healer")
         return "healer"
+    if status == "failed":
+        log.info("Evaluator or upstream failed → routing directly to reporter to finalize flow")
+        return "reporter"
     log.info("All tests passed → routing to reporter")
-    _notify("healer", "complete", {"healed_tests": [], "skipped": True, "details": "Skipped - no failures found"})
+    _notify("healer", "complete", {"healed_tests": [], "skipped": True, "details": "Skipped - no failures found", "success": True})
     return "reporter"
 
 
@@ -146,3 +177,37 @@ def build_playwright_docx_flow() -> StateGraph:
 
 def get_compiled_flow():
     return build_playwright_docx_flow().compile()
+
+
+# ─── SWAGGER / API FLOW NODES ────────────────────────────────────────────────
+
+async def _call_swagger_orchestrator(state: PlaywrightDocxState) -> Dict[str, Any]:
+    """
+    Single node that delegates the entire swagger/API processing to the
+    dedicated orchestrator module.  the orchestrator returns a new state
+    dictionary; we simply forward it on.
+    """
+    log.info("Swagger orchestrator node: starting")
+    result = await run_swagger_flow(
+        swagger_uri=state.get("swagger_uri", ""),
+        docx_path=state.get("manual_docx", ""),
+        output_dir=state.get("output_dir", ""),
+        include_swagger_ops=bool(state.get("include_swagger_ops", False)),
+        application_url=state.get("application_url", ""),
+    )
+    return result
+
+
+def build_swagger_docx_flow() -> StateGraph:
+    log.info("Building Swagger/API LangGraph flow")
+
+    workflow = StateGraph(PlaywrightDocxState)
+    workflow.add_node("swagger", _call_swagger_orchestrator)
+    workflow.set_entry_point("swagger")
+    workflow.add_edge("swagger", END)
+
+    return workflow
+
+
+def get_swagger_flow():
+    return build_swagger_docx_flow().compile()

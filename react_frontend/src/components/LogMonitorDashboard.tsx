@@ -7,29 +7,44 @@
 import React, { useState, useMemo } from 'react';
 import { useLogMonitor } from '../hooks/useLogMonitor';
 import './LogMonitorDashboard.css';
+import logger from '../utils/logger'
 
 interface LogMonitorDashboardProps {
     baseUrl?: string;
     wsUrl?: string;
+    autoFetch?: boolean; // Added this prop based on the instruction's `autoConnect: autoFetch`
 }
 
 const LogMonitorDashboard: React.FC<LogMonitorDashboardProps> = ({
-    baseUrl = 'http://localhost:9000/log-monitor',
-    wsUrl = 'ws://localhost:9000/log-monitor/ws/events',
+    baseUrl,
+    wsUrl,
+    autoFetch = true, // Default to true if not provided
 }) => {
+    const resolvedBaseUrl = baseUrl
+        ? baseUrl
+        : (import.meta.env.REACT_APP_BACKEND_URL || `http://localhost:${import.meta.env.BACKEND_PORT || 8002}`) + '/log-monitor';
+
+    const resolvedWsUrl = wsUrl
+        ? wsUrl
+        : resolvedBaseUrl.replace(/^http/, 'ws') + '/ws/events';
+
     const {
         isConnected,
-        connecting,
+        connecting, // Keep connecting as it's used in the JSX
         events,
         eventStats,
-        connect,
-        disconnect,
+        connect, // Keep connect as it's used in the JSX
+        disconnect, // Keep disconnect as it's used in the JSX
         clearEvents,
         getRecentLogs,
         classifyLog,
         summarizeLog,
         deleteInvalidLogs,
-    } = useLogMonitor({ baseUrl, wsUrl });
+    } = useLogMonitor({
+        baseUrl: resolvedBaseUrl,
+        wsUrl: resolvedWsUrl,
+        autoConnect: autoFetch,
+    });
 
     const [selectedFile, setSelectedFile] = useState<string>('');
     const [classificationResult, setClassificationResult] = useState<any>(null);
@@ -62,7 +77,7 @@ const LogMonitorDashboard: React.FC<LogMonitorDashboardProps> = ({
             const result = await getRecentLogs(20, true);
             setRecentLogs(result.logs || []);
         } catch (err) {
-            console.error('Failed to load logs:', err);
+            logger.error('Failed to load logs:', { error: String(err) }, { component: 'LogMonitorDashboard.tsx' });
         }
         setLoading(null);
     };
@@ -74,7 +89,7 @@ const LogMonitorDashboard: React.FC<LogMonitorDashboardProps> = ({
             const result = await classifyLog(selectedFile, true);
             setClassificationResult(result);
         } catch (err) {
-            console.error('Classification failed:', err);
+            logger.error('Classification failed:', { error: String(err) }, { component: 'LogMonitorDashboard.tsx' });
         }
         setLoading(null);
     };
@@ -86,7 +101,7 @@ const LogMonitorDashboard: React.FC<LogMonitorDashboardProps> = ({
             const result = await summarizeLog(selectedFile);
             setSummaryResult(result);
         } catch (err) {
-            console.error('Summarization failed:', err);
+            logger.error('Summarization failed:', { error: String(err) }, { component: 'LogMonitorDashboard.tsx' });
         }
         setLoading(null);
     };
@@ -97,7 +112,7 @@ const LogMonitorDashboard: React.FC<LogMonitorDashboardProps> = ({
             const result = await deleteInvalidLogs(dryRun, false);
             setDeleteResult(result);
         } catch (err) {
-            console.error('Delete failed:', err);
+            logger.error('Delete failed:', { error: String(err) }, { component: 'LogMonitorDashboard.tsx' });
         }
         setLoading(null);
     };

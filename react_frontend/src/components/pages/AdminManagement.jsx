@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle, Edit, Loader, Trash2, UserPlus } from 'lucide
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
+import logger from '../../utils/logger'
 
 function AdminManagement() {
   const queryClient = useQueryClient()
@@ -27,40 +28,61 @@ function AdminManagement() {
   const isAdmin = currentUserRole === 'admin'
 
   const addMutation = useMutation({
-    mutationFn: (payload) => apiService.addAdmin(payload),
-    onSuccess: () => {
+    mutationFn: (payload) => {
+      logger.info('Adding admin user', { username: payload.username, role: payload.role }, { component: 'AdminManagement.jsx', action: 'addAdmin' })
+      return apiService.addAdmin(payload)
+    },
+    onSuccess: (_, payload) => {
+      logger.info('Admin user added successfully', { username: payload.username }, { component: 'AdminManagement.jsx', action: 'addAdmin' })
       queryClient.invalidateQueries({ queryKey: ['admins'] })
+      logger.info('[UI] SUCCESS', { message: String('User added successfully!') }, { component: 'AdminManagement.jsx' })
       setMessage({ type: 'success', text: 'User added successfully!' })
       setNewAdmin({ username: '', password: '', email: '', role: 'user' })
       setShowAddForm(false)
     },
     onError: (error) => {
       const errorMessage = error.response?.data?.detail || 'Failed to add user'
+      logger.error('Failed to add admin user', { error: errorMessage }, { component: 'AdminManagement.jsx', action: 'addAdmin' })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'AdminManagement.jsx' })
       setMessage({ type: 'error', text: errorMessage })
     },
   })
 
   const updateMutation = useMutation({
-    mutationFn: ({ username, data }) => apiService.updateAdmin(username, data),
-    onSuccess: () => {
+    mutationFn: ({ username, data }) => {
+      logger.info('Updating admin user', { username }, { component: 'AdminManagement.jsx', action: 'updateAdmin' })
+      return apiService.updateAdmin(username, data)
+    },
+    onSuccess: (_, { username }) => {
+      logger.info('Admin user updated successfully', { username }, { component: 'AdminManagement.jsx', action: 'updateAdmin' })
       queryClient.invalidateQueries({ queryKey: ['admins'] })
+      logger.info('[UI] SUCCESS', { message: String('User updated successfully!') }, { component: 'AdminManagement.jsx' })
       setMessage({ type: 'success', text: 'User updated successfully!' })
       setEditingUser(null)
     },
     onError: (error) => {
       const errorMessage = error.response?.data?.detail || 'Failed to update user'
+      logger.error('Failed to update admin user', { error: errorMessage }, { component: 'AdminManagement.jsx', action: 'updateAdmin' })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'AdminManagement.jsx' })
       setMessage({ type: 'error', text: errorMessage })
     },
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (username) => apiService.deleteAdmin(username),
-    onSuccess: () => {
+    mutationFn: (username) => {
+      logger.info('Deleting admin user', { username }, { component: 'AdminManagement.jsx', action: 'deleteAdmin' })
+      return apiService.deleteAdmin(username)
+    },
+    onSuccess: (_, username) => {
+      logger.info('Admin user deleted successfully', { username }, { component: 'AdminManagement.jsx', action: 'deleteAdmin' })
       queryClient.invalidateQueries({ queryKey: ['admins'] })
+      logger.info('[UI] SUCCESS', { message: String('User deleted successfully!') }, { component: 'AdminManagement.jsx' })
       setMessage({ type: 'success', text: 'User deleted successfully!' })
     },
     onError: (error) => {
       const errorMessage = error.response?.data?.detail || 'Failed to delete user'
+      logger.error('Failed to delete admin user', { error: errorMessage }, { component: 'AdminManagement.jsx', action: 'deleteAdmin' })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'AdminManagement.jsx' })
       setMessage({ type: 'error', text: errorMessage })
     },
   })

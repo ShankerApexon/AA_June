@@ -2,6 +2,7 @@ import { AlertCircle, AlertTriangle, Check, CheckCircle, Download, GitCompare, I
 import { useEffect, useState } from 'react'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
+import logger from '../../utils/logger'
 
 function DuplicationAnalysis() {
   const [similarityThreshold, setSimilarityThreshold] = useState(70)
@@ -26,6 +27,7 @@ function DuplicationAnalysis() {
   const [expandedComparisons, setExpandedComparisons] = useState({})
 
   useEffect(() => {
+    logger.info('DuplicationAnalysis page loaded', null, { component: 'DuplicationAnalysis.jsx', action: 'mount' })
     loadIndexSettings()
   }, [])
 
@@ -48,9 +50,10 @@ function DuplicationAnalysis() {
         setIndexName(indexesResponse.indexes[0].name)
       }
     } catch (err) {
-      console.error('Error loading index settings:', err)
+      logger.error('Error loading index settings:', { error: String(err) }, { component: 'DuplicationAnalysis.jsx' })
       const errorMessage = 'Failed to load index settings'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'DuplicationAnalysis.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     } finally {
       setLoadingIndexes(false)
@@ -58,6 +61,7 @@ function DuplicationAnalysis() {
   }
 
   const handleAnalyze = async () => {
+    logger.info('Running duplication analysis', null, { component: 'DuplicationAnalysis.jsx', action: 'handleAnalyze' })
     setLoading(true)
     setError('')
 
@@ -66,8 +70,8 @@ function DuplicationAnalysis() {
       // Send similarity_threshold: 0.0 to show ALL pairs (like old branch)
       // The similarityThreshold is used only for UI classification, not backend filtering
       const response = await apiService.getDuplicationAnalysis({
-        index_name: indexName,
-        similarity_threshold: 0.0, // Show all pairs (filtering happens in UI based on similarityThreshold)
+        index_name: indexName.split('__')[0],
+        similarity_threshold: similarityThreshold / 100, // Show all pairs (filtering happens in UI based on similarityThreshold)
         max_results: maxResults,
         debug_mode: debugMode
       })
@@ -75,15 +79,18 @@ function DuplicationAnalysis() {
       if (response.success) {
         setResults(response)
         const successMessage = 'Analysis completed successfully!'
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'DuplicationAnalysis.jsx' })
         setToast({ message: successMessage, type: 'success', show: true })
       } else {
         const errorMessage = response.error || 'Analysis failed'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'DuplicationAnalysis.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
       }
     } catch (err) {
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to analyze duplicates'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String('Analysis failed') }, { component: 'DuplicationAnalysis.jsx' })
       setToast({ message: 'Analysis failed', type: 'error', show: true })
     } finally {
       setLoading(false)
@@ -136,6 +143,7 @@ function DuplicationAnalysis() {
     }
 
     setResults(newResults)
+    logger.info('[UI] SUCCESS', { message: String('Duplicate ignored (kept as separate)') }, { component: 'DuplicationAnalysis.jsx' })
     setToast({ message: 'Duplicate ignored (kept as separate)', type: 'success', show: true })
   }
 
@@ -159,6 +167,7 @@ function DuplicationAnalysis() {
     }
 
     setResults(newResults)
+    logger.info('[UI] SUCCESS', { message: String('Duplicate deleted') }, { component: 'DuplicationAnalysis.jsx' })
     setToast({ message: 'Duplicate deleted', type: 'success', show: true })
   }
 
@@ -217,12 +226,13 @@ function DuplicationAnalysis() {
     if (!indexName) return
     setLoadingUserStories(true)
     try {
-      const response = await apiService.getUserStoriesList(indexName)
+      const response = await apiService.getUserStoriesList(indexName.split('__')[0])
       if (response.success) {
         setAvailableUserStories(response.user_stories || [])
       }
     } catch (err) {
-      console.error('Error loading user stories:', err)
+      logger.error('Error loading user stories:', { error: String(err) }, { component: 'DuplicationAnalysis.jsx' })
+      logger.error('[UI] ERROR', { message: String('Failed to load user stories') }, { component: 'DuplicationAnalysis.jsx' })
       setToast({ message: 'Failed to load user stories', type: 'error', show: true })
     } finally {
       setLoadingUserStories(false)
@@ -250,7 +260,9 @@ function DuplicationAnalysis() {
   }
 
   const handleCompareUserStories = async () => {
+    logger.info('Comparing user stories for duplication', null, { component: 'DuplicationAnalysis.jsx', action: 'handleCompareUserStories' })
     if (selectedUserStories.length < 2) {
+      logger.error('[UI] ERROR', { message: String('Please select at least 2 user stories to compare') }, { component: 'DuplicationAnalysis.jsx' })
       setToast({ message: 'Please select at least 2 user stories to compare', type: 'error', show: true })
       return
     }
@@ -261,21 +273,24 @@ function DuplicationAnalysis() {
     try {
       const response = await apiService.compareUserStories({
         user_story_ids: selectedUserStories,
-        index_name: indexName,
+        index_name: indexName.split('__')[0],
         debug_mode: debugMode
       })
 
       if (response.success) {
         setComparisonResults(response)
+        logger.info('[UI] SUCCESS', { message: String('User story comparison completed!') }, { component: 'DuplicationAnalysis.jsx' })
         setToast({ message: 'User story comparison completed!', type: 'success', show: true })
       } else {
         const errorMessage = response.error || 'Comparison failed'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'DuplicationAnalysis.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
       }
     } catch (err) {
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to compare user stories'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String('Comparison failed') }, { component: 'DuplicationAnalysis.jsx' })
       setToast({ message: 'Comparison failed', type: 'error', show: true })
     } finally {
       setLoading(false)
@@ -452,7 +467,7 @@ function DuplicationAnalysis() {
                 >
                   <option value="">Select an index</option>
                   {availableIndexes.map((idx) => (
-                    <option key={idx.name} value={idx.name}>
+                    <option key={`${idx.name}_${idx.type || ''}`} value={`${idx.name}__${idx.type || ''}`}>
                       {idx.name} {idx.type ? `(${idx.type})` : ''}
                     </option>
                   ))}
@@ -1296,6 +1311,7 @@ function DuplicationAnalysis() {
                 </button>
                 <button
                   onClick={() => {
+                    logger.info('[UI] INFO', { message: String('Merge functionality coming soon') }, { component: 'DuplicationAnalysis.jsx' })
                     setToast({ message: 'Merge functionality coming soon', type: 'info', show: true })
                     closeComparison()
                   }}
@@ -1311,6 +1327,7 @@ function DuplicationAnalysis() {
                     // and showing a message that the original would be deleted.
                     if (selectedForComparison.groupIndex !== null && selectedForComparison.duplicateIndex !== null) {
                       handleKeep(selectedForComparison.groupIndex, selectedForComparison.duplicateIndex)
+                      logger.info('[UI] SUCCESS', { message: String('Duplicate kept (Original would be deleted)') }, { component: 'DuplicationAnalysis.jsx' })
                       setToast({ message: 'Duplicate kept (Original would be deleted)', type: 'success', show: true })
                       closeComparison()
                     }

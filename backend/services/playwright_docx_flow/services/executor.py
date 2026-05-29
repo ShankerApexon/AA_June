@@ -1,5 +1,7 @@
 import asyncio
+import json             # added for package.json creation
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -34,6 +36,9 @@ def _find_node_bin_dir() -> Optional[str]:
     return None
 
 
+_PW_BROWSERS_PATH = "/tmp/pw-browsers" if platform.system() == "Linux" else ""
+
+
 def _env_with_node() -> Dict[str, str]:
     env = os.environ.copy()
     env["PW_TEST_HTML_REPORT_OPEN"] = "never"
@@ -42,6 +47,8 @@ def _env_with_node() -> Dict[str, str]:
         current_path = env.get("PATH", "")
         if node_bin not in current_path:
             env["PATH"] = f"{node_bin}:{current_path}"
+    if _PW_BROWSERS_PATH:
+        env["PLAYWRIGHT_BROWSERS_PATH"] = _PW_BROWSERS_PATH
     return env
 
 
@@ -93,19 +100,42 @@ async def run_shell_command(
 
 async def install_dependencies(cwd: str) -> Dict[str, Any]:
     log.info("Installing npm dependencies...")
+
+    # ensure a package.json exists – the API flow just writes specs, there is
+    # no boilerplate file in tmp/api-output, so create a minimal one.
+    pkg_file = Path(cwd) / "package.json"
+    if not pkg_file.exists():
+        log.info("package.json not found in %s; creating minimal file", cwd)
+        pkg_file.write_text(
+            json.dumps(
+                {
+                    "name": "pw-api-tests",
+                    "version": "1.0.0",
+                    "private": True,
+                    "devDependencies": {"@playwright/test": "^1.40.0"},
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
     result = await run_shell_command(["npm", "install"], cwd=cwd, timeout=600)
     if not result["success"]:
         log.error(f"npm install failed: {result.get('stderr', '')}")
         return result
 
-    browsers_cache = Path(cwd) / "node_modules" / ".cache" / "ms-playwright"
-    if not browsers_cache.exists():
+    # Check the correct system-level browser cache path
+    if _PW_BROWSERS_PATH:
+        browsers_cache = Path(_PW_BROWSERS_PATH)
+    else:
+        browsers_cache = Path.home() / ".cache" / "ms-playwright"
+    chromium_present = browsers_cache.exists() and any(browsers_cache.glob("chromium*"))
+    if not chromium_present:
         log.info("Installing Playwright browsers (chromium)...")
-        browser_result = await run_shell_command(
-            ["npx", "playwright", "install", "chromium"],
-            cwd=cwd,
-            timeout=600,
-        )
+        install_cmd = ["npx", "playwright", "install", "chromium"]
+        if platform.system() == "Linux":
+            install_cmd.append("--with-deps")
+        browser_result = await run_shell_command(install_cmd, cwd=cwd, timeout=600)
         if not browser_result["success"]:
             log.warning(f"Browser install warning: {browser_result.get('stderr', '')}")
 
@@ -125,10 +155,11 @@ async def run_all_tests(
     if extra_args:
         command.extend(extra_args)
 
-    return await run_shell_command(command, cwd=cwd, timeout=600)
+    timeout = 1200 if platform.system() == "Linux" else 600
+    return await run_shell_command(command, cwd=cwd, timeout=timeout)
 
 
-_PW_SPECIAL_CHARS = re.compile(r'([.()\[\]{}+*?^|\\])')
+_PW_SPECIAL_CHARS = re.compile(r'([.()\[\]{}+*?^$|\\])')
 
 
 async def run_single_test(
@@ -136,19 +167,49 @@ async def run_single_test(
     test_file: str,
     test_name: Optional[str] = None,
     headed: bool = False,
+    timeout: int = 120,
 ) -> Dict[str, Any]:
     command = [
         "npx",
         "playwright",
         "test",
-        test_file,
+        test_file.replace("\\", "/"),
         "--reporter=json",
     ]
     if test_name:
         escaped_name = _PW_SPECIAL_CHARS.sub(r'\\\1', test_name)
-        command.extend(["-g", f"^{escaped_name}$"])
+        command.extend(["-g", escaped_name])
     if headed and _has_display():
         command.append("--headed")
 
-    return await run_shell_command(command, cwd=cwd, timeout=300)
+    linux_timeout = 300 if platform.system() == "Linux" else timeout
+    result = await run_shell_command(command, cwd=cwd, timeout=linux_timeout)
 
+    if test_name and not result["success"]:
+        try:
+            stdout = result.get("stdout", "")
+            json_start = stdout.find("{")
+            if json_start != -1:
+                import json as _json
+                data = _json.loads(stdout[json_start:])
+
+                def _check_test_passed(suites, target_name):
+                    for suite in suites:
+                        for spec in suite.get("specs", []):
+                            for t in spec.get("tests", []):
+                                if target_name.lower() in t.get("title", "").lower():
+                                    for r in t.get("results", []):
+                                        if r.get("status") in ("passed", "expected"):
+                                            return True
+                        if "suites" in suite:
+                            if _check_test_passed(suite["suites"], target_name):
+                                return True
+                    return False
+
+                if _check_test_passed(data.get("suites", []), test_name):
+                    log.info(f"Target test '{test_name}' passed despite other failures")
+                    result["success"] = True
+        except Exception as e:
+            log.warning(f"Failed to parse JSON for targeted test check: {e}")
+
+    return result

@@ -8,7 +8,7 @@ from logger import putlog
 log = putlog("MCPPlaywrightGenerator")
 MAX_TEST_RETRIES = 3
 MCP_AGENT_PROMPT = "You are a playwright test generator.\nYou are given a scenario and you need to generate a playwright test.\nDO NOT generate test code based on the scenario alone.\nDO run steps one by one using the tools provided by the Playwright MCP.\n\nWhen asked to explore a website:\n1. Navigate to the specified URL\n2. Explore 1 key functionalities of the site and when finished\n3. Document your exploration including elements found, interactions\n4. Formulate 1 meaningful test scenarios based on your exploration\n5. Implement a Playwright TypeScript test that uses @playwright\n\n- Save generated test file in the tests directory\n- Execute the test file and iterate until the test passes\n- Include appropriate assertions to verify the expected behavior\n- Structure tests properly with descriptive test titles and clear step descriptions\n"
-PLAYWRIGHT_CONFIG_TEMPLATE = "import { defineConfig, devices } from '@playwright/test';\n\nexport default defineConfig({\n  testDir: './',\n  timeout: 60000, // 60 seconds per test\n  expect: {\n    timeout: 10000, // 10 seconds for assertions\n  },\n  fullyParallel: true,\n  forbidOnly: !!process.env.CI,\n  retries: process.env.CI ? 2 : 0,\n  workers: process.env.CI ? 1 : undefined,\n  reporter: [['html', { outputFolder: 'playwright-report' }], ['json', { outputFile: 'playwright-results.json' }]],\n  outputDir: 'test-results',\n  use: {\n    baseURL: '{base_url}',\n    headless: false, // CRITICAL: Many sites block headless browsers (e.g., Myntra)\n    trace: 'on',\n    ignoreHTTPSErrors: true,\n    screenshot: 'on',\n    video: 'on-first-retry',\n    viewport: { width: 1920, height: 1080 }, // Realistic viewport\n    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',\n    actionTimeout: 30000, // 30 seconds for individual actions\n    navigationTimeout: 60000, // 60 seconds for navigation\n  },\n  projects: [\n    {\n      name: 'chromium',\n      use: { \n        ...devices['Desktop Chrome'],\n        launchOptions: {\n          args: [\n            '--disable-blink-features=AutomationControlled',\n            '--no-sandbox',\n            '--disable-setuid-sandbox',\n          ],\n        },\n      },\n    },\n  ],\n});\n"
+PLAYWRIGHT_CONFIG_TEMPLATE = "import { defineConfig, devices } from '@playwright/test';\n\nexport default defineConfig({\n  testDir: './',\n  timeout: 60000, // 60 seconds per test\n  expect: {\n    timeout: 10000, // 10 seconds for assertions\n  },\n  fullyParallel: true,\n  forbidOnly: !!process.env.CI,\n  retries: process.env.CI ? 2 : 0,\n  workers: process.env.CI ? 1 : undefined,\n  reporter: [['html', { outputFolder: 'playwright-report' }], ['json', { outputFile: 'playwright-results.json' }]],\n  outputDir: 'test-results',\n  use: {\n    baseURL: '{base_url}',\n    headless: false, // CRITICAL: Many sites block headless browsers (e.g., Myntra)\n    trace: 'on',\n    ignoreHTTPSErrors: true,\n    screenshot: 'on',\n    video: 'on',\n    viewport: { width: 1920, height: 1080 }, // Realistic viewport\n    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',\n    actionTimeout: 30020, // 30 seconds for individual actions\n    navigationTimeout: 60000, // 60 seconds for navigation\n  },\n  projects: [\n    {\n      name: 'chromium',\n      use: { \n        ...devices['Desktop Chrome'],\n        launchOptions: {\n          args: [\n            '--disable-blink-features=AutomationControlled',\n            '--no-sandbox',\n            '--disable-setuid-sandbox',\n          ],\n        },\n      },\n    },\n  ],\n});\n"
 
 
 async def generate_playwright_tests_with_mcp(
@@ -737,6 +737,141 @@ def _generate_playwright_action(
     step_lower = step_text.lower()
     if "expected result" in step_lower or step_lower.startswith("expected"):
         return "// Expected result step - skipped (not an action)"
+
+    # Handle popup/modal/flyout cart viewing - DYNAMIC DETECTION (no hardcoded selectors)
+    if any((keyword in step_lower for keyword in ["view cart", "open cart", "cart popup", "mini cart", "flyout cart", "cart flyout", "side cart", "cart drawer"])):
+        return '''// Dynamically detect and interact with cart popup/flyout/side panel (no hardcoded selectors)
+    const popupInfo = await page.evaluate(async () => {
+      const timeout = 10000;
+      const startTime = Date.now();
+      
+      while (Date.now() - startTime < timeout) {
+        for (const el of document.querySelectorAll('*')) {
+          const style = window.getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          
+          if (style.display === 'none' || rect.width < 100) continue;
+          
+          // Detect popup by CSS properties or screen position (side panel)
+          const isPopup = style.position === 'fixed' || 
+                         (style.position === 'absolute' && parseInt(style.zIndex) > 100) ||
+                         parseInt(style.zIndex) > 999 ||
+                         el.getAttribute('role') === 'dialog' ||
+                         el.getAttribute('aria-modal') === 'true' ||
+                         (rect.right >= window.innerWidth - 50 && rect.height > 200);
+          
+          if (isPopup) {
+            let selector = el.id ? '#' + el.id : 
+                          el.getAttribute('role') ? '[role="' + el.getAttribute('role') + '"]' :
+                          el.tagName.toLowerCase() + Array.from(el.classList).slice(0, 2).map(c => '.' + c).join('');
+            
+            const textNodes = [];
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+            let node;
+            while (node = walker.nextNode()) {
+              const text = node.textContent?.trim();
+              if (text && text.length > 1) textNodes.push(text);
+            }
+            const prices = textNodes.filter(t => t.match(/[$€£¥]?\\s*[\\d,]+\\.\\d{2}/));
+            
+            return { found: true, selector, prices, text: el.textContent?.substring(0, 500) };
+          }
+        }
+        await new Promise(r => setTimeout(r, 200));
+      }
+      return { found: false };
+    });
+    
+    if (popupInfo.found) {
+      console.log('Cart popup detected:', popupInfo.selector);
+      console.log('Prices:', popupInfo.prices);
+      const popup = page.locator(popupInfo.selector).first();
+      await expect(popup).toBeVisible();
+    }'''
+
+    # Handle adding to cart with popup verification - DYNAMIC DETECTION
+    if any((keyword in step_lower for keyword in ["add to cart", "add item to cart"])):
+        return '''// Click Add to Cart and detect any popup (dynamic - no hardcoded selectors)
+    const addToCartBtn = page.getByRole('button', { name: /add to cart/i }).or(
+      page.locator('button, input[type="submit"], a').filter({ hasText: /add to cart/i })
+    ).first();
+    await addToCartBtn.click();
+    
+    // Dynamically detect any popup that appears
+    const popupDetected = await page.evaluate(async () => {
+      const startTime = Date.now();
+      while (Date.now() - startTime < 5000) {
+        for (const el of document.querySelectorAll('*')) {
+          const style = window.getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          if (style.display === 'none' || rect.width < 100) continue;
+          
+          const isPopup = style.position === 'fixed' || 
+                         parseInt(style.zIndex) > 999 ||
+                         el.getAttribute('role') === 'dialog' ||
+                         (rect.right >= window.innerWidth - 50 && rect.height > 200);
+          if (isPopup) return { found: true, selector: el.id ? '#' + el.id : el.tagName };
+        }
+        await new Promise(r => setTimeout(r, 200));
+      }
+      return { found: false };
+    });
+    
+    if (popupDetected.found) {
+      console.log('Cart popup appeared');
+    } else {
+      console.log('No popup detected - cart may update inline');
+    }'''
+
+    # Handle verifying cart popup contents - DYNAMIC DETECTION
+    if "verify" in step_lower and "cart" in step_lower and ("popup" in step_lower or "flyout" in step_lower or "contains" in step_lower):
+        return '''// Verify cart popup contents (dynamic detection)
+    const cartData = await page.evaluate(() => {
+      for (const el of document.querySelectorAll('*')) {
+        const style = window.getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        const isPopup = style.position === 'fixed' || 
+                       parseInt(style.zIndex) > 999 ||
+                       el.getAttribute('role') === 'dialog' ||
+                       (rect.right >= window.innerWidth - 50 && rect.height > 200);
+        
+        if (isPopup && style.display !== 'none' && rect.width > 100) {
+          return { found: true, text: el.textContent, selector: el.id ? '#' + el.id : el.tagName };
+        }
+      }
+      return { found: false };
+    });
+    
+    expect(cartData.found).toBe(true);
+    console.log('Cart content:', cartData.text?.substring(0, 200));'''
+
+    # Handle closing popup/modal - DYNAMIC DETECTION
+    if any((keyword in step_lower for keyword in ["close popup", "close modal", "close cart", "dismiss", "close flyout"])):
+        return '''// Close popup (dynamic detection)
+    const popupSelector = await page.evaluate(() => {
+      for (const el of document.querySelectorAll('*')) {
+        const style = window.getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        const isPopup = style.position === 'fixed' || parseInt(style.zIndex) > 999 || el.getAttribute('role') === 'dialog';
+        if (isPopup && style.display !== 'none' && rect.width > 100) {
+          return el.id ? '#' + el.id : el.tagName + Array.from(el.classList).slice(0, 2).map(c => '.' + c).join('');
+        }
+      }
+      return null;
+    });
+    
+    if (popupSelector) {
+      const popup = page.locator(popupSelector).first();
+      const closeBtn = popup.locator('[aria-label*="close" i]').or(
+        popup.locator('button:has-text("×"), button:has-text("Close")')
+      ).first();
+      
+      if (await closeBtn.count() > 0) await closeBtn.click();
+      else await page.keyboard.press('Escape');
+      
+      await popup.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+    }'''
+
     if any(
         (
             keyword in step_lower

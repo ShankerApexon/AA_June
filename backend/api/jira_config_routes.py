@@ -3,8 +3,13 @@ import sys
 from typing import Any, Dict
 
 from api.app_utils import putlog
+from azure.core.credentials import AzureKeyCredential
+from azure.search.documents.indexes import SearchIndexClient
+from dotenv import load_dotenv
 from fastapi import APIRouter, Body, HTTPException
-from utils.cache import clear_pattern, get as cache_get, set as cache_set
+from utils.cache import clear_pattern
+from utils.cache import get as cache_get
+from utils.cache import set as cache_set
 from utils.jira_config_manager import JiraConfigManager
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -24,7 +29,8 @@ def get_all_instances():
         return cached
     try:
         instances = config_manager.get_all_instances()
-        result = {"instances": instances, "total_count": len(instances)}
+        sanitized_instances = config_manager.get_sanitized_instances(instances)
+        result = {"instances": sanitized_instances, "total_count": len(instances)}
         cache_set(key, result)
         return result
     except Exception as e:
@@ -44,8 +50,9 @@ def get_instance(instance_id: str):
         instance = config_manager.get_instance(instance_id)
         if not instance:
             raise HTTPException(status_code=404, detail="Instance not found")
-        cache_set(key, instance)
-        return instance
+        sanitized_instance = config_manager.get_sanitized_instance(instance)
+        cache_set(key, sanitized_instance)
+        return sanitized_instance
     except HTTPException:
         raise
     except Exception as e:
@@ -62,10 +69,13 @@ def get_active_instance():
     try:
         instance = config_manager.get_active_instance()
         if not instance:
-            result = {"active_instance": None, "message": "No active instance configured"}
+            result = {
+                "active_instance": None,
+                "message": "No active instance configured",
+            }
         else:
             result = {
-                "active_instance": instance,
+                "active_instance": config_manager.get_sanitized_instance(instance),
                 "message": "Active instance retrieved successfully",
             }
         cache_set(key, result)
@@ -92,7 +102,7 @@ def create_instance(instance_data: Dict[str, Any] = Body(...)):
         clear_pattern(_CACHE_PREFIX)
         return {
             "success": True,
-            "instance": new_instance,
+            "instance": config_manager.get_sanitized_instance(new_instance),
             "message": "Instance created successfully",
             "warnings": validation["warnings"],
         }
@@ -123,7 +133,7 @@ def update_instance(instance_id: str, instance_data: Dict[str, Any] = Body(...))
         clear_pattern(_CACHE_PREFIX)
         return {
             "success": True,
-            "instance": updated_instance,
+            "instance": config_manager.get_sanitized_instance(updated_instance),
             "message": "Instance updated successfully",
             "warnings": (
                 validation.get("warnings", []) if "config" in instance_data else []
@@ -210,7 +220,7 @@ def get_configuration_status():
         active_instance = config_manager.get_active_instance()
         result = {
             "total_instances": len(instances),
-            "active_instance": active_instance,
+            "active_instance": config_manager.get_sanitized_instance(active_instance),
             "has_active_instance": active_instance is not None,
             "status": "healthy" if instances else "no_instances",
         }
@@ -224,86 +234,116 @@ def get_configuration_status():
 
 
 @jira_config_router.get("/available-indexes")
-def get_available_indexes():
+def get_available_indexes(refresh: bool = False):
     key = f"{_CACHE_PREFIX}:available_indexes"
-    cached = cache_get(key)
+    cached = cache_get(key) if not refresh else None
     if cached is not None:
         return cached
     try:
-        from postgresDB.fetch_config import fetch_app_config_from_db
         from connectors.aws_opensearch_vector import get_aws_opensearch_vector
+
+        from postgresDB.fetch_config import fetch_app_config_from_db
 
         configuration = fetch_app_config_from_db()
         indexes = []
-        
+
         try:
             from postgresDB.fetch_config import fetch_jira_config_from_db
+
             jira_config = fetch_jira_config_from_db()
             active_instance_id = jira_config.get("active_instance_id")
             if active_instance_id:
                 instances = jira_config.get("instances", [])
                 for instance in instances:
-                    if instance.get("id") == active_instance_id or instance.get("is_active"):
+                    if instance.get("id") == active_instance_id or instance.get(
+                        "is_active"
+                    ):
                         instance_config = instance.get("config", {})
                         default_index = instance_config.get("default_index", "")
-                        if default_index and not any(i['name'] == default_index for i in indexes):
+                        if default_index and not any(
+                            i["name"] == default_index for i in indexes
+                        ):
                             indexes.append({"name": default_index, "type": "jira"})
                         break
         except Exception as e:
             log.warning(f"Failed to get default index from Jira instance: {str(e)}")
-        
+
         try:
             aws_config = configuration.get("AWS", {})
             opensearch_config = configuration.get("AWSOpenSearch", {})
             if not opensearch_config:
-                 opensearch_config = configuration.get("OpenSearch", {})
-                 
-            default_idx = opensearch_config.get("IndexName") or aws_config.get("OpenSearchIndex") or "assurealpha-index"
-            endpoint = opensearch_config.get("Endpoint") or aws_config.get("OpenSearchEndpoint")
+                opensearch_config = configuration.get("OpenSearch", {})
+
+            default_idx = (
+                opensearch_config.get("IndexName")
+                or aws_config.get("OpenSearchIndex")
+                or "assurealpha-index"
+            )
+            endpoint = opensearch_config.get("Endpoint") or aws_config.get(
+                "OpenSearchEndpoint"
+            )
             region = aws_config.get("Region", "ap-south-1")
-            
+
             if endpoint:
                 vector_service = get_aws_opensearch_vector(
                     opensearch_endpoint=endpoint,
                     region_name=region,
-                    index_name=default_idx
+                    index_name=default_idx,
                 )
-                
+
                 if vector_service.client:
                     indices_response = vector_service.client.cat.indices(format="json")
                     for idx in indices_response:
                         idx_name = idx.get("index", "")
-                        if idx_name and not idx_name.startswith('.'):
-                            indexes.append(
-                                {"name": idx_name, "type": "opensearch"}
-                            )
-                
-                if default_idx and not any(i['name'] == default_idx and i['type'] == 'opensearch' for i in indexes):
+                        if idx_name and not idx_name.startswith("."):
+                            indexes.append({"name": idx_name, "type": "opensearch"})
+
+                if default_idx and not any(
+                    i["name"] == default_idx and i["type"] == "opensearch"
+                    for i in indexes
+                ):
                     indexes.append({"name": default_idx, "type": "opensearch"})
         except Exception as e:
             log.warning(f"Failed to get AWS OpenSearch indexes: {str(e)}")
-            if 'default_idx' in locals() and default_idx:
-                 indexes.append({"name": default_idx, "type": "opensearch"})
+            if "default_idx" in locals() and default_idx:
+                indexes.append({"name": default_idx, "type": "opensearch"})
 
         try:
-            from azure.core.credentials import AzureKeyCredential
-            from azure.search.documents.indexes import SearchIndexClient
-
-            azure_search_config = configuration.get("AzureCognitiveSearch", {})
-            search_service = azure_search_config.get("SearchServiceName", "")
-            api_key = azure_search_config.get("SearchAdminKey", "")
-            
-            if search_service and api_key:
-                endpoint = f"https://{search_service}.search.windows.net"
+            _base = os.path.dirname(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            )
+            load_dotenv(os.path.join(_base, ".env"))
+            endpoint = (
+                os.getenv("AZURE_SEARCH_ENDPOINT")
+                or os.getenv("AZURE_SEARCH_SERVICE_NAME", "")
+            )
+            api_key = (
+                os.getenv("AZURE_SEARCH_ADMIN_KEY") or os.getenv("AZURE_SEARCH_KEY", "")
+            )
+            if endpoint and ".search.windows.net" not in endpoint:
+                endpoint = f"https://{endpoint}.search.windows.net"
+            if endpoint and api_key:
+                verify = os.getenv("AZURE_SEARCH_SSL_VERIFY", "true").lower() not in (
+                    "0",
+                    "false",
+                    "no",
+                )
                 credential = AzureKeyCredential(api_key)
                 index_client = SearchIndexClient(
-                    endpoint=endpoint, credential=credential
+                    endpoint=endpoint,
+                    credential=credential,
+                    connection_verify=verify,
                 )
                 for index in index_client.list_indexes():
-                    if not any(i['name'] == index.name and i['type'] == 'azure' for i in indexes):
+                    dup = any(
+                        i["name"] == index.name and i["type"] == "azure"
+                        for i in indexes
+                    )
+                    if not dup:
                         indexes.append({"name": index.name, "type": "azure"})
         except Exception as e:
             log.warning(f"Failed to get Azure Search indexes: {str(e)}")
+
         result = {"success": True, "indexes": indexes}
         cache_set(key, result)
         return result
@@ -323,10 +363,14 @@ def get_default_index():
     try:
         active_instance = config_manager.get_active_instance()
         if not active_instance:
-            result = {"success": False, "default_index": "", "message": "No active Jira instance"}
+            result = {
+                "success": False,
+                "default_index": "",
+                "message": "No active Jira instance",
+            }
             cache_set(key, result)
             return result
-        
+
         instance_config = active_instance.get("config", {})
         default_index = instance_config.get("default_index", "")
         result = {"success": True, "default_index": default_index}
@@ -345,33 +389,32 @@ def update_default_index(request: Dict[str, Any] = Body(...)):
         default_index = request.get("default_index", "")
         if not default_index:
             raise HTTPException(status_code=400, detail="default_index is required")
-        
+
         active_instance = config_manager.get_active_instance()
         if not active_instance:
             raise HTTPException(status_code=404, detail="No active Jira instance found")
-        
+
         instance_id = active_instance.get("id")
         instance_config = active_instance.get("config", {})
         instance_config["default_index"] = default_index
-        
-        updated_instance = {
-            **active_instance,
-            "config": instance_config
-        }
-        
+
+        updated_instance = {**active_instance, "config": instance_config}
+
         updated = config_manager.update_instance(instance_id, updated_instance)
         if not updated:
-            raise HTTPException(status_code=500, detail="Failed to update default index")
-        
+            raise HTTPException(
+                status_code=500, detail="Failed to update default index"
+            )
+
         clear_pattern(_CACHE_PREFIX)
-        cache_set(f"{_CACHE_PREFIX}:default_index", {
-            "success": True,
-            "default_index": default_index
-        })
+        cache_set(
+            f"{_CACHE_PREFIX}:default_index",
+            {"success": True, "default_index": default_index},
+        )
         return {
             "success": True,
             "message": f"Default index updated to '{default_index}'",
-            "default_index": default_index
+            "default_index": default_index,
         }
     except HTTPException:
         raise
@@ -380,5 +423,3 @@ def update_default_index(request: Dict[str, Any] = Body(...)):
         raise HTTPException(
             status_code=500, detail=f"Failed to update default index: {str(e)}"
         )
-
-

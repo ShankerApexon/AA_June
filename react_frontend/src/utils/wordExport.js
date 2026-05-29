@@ -3,6 +3,7 @@
  */
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
 import { saveAs } from 'file-saver'
+import logger from '../utils/logger'
 
 /**
  * Helper function to safely convert value to string
@@ -220,7 +221,7 @@ export const exportTestCasesToDocx = async (testCaseJson, fileNamePrefix = 'test
         const blob = await Packer.toBlob(doc)
         saveAs(blob, `${fileNamePrefix}-${Date.now()}.docx`)
     } catch (error) {
-        console.error('Error in exportTestCasesToDocx:', error)
+        logger.error('Error in exportTestCasesToDocx:', { error: String(error) }, { component: 'wordExport.js' })
         throw error
     }
 }
@@ -307,7 +308,7 @@ export const exportToDocx = async (sections, fileNamePrefix, mainTitle = 'Docume
         const blob = await Packer.toBlob(doc)
         saveAs(blob, `${fileNamePrefix}-${Date.now()}.docx`)
     } catch (error) {
-        console.error('Error in exportToDocx:', error)
+        logger.error('Error in exportToDocx:', { error: String(error) }, { component: 'wordExport.js' })
         throw error
     }
 }

@@ -2,6 +2,8 @@ import { AlertCircle, BarChart3, ChevronsLeftRight, Download, FileText, Loader, 
 import { useMemo, useState } from 'react'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
+import { useQuery } from '@tanstack/react-query'
+import logger from '../../utils/logger'
 
 function CoverageAnalysis() {
   const [userStoryId, setUserStoryId] = useState('')
@@ -12,10 +14,29 @@ function CoverageAnalysis() {
   const [activeTab, setActiveTab] = useState('priority-status')
   const [searchQuery, setSearchQuery] = useState('')
 
+  const { data: indexSettings } = useQuery({
+    queryKey: ['export-index-settings'],
+    queryFn: async () => {
+      const [indexesResponse, defaultIndexResponse] = await Promise.all([
+        apiService.getAvailableIndexes(),
+        apiService.getDefaultIndex()
+      ])
+      const indexes = indexesResponse.success ? (indexesResponse.indexes || []) : []
+      const defaultIndex = defaultIndexResponse.success && defaultIndexResponse.default_index
+        ? defaultIndexResponse.default_index
+        : (indexes.length > 0 ? indexes[0].name : '')
+      return { indexes, defaultIndex }
+    },
+  })
+  
+  const indexName = indexSettings?.defaultIndex ?? indexSettings?.indexes?.[0]?.name ?? ''
+
   const handleAnalyze = async () => {
+    logger.info('Running coverage analysis', null, { component: 'CoverageAnalysis.jsx', action: 'handleAnalyze' })
     if (!userStoryId.trim()) {
       const errorMessage = 'Please enter a valid User Story ID'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'CoverageAnalysis.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       return
     }
@@ -25,23 +46,27 @@ function CoverageAnalysis() {
     setResults(null)
 
     try {
-      const response = await apiService.getCoverageAnalysis(userStoryId)
+      logger.info('indexName:', indexName, { component: 'CoverageAnalysis.jsx' })
+      const response = await apiService.getCoverageAnalysis(userStoryId, indexName)
 
       if (response.success === false) {
         const errorMessage = response.message || 'No data found for this User Story ID'
         setError(errorMessage)
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'CoverageAnalysis.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
         setResults(null)
       } else {
         setResults(response)
         setActiveTab('priority-status')
         const successMessage = 'Coverage analysis completed successfully!'
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'CoverageAnalysis.jsx' })
         setToast({ message: successMessage, type: 'success', show: true })
       }
     } catch (err) {
-      console.error('Coverage analysis error:', err)
+      logger.error('Coverage analysis error:', { error: String(err) }, { component: 'CoverageAnalysis.jsx' })
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to analyze coverage'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'CoverageAnalysis.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     } finally {
       setLoading(false)
@@ -106,9 +131,10 @@ function CoverageAnalysis() {
       link.click()
       URL.revokeObjectURL(url)
     } catch (err) {
-      console.error('Error downloading Excel:', err)
+      logger.error('Error downloading Excel:', { error: String(err) }, { component: 'CoverageAnalysis.jsx' })
       const errorMessage = 'Failed to download Excel file'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'CoverageAnalysis.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
@@ -231,9 +257,10 @@ function CoverageAnalysis() {
       const blob = await Packer.toBlob(doc)
       saveAs(blob, `coverage-analysis-${userStoryId}-${Date.now()}.docx`)
     } catch (err) {
-      console.error('Error downloading Word:', err)
+      logger.error('Error downloading Word:', { error: String(err) }, { component: 'CoverageAnalysis.jsx' })
       const errorMessage = 'Failed to download Word file'
       setError(errorMessage)
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'CoverageAnalysis.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }

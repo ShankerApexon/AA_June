@@ -6,6 +6,31 @@ from postgresDB.fetch_config import fetch_system_settings_from_db
 from postgresDB.write_config import upsert_system_settings
 
 
+def _fallback_settings() -> Dict[str, Any]:
+    config_path = os.path.join(os.path.dirname(__file__), "app.setting.json")
+    try:
+        with open(config_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        app = data.get("Application", {})
+        default_model = app.get("default_model") or {"type": "openai", "params": {"model": "gpt-4"}}
+        return {
+            "default_model": default_model,
+            "module_models": app.get("module_models", {}),
+            "available_models": app.get("available_models", {"openai": [], "claude": []}),
+            "claude_config": app.get("claude_config", {}),
+            "storage_provider": app.get("storage_provider", "azure"),
+            "aws_config": app.get("aws_config", {}),
+            "azure_config": app.get("azure_config", {}),
+        }
+    except Exception:
+        return {
+            "default_model": {"type": "openai", "params": {"model": "gpt-4"}},
+            "module_models": {},
+            "available_models": {"openai": [], "claude": []},
+            "claude_config": {},
+        }
+
+
 class SystemSettingsManager:
     def __init__(self, config_file: str = None):
         self.config_file = config_file
@@ -14,7 +39,7 @@ class SystemSettingsManager:
     def load_settings(self) -> Dict[str, Any]:
         cfg = fetch_system_settings_from_db()
         if not isinstance(cfg, dict) or not cfg:
-            raise RuntimeError("Failed to load system settings from database")
+            cfg = _fallback_settings()
         return cfg
 
     def get_default_settings(self) -> Dict[str, Any]:

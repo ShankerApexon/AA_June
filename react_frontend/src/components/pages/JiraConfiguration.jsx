@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
+import logger from '../../utils/logger'
 
 function JiraConfiguration() {
   const queryClient = useQueryClient()
@@ -62,7 +63,9 @@ function JiraConfiguration() {
   const handleTestConnection = async () => {
     if (!activeInstance) {
       const errorMessage = 'No active instance to test'
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'error', text: errorMessage })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       return
     }
@@ -76,18 +79,24 @@ function JiraConfiguration() {
 
       if (result.success || result.valid) {
         const successMessage = result.message || 'Connection test successful!'
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
         setMessage({ type: 'success', text: successMessage })
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
         setToast({ message: successMessage, type: 'success', show: true })
         queryClient.invalidateQueries({ queryKey: ['jira-config-status'] })
       } else {
         const errorMessage = result.error || result.message || 'Connection test failed'
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
         setMessage({ type: 'error', text: errorMessage })
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
       }
     } catch (err) {
-      console.error('Error testing connection:', err)
+      logger.error('Error testing connection:', { error: String(err) }, { component: 'JiraConfiguration.jsx' })
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to test connection'
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'error', text: errorMessage })
+      logger.error('[UI] ERROR', { message: String('Connection test failed') }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: 'Connection test failed', type: 'error', show: true })
     } finally {
       setTestingConnection(false)
@@ -110,13 +119,20 @@ function JiraConfiguration() {
   })
   const availableIndexes = indexSettingsData?.indexes ?? []
   useEffect(() => {
-    if (indexSettingsData?.defaultIndex != null) setDefaultIndex(indexSettingsData.defaultIndex)
+    logger.info('JiraConfiguration page loaded', null, { component: 'JiraConfiguration.jsx', action: 'mount' })
+    if (indexSettingsData?.defaultIndex != null) {
+      const match = indexSettingsData.indexes?.find(i => i.name === indexSettingsData.defaultIndex)
+      setDefaultIndex(`${indexSettingsData.defaultIndex}__${match?.type || ''}`)
+    }
   }, [indexSettingsData])
 
   const handleSaveDefaultIndex = async () => {
+    logger.info('Saving default Jira index', null, { component: 'JiraConfiguration.jsx', action: 'handleSaveDefaultIndex' })
     if (!defaultIndex) {
       const errorMessage = 'Please select an index'
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'error', text: errorMessage })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
       return
     }
@@ -125,7 +141,7 @@ function JiraConfiguration() {
     setMessage({ type: '', text: '' })
 
     try {
-      const response = await apiService.updateDefaultIndex(defaultIndex)
+      const response = await apiService.updateDefaultIndex(defaultIndex.split('__')[0])
       
       if (response.success) {
         setDefaultIndex(defaultIndex)
@@ -133,17 +149,23 @@ function JiraConfiguration() {
         queryClient.invalidateQueries({ queryKey: ['jira-config'] })
         await queryClient.refetchQueries({ queryKey: ['jira-available-indexes', 'jira-default-index'] })
         const successMessage = response.message || 'Default index saved successfully!'
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
         setMessage({ type: 'success', text: successMessage })
+        logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
         setToast({ message: successMessage, type: 'success', show: true })
       } else {
         const errorMessage = response.error || 'Failed to save default index'
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
         setMessage({ type: 'error', text: errorMessage })
+        logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
         setToast({ message: errorMessage, type: 'error', show: true })
       }
     } catch (err) {
-      console.error('Error saving default index:', err)
+      logger.error('Error saving default index:', { error: String(err) }, { component: 'JiraConfiguration.jsx' })
       const errorMessage = err.response?.data?.detail || err.message || 'Failed to save default index'
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'error', text: errorMessage })
+      logger.error('[UI] ERROR', { message: String('Save default index failed') }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: 'Save default index failed', type: 'error', show: true })
     } finally {
       setSavingIndex(false)
@@ -227,7 +249,9 @@ function JiraConfiguration() {
 
       if (!response.success) {
         const errorMsg = response.error || response.errors?.join(', ') || 'Failed to add Jira instance'
+        logger.error('[UI] ERROR', { message: String(errorMsg) }, { component: 'JiraConfiguration.jsx' })
         setMessage({ type: 'error', text: errorMsg })
+        logger.error('[UI] ERROR', { message: String(errorMsg) }, { component: 'JiraConfiguration.jsx' })
         setToast({ message: errorMsg, type: 'error', show: true })
         return
       }
@@ -238,20 +262,24 @@ function JiraConfiguration() {
         try {
           await apiService.setActiveJiraInstance(instanceId)
         } catch (err) {
-          console.error('Failed to set active instance:', err)
+          logger.error('Failed to set active instance:', { error: String(err) }, { component: 'JiraConfiguration.jsx' })
         }
       }
 
       const successMessage = response.message || 'Jira instance added successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'success', text: successMessage })
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
       resetForm()
       queryClient.invalidateQueries({ queryKey: ['jira-instances', 'jira-config'] })
       setActiveTab('instances')
     } catch (err) {
-      console.error('Error adding Jira instance:', err)
+      logger.error('Error adding Jira instance:', { error: String(err) }, { component: 'JiraConfiguration.jsx' })
       const errorMsg = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to add Jira instance'
+      logger.error('[UI] ERROR', { message: String(errorMsg) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'error', text: errorMsg })
+      logger.error('[UI] ERROR', { message: String('Add Jira instance failed') }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: 'Add Jira instance failed', type: 'error', show: true })
     }
   }
@@ -277,10 +305,13 @@ function JiraConfiguration() {
   }
 
   const handleSetActive = async (instanceId) => {
+    logger.info('Setting active Jira instance', { instanceId }, { component: 'JiraConfiguration.jsx', action: 'handleSetActive' })
     try {
       await apiService.setActiveJiraInstance(instanceId)
       const successMessage = 'Active instance updated!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'success', text: successMessage })
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
       queryClient.invalidateQueries({ queryKey: ['jira-instances'] })
       queryClient.invalidateQueries({ queryKey: ['jira-config'] })
@@ -290,23 +321,30 @@ function JiraConfiguration() {
       ])
     } catch (err) {
       const errorMessage = 'Failed to set active instance'
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'error', text: errorMessage })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
 
   const handleDelete = async (instanceId) => {
+    logger.info('Deleting Jira instance', { instanceId }, { component: 'JiraConfiguration.jsx', action: 'handleDelete' })
     if (!confirm('Are you sure you want to delete this instance?')) return
 
     try {
       await apiService.deleteJiraInstance(instanceId)
       const successMessage = 'Instance deleted successfully!'
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'success', text: successMessage })
+      logger.info('[UI] SUCCESS', { message: String(successMessage) }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: successMessage, type: 'success', show: true })
       queryClient.invalidateQueries({ queryKey: ['jira-instances', 'jira-config'] })
     } catch (err) {
       const errorMessage = 'Failed to delete instance'
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setMessage({ type: 'error', text: errorMessage })
+      logger.error('[UI] ERROR', { message: String(errorMessage) }, { component: 'JiraConfiguration.jsx' })
       setToast({ message: errorMessage, type: 'error', show: true })
     }
   }
@@ -801,8 +839,8 @@ function JiraConfiguration() {
                   >
                     <option value="">Select an index</option>
                     {availableIndexes.map((idx) => (
-                      <option key={idx.name} value={idx.name}>
-                        {idx.name} ({idx.type})
+                      <option key={`${idx.name}_${idx.type || ''}`} value={`${idx.name}__${idx.type || ''}`}>
+                        {idx.name} {idx.type ? `(${idx.type})` : ''}
                       </option>
                     ))}
                   </select>
@@ -832,7 +870,7 @@ function JiraConfiguration() {
               {defaultIndex && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                   <p className="text-sm text-blue-800">
-                    <strong>Current Default Index:</strong> {defaultIndex}
+                    <strong>Current Default Index:</strong> {defaultIndex.split('__')[0]}
                   </p>
                   <p className="text-xs text-blue-600 mt-1">
                     This index will be used as the default for all Jira instances unless overridden.

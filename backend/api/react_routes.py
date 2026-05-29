@@ -27,6 +27,7 @@ from fastapi import (
     Body,
     File,
     Form,
+    Header,
     HTTPException,
     Query,
     Request,
@@ -34,7 +35,7 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import JSONResponse
-from logger import log_frontend_message, putlog
+from logger import log_frontend_message, putlog, is_logging_enabled, set_logging_enabled
 from models.base import *
 from pydantic import BaseModel
 from services.metrics_service import track_test_case_generation, track_script_generation
@@ -585,6 +586,10 @@ async def react_parse_image_requirement(
         raise HTTPException(status_code=500, detail=f"Image parsing failed: {str(e)}")
 
 
+class LogConfigRequest(BaseModel):
+    enabled: bool
+
+
 class ReactLoginRequest(BaseModel):
     username: str
     password: str
@@ -714,12 +719,65 @@ async def react_log(request: dict):
         lineno = request.get("lineno", 0)
         extra_data = request.get("extra_data")
         timestamp = request.get("timestamp")
-        log_frontend_message(level, message, filename, lineno, extra_data, timestamp)
+        correlation_id = request.get("correlation_id")
+        log_frontend_message(level, message, filename, lineno, extra_data, timestamp, correlation_id)
         return {"success": True, "message": "Log entry recorded"}
     except Exception as e:
         log = putlog("ReactLog")
         log.error(f"Error logging frontend message: {e}")
         return {"success": False, "error": str(e)}
+
+
+@router.get("/log/config")
+async def get_log_config():
+    return {"enabled": is_logging_enabled()}
+
+
+class TraceInfoResponse(BaseModel):
+    correlation_id: str
+    session_id: str
+    how_to_check: str
+    powershell_grep: str
+    bash_grep: str
+
+
+@router.get(
+    "/log/trace",
+    response_model=TraceInfoResponse,
+    summary="Get Trace Info",
+    description=(
+        "Test endpoint for Correlation ID verification. "
+        "Pass **X-Correlation-ID** header with any value (e.g. `corr-test-001`). "
+        "The same value will appear in the response AND in the backend log file, "
+        "proving end-to-end tracing works. "
+        "If you omit the header, the middleware auto-generates a UUID."
+    ),
+)
+async def get_trace_info(
+    request: Request,
+    x_correlation_id: Optional[str] = Header(
+        default=None,
+        alias="X-Correlation-ID",
+        description="Custom Correlation ID to trace this request. Leave blank to auto-generate.",
+    ),
+):
+    from logger import get_session_id, get_correlation_id
+    cid = getattr(request.state, "correlation_id", None) or get_correlation_id()
+    log = putlog("TraceTest")
+    log.info(f"Trace test endpoint called — correlation_id={cid}")
+    return TraceInfoResponse(
+        correlation_id=cid,
+        session_id=get_session_id(),
+        how_to_check=f"Search the session log file for: {cid}",
+        powershell_grep=f"Select-String -Path logs\\session_*.log -Pattern '{cid}'",
+        bash_grep=f"grep '{cid}' logs/session_*.log",
+    )
+
+
+@router.post("/log/config")
+async def update_log_config(request: LogConfigRequest):
+    set_logging_enabled(request.enabled)
+    return {"success": True, "enabled": is_logging_enabled()}
 
 
 @router.get("/check-auth")
@@ -1258,6 +1316,7 @@ async def react_generate_from_upload(
     raw_request: Request,
     file: UploadFile = File(...),
     context: str = Form(""),
+    context_file: Optional[UploadFile] = File(None),
     preset: str = Form("basic"),
     testCasesCount: str = Form("5"),
     test_types: str = Form(""),
@@ -1278,6 +1337,41 @@ async def react_generate_from_upload(
             log.info(
                 f"React: STRICT ENFORCEMENT - Domain: {domain_value}, Test Config: {test_config}"
             )
+        enriched_context = context
+        if context_file and context_file.filename:
+            content_type = context_file.content_type or ""
+            file_ext = (context_file.filename or "").lower().split(".")[-1]
+            cf_bytes = await context_file.read()
+            ctx_images = []
+            if content_type == "image/png" or file_ext == "png":
+                ctx_images = [cf_bytes]
+            elif content_type == "application/pdf" or file_ext == "pdf":
+                from api.app_utils import extract_images_from_pdf, extract_text_from_pdf
+                ctx_images = extract_images_from_pdf(cf_bytes)
+                file_text = extract_text_from_pdf(cf_bytes)
+                if file_text:
+                    enriched_context = (context or "") + "\n\n[From contextual file]\n" + file_text
+            elif "wordprocessingml" in content_type or file_ext == "docx":
+                from api.app_utils import extract_images_from_docx, extract_text_from_docx
+                ctx_images = extract_images_from_docx(cf_bytes)
+                file_text = extract_text_from_docx(cf_bytes)
+                if file_text:
+                    enriched_context = (context or "") + "\n\n[From contextual file]\n" + file_text
+            if ctx_images:
+                from api.app_utils import parse_image_with_azure
+                import json
+                base_ctx = context or ""
+                summaries = []
+                for img_bytes in ctx_images[:5]:
+                    try:
+                        result = parse_image_with_azure(img_bytes, base_ctx)
+                        if isinstance(result, dict):
+                            summaries.append(json.dumps(result, default=str)[:2000])
+                    except Exception as img_err:
+                        log.warning(f"Context file image processing failed: {img_err}")
+                        continue
+                if summaries:
+                    enriched_context = (enriched_context or context or "") + "\n\n[From contextual file]\n" + "\n".join(summaries)
         file_extension = file.filename.lower().split(".")[-1]
         content = await file.read()
         input_text = ""
@@ -1332,7 +1426,7 @@ async def react_generate_from_upload(
                     content,
                     image_stories,
                     log,
-                    context,
+                    enriched_context,
                     test_config["num_test_cases"],
                     test_config,
                 )
@@ -1387,7 +1481,7 @@ async def react_generate_from_upload(
                         content,
                         image_stories,
                         log,
-                        context,
+                        enriched_context,
                         test_config["num_test_cases"],
                         test_config,
                     )
@@ -1451,7 +1545,7 @@ async def react_generate_from_upload(
 
         try:
             user_story = parse_unstructured_text(
-                input_text, context, domain_value, None, consolidate_stories=False
+                input_text, enriched_context, domain_value, None, consolidate_stories=False
             )
             if isinstance(user_story, dict) and "error" in user_story:
                 error_msg = user_story.get("error", "Unknown parsing error")
@@ -1487,7 +1581,7 @@ async def react_generate_from_upload(
         try:
             test_case = generate_test_case_from_user_story(
                 user_story,
-                context,
+                enriched_context,
                 domain_value,
                 None,
                 test_config,
@@ -4234,12 +4328,12 @@ def health_check():
 @legacy_router.get("/domains")
 def get_domains():
     try:
-        from postgresDB.fetch_config import fetch_app_config_from_db
-        config = fetch_app_config_from_db()
-        domains = config.get("Domains", {})
+        from postgresDB.fetch_config import get_runtime_app_config
+        config = get_runtime_app_config()
+        domains = config.get("Domains", {}) if isinstance(config, dict) else {}
         return JSONResponse({"domains": domains})
     except Exception as e:
-        legacy_log.error(f"Error getting domains from database: {str(e)}", exc_info=True)
+        legacy_log.warning(f"Error getting domains from config: {str(e)}")
         return JSONResponse({"domains": {}})
 
 
@@ -7809,6 +7903,7 @@ async def react_compat_generate_upload(
     raw_request: Request,
     file: UploadFile = File(...),
     context: str = Form(""),
+    context_file: Optional[UploadFile] = File(None),
     preset: str = Form("basic"),
     testCasesCount: str = Form("5"),
     test_types: str = Form(""),
@@ -7816,7 +7911,7 @@ async def react_compat_generate_upload(
     domain: str = Form(""),
 ):
     return await react_generate_from_upload(
-        raw_request, file, context, preset, testCasesCount, test_types, sub_types, domain
+        raw_request, file, context, context_file, preset, testCasesCount, test_types, sub_types, domain
     )
 
 

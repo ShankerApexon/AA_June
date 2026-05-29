@@ -1,11 +1,15 @@
+import logging
 import os
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
+from logger import get_correlation_id, get_tab_session_id, set_correlation_id, set_tab_session_id, reset_correlation_id, reset_tab_session_id
 from pydantic import BaseModel
 
 from .embeddings import embedder
 from .models import ChatRequest, ChatResponse, IngestionStatus
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/chatbot", tags=["Chatbot"])
 
@@ -15,11 +19,11 @@ try:
 except ValueError as e:
     CHATBOT_AVAILABLE = False
     chatbot_service = None
-    print(f"[Chatbot] Chatbot service not initialized: {e}")
+    log.error("Chatbot service not initialized: %s", e)
 except Exception as e:
     CHATBOT_AVAILABLE = False
     chatbot_service = None
-    print(f"[Chatbot] Failed to initialize chatbot service: {e}")
+    log.error("Failed to initialize chatbot service: %s", e)
 
 
 class QueryRequest(BaseModel):
@@ -57,7 +61,19 @@ async def trigger_scan(background_tasks: BackgroundTasks):
     root_dir = os.path.dirname(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     )
-    background_tasks.add_task(embedder.scan_codebase, root_dir)
+    cid = get_correlation_id()
+    tab_sid = get_tab_session_id()
+
+    def scan_with_context():
+        cid_token = set_correlation_id(cid)
+        tab_token = set_tab_session_id(tab_sid)
+        try:
+            embedder.scan_codebase(root_dir)
+        finally:
+            reset_correlation_id(cid_token)
+            reset_tab_session_id(tab_token)
+
+    background_tasks.add_task(scan_with_context)
     return IngestionStatus(
         status="Scan started in background", files_processed=0, vectors_created=0
     )

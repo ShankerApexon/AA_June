@@ -7,6 +7,20 @@ from services.playwright_docx_flow.graph.playwright_docx_state import Playwright
 from services.playwright_docx_flow.services.executor import install_dependencies, run_all_tests
 from services.playwright_docx_flow.utils.pw_logger import get_logger
 
+# Import Langfuse configuration (gracefully handles if not installed)
+try:
+    from utils.langfuse_config import log_llm_call, observe_agent
+    LANGFUSE_AVAILABLE = True
+except ImportError:
+    LANGFUSE_AVAILABLE = False
+    # Define no-op functions if Langfuse not available
+    def observe_agent(name):
+        def decorator(func):
+            return func
+        return decorator
+    def log_llm_call(*args, **kwargs):
+        pass
+
 log = get_logger("EvaluatorNode")
 
 
@@ -69,19 +83,28 @@ def _extract_tests_from_suites(
                             error_info = str(err)
                     if status == "passed":
                         break
+                spec_title = spec.get("title", "") or ""
+                test_title = test.get("title", "") or test.get("name", "") or ""
+                if spec_title and test_title and test_title != spec_title:
+                    display_name = f"{spec_title} - {test_title}"
+                else:
+                    display_name = test_title or spec_title
 
-                tests.append({
-                    "name": spec.get("title", ""),
-                    "file": file_path,
-                    "status": status,
-                    "duration": duration,
-                    "error": error_info,
-                })
+                tests.append(
+                    {
+                        "name": display_name,
+                        "file": file_path,
+                        "status": status,
+                        "duration": duration,
+                        "error": error_info,
+                    }
+                )
 
         if "suites" in suite:
             _extract_tests_from_suites(suite["suites"], tests)
 
 
+@observe_agent("evaluator")
 async def process_evaluator(state: PlaywrightDocxState) -> Dict[str, Any]:
     log.info("Evaluator Node: Starting")
 
@@ -97,8 +120,8 @@ async def process_evaluator(state: PlaywrightDocxState) -> Dict[str, Any]:
                 f"Dependency installation failed: {dep_result.get('stderr', '')}"
             )
 
-        log.info("Running all Playwright tests (headed)...")
-        test_result = await run_all_tests(output_dir, headed=True)
+        log.info("Running all Playwright tests (headless)...")
+        test_result = await run_all_tests(output_dir, headed=False)
 
         stdout = test_result.get("stdout", "")
         results_path = os.path.join(output_dir, "playwright-results.json")
@@ -139,6 +162,7 @@ async def process_evaluator(state: PlaywrightDocxState) -> Dict[str, Any]:
             "failed_tests": failed_tests,
             "healed_tests": [],
             "retry_tracker": retry_tracker,
+            "initial_failure_count": len(failed_tests),
             "permanent_failures": [],
             "status": status,
             "current_node": "evaluator",

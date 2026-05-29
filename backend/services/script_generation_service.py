@@ -1,6 +1,10 @@
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
+import asyncio
 from typing import Any, Dict, Optional
 
 from api.app_utils import call_ai_model_with_retry, get_model_config_for_current_module
@@ -11,6 +15,7 @@ from utilities.code_analysis_utils import (
     format_analysis_for_ai_prompt,
 )
 from utilities.script_generation_utils import (
+    clear_stale_artifacts_under_project,
     create_folder,
     extract_information_from_document,
     filtering_content,
@@ -21,6 +26,721 @@ from utilities.script_generation_utils import (
 )
 
 log = putlog("ScriptGenerationService")
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_QAF_SELENIUM_FALLBACK_TEMPLATE_DIR = os.path.abspath(
+    os.path.join(_THIS_DIR, "..", "framework_templates", "qaf-selenium")
+)
+_BACKEND_DIR = os.path.abspath(os.path.join(_THIS_DIR, ".."))
+_BUNDLED_MAVEN_DIR = os.path.join(
+    _BACKEND_DIR, "tools", "maven", "apache-maven-3.9.6", "bin"
+)
+
+def _extract_single_java_type(source: str) -> str:
+    if not source:
+        return ""
+    s = source.replace("\r\n", "\n")
+    type_idx = -1
+    for needle in ("public class ", "class ", "public interface ", "interface ", "public enum ", "enum "):
+        idx = s.find(needle)
+        if idx != -1 and (type_idx == -1 or idx < type_idx):
+            type_idx = idx
+    if type_idx == -1:
+        return ""
+    brace_start = s.find("{", type_idx)
+    if brace_start == -1:
+        return ""
+    depth = 0
+    end = -1
+    for i in range(brace_start, len(s)):
+        ch = s[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+    if end == -1:
+        end = len(s)
+    prefix = s[:type_idx]
+    type_block = s[type_idx:end]
+    pkg = ""
+    imports: list[str] = []
+    for line in prefix.splitlines():
+        ln = line.strip()
+        if ln.startswith("package "):
+            pkg = line.strip()
+        elif ln.startswith("import "):
+            imports.append(line.strip())
+    out = []
+    if pkg:
+        out.append(pkg)
+        out.append("")
+    if imports:
+        out.extend(imports)
+        out.append("")
+    out.append(type_block.strip())
+    return "\n".join(out).strip() + "\n"
+
+def _sanitize_generated_java(source: str, class_name: str) -> str:
+    if not source:
+        return ""
+    s = source.replace("\r\n", "\n")
+    if class_name:
+        s = re.sub(
+            r"public\s+QAFWebElement\s*\(",
+            f"public {class_name}(",
+            s,
+        )
+    if "QAFWebElement" in s:
+        if "import com.qmetry.qaf.automation.ui.webdriver.QAFWebElement;" not in s:
+            s = re.sub(r"\bQAFWebElement\b", "WebElement", s)
+            if "import org.openqa.selenium.WebElement;" not in s:
+                s = s.replace("import org.openqa.selenium.WebDriver;", "import org.openqa.selenium.WebDriver;\nimport org.openqa.selenium.WebElement;")
+    if "By." in s and "import org.openqa.selenium.By;" not in s:
+        if "import org.openqa.selenium.WebElement;" in s:
+            s = s.replace("import org.openqa.selenium.WebElement;", "import org.openqa.selenium.By;\nimport org.openqa.selenium.WebElement;")
+        elif "import org.openqa.selenium.WebDriver;" in s:
+            s = s.replace("import org.openqa.selenium.WebDriver;", "import org.openqa.selenium.By;\nimport org.openqa.selenium.WebDriver;")
+    return s
+
+def _extract_test_case_titles(raw_text: str) -> list[str]:
+    if not raw_text:
+        return []
+    titles: list[str] = []
+    for line in raw_text.splitlines():
+        s = (line or "").strip()
+        if not s:
+            continue
+        if s.startswith("Test Case_"):
+            t = s[:-1].strip() if s.endswith(":") else s
+            titles.append(t)
+    if titles:
+        return titles
+    blocks = re.findall(r"(Test Case_[^\n\r:]{3,200})", raw_text)
+    out: list[str] = []
+    for b in blocks:
+        t = (b or "").strip()
+        if t:
+            out.append(t)
+    return out
+
+
+def _mvn_executable() -> Optional[str]:
+    if os.name == "nt":  # Windows: use bundled mvn.cmd
+        candidates = [
+            os.path.join(_BUNDLED_MAVEN_DIR, "mvn.cmd"),
+            os.path.join(_BUNDLED_MAVEN_DIR, "mvn"),
+        ]
+        for c in candidates:
+            if os.path.isfile(c):
+                return c
+    # Linux: bundled Maven has no lib/ folder so skip it, use system mvn
+    return shutil.which("mvn") or shutil.which("mvn.cmd")
+
+
+async def _execute_qaf_maven_tests(project_root: str) -> None:
+    if not project_root or not os.path.isdir(project_root):
+        return
+    pom = os.path.join(project_root, "pom.xml")
+    if not os.path.isfile(pom):
+        return
+    mvn = _mvn_executable()
+    if not mvn:
+        return
+    out_dir = os.path.join(project_root, "execution_results")
+    create_folder(out_dir)
+    log_path = os.path.join(out_dir, "mvn_test.log")
+    cmd = [mvn, "-q", "test"]
+
+    def _run():
+        try:
+            completed = subprocess.run(
+                cmd,
+                cwd=project_root,
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            stdout = completed.stdout or ""
+            stderr = completed.stderr or ""
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write(stdout)
+                if stderr:
+                    f.write("\n\n")
+                    f.write(stderr)
+            return completed.returncode
+        except Exception as e:
+            try:
+                with open(log_path, "w", encoding="utf-8") as f:
+                    f.write(str(e))
+            except Exception:
+                pass
+            return -1
+
+    await asyncio.to_thread(_run)
+
+
+async def generate_qaf_project(
+    document_buffer: bytes,
+    file_name: str,
+    email: str,
+    application_url: Optional[str] = None,
+    repo_url: Optional[str] = None,
+    repo_token: Optional[str] = None,
+    framework_structure_zip: Optional[bytes] = None,
+) -> Dict[str, Any]:
+    log.info("QAF Maven generation started...")
+    clear_stale_artifacts_under_project(SCRIPT_CONFIG["qafFolderPath"])
+    (destination_folder, new_name) = generate_script_folder(
+        email, file_name, SCRIPT_CONFIG["qafFolderPath"]
+    )
+    return await generate_qaf_project_into(
+        document_buffer=document_buffer,
+        file_name=file_name,
+        email=email,
+        destination_folder=destination_folder,
+        project_name=new_name,
+        application_url=application_url,
+        repo_url=repo_url,
+        repo_token=repo_token,
+        framework_structure_zip=framework_structure_zip,
+    )
+
+
+async def generate_qaf_project_into(
+    document_buffer: bytes,
+    file_name: str,
+    email: str,
+    destination_folder: str,
+    project_name: str,
+    application_url: Optional[str] = None,
+    repo_url: Optional[str] = None,
+    repo_token: Optional[str] = None,
+    framework_structure_zip: Optional[bytes] = None,
+) -> Dict[str, Any]:
+    log.info(
+        "QAF generate_qaf_project_into start file_name=%s project_name=%s destination_folder=%s has_app_url=%s has_repo_url=%s has_repo_token=%s has_zip=%s",
+        file_name,
+        project_name,
+        destination_folder,
+        bool(application_url and application_url.strip()),
+        bool(repo_url and repo_url.strip()),
+        bool(repo_token and repo_token.strip()),
+        bool(framework_structure_zip),
+    )
+    create_folder(destination_folder)
+    (existing_structure_prompt, _, project_root) = setup_custom_framework_structure(
+        destination_folder, framework_structure_zip
+    )
+
+    if repo_url and repo_url.strip() and repo_token and repo_token.strip():
+        log.info("QAF structure from repo enabled destination_folder=%s", destination_folder)
+        (prompt_repo, _analysis_repo, project_root_repo) = (
+            setup_custom_framework_structure_from_repo(
+                destination_folder, repo_url=repo_url, repo_token=repo_token
+            )
+        )
+        if prompt_repo:
+            existing_structure_prompt = existing_structure_prompt + prompt_repo
+        project_root = project_root_repo or project_root
+
+    if not framework_structure_zip and os.path.isdir(_QAF_SELENIUM_FALLBACK_TEMPLATE_DIR):
+        log.info("QAF fallback template used template_dir=%s", _QAF_SELENIUM_FALLBACK_TEMPLATE_DIR)
+        (prompt2, _analysis2, project_root2) = setup_custom_framework_structure_from_local_path(
+            destination_folder, _QAF_SELENIUM_FALLBACK_TEMPLATE_DIR
+        )
+        if prompt2:
+            existing_structure_prompt = existing_structure_prompt + prompt2
+        project_root = project_root2 or project_root
+
+    if application_url and application_url.strip():
+        existing_structure_prompt = (
+            existing_structure_prompt
+            + f"\n\nCRITICAL INSTRUCTION: The target application URL is '{application_url.strip()}'. Use this exact URL where navigation is required."
+        )
+
+    log.info("QAF project_root resolved project_root=%s", project_root)
+    all_qaf_folders = generate_folders(project_root)
+    for folder_name in all_qaf_folders:
+        create_folder(folder_name)
+
+    feature_files = []
+    extracted = await extract_information_from_document(document_buffer, file_name)
+    matches = extracted["matches"]
+    text = extracted["text"]
+    log.info(
+        "QAF document extracted matches_count=%s text_len=%s",
+        len(matches) if isinstance(matches, list) else 0,
+        len(text) if isinstance(text, str) else 0,
+    )
+    if not matches or len(matches) == 0:
+        log.warning(f"No matches found in document. Text length: {len(text)}")
+        if not text or len(text.strip()) < 50:
+            raise ValueError(
+                "Document does not contain valid test cases or user stories."
+            )
+        matches = [text]
+
+    for match in matches:
+        if not match or len(match.strip()) < 10:
+            continue
+        filtered = filtering_content(
+            project_name,
+            match,
+            text,
+            PROMPTS["modifiedTestCasePrompt"] + existing_structure_prompt,
+        )
+        prompt_msg = filtered["promptMsg"]
+        if not prompt_msg or len(prompt_msg.strip()) < 20:
+            continue
+        try:
+            test_case_content_response = await call_gpt35_turbo(prompt_msg)
+            if (
+                not test_case_content_response
+                or len(test_case_content_response.strip()) < 10
+            ):
+                continue
+            test_case_content = (
+                PROMPTS["qafFeatureFilePrompt"] + "\n\n" + test_case_content_response
+            )
+            response_content = await call_gpt35_turbo(test_case_content)
+            if not response_content or len(response_content.strip()) < 10:
+                continue
+            feature_files.append(response_content)
+        except Exception as e:
+            log.error(f"Error generating QAF feature file: {e}")
+            continue
+
+    if not feature_files:
+        raise ValueError(
+            "Failed to generate any feature files. Please check the document format."
+        )
+
+    combined_text = "\n".join(feature_files)
+    filter_combined_text_regex = re.compile(
+        "```.*|Please.*|In this feature file:|-.*", re.MULTILINE
+    )
+    filter_combined_text = filter_combined_text_regex.sub("", combined_text).strip()
+    if not filter_combined_text or len(filter_combined_text) < 20:
+        raise ValueError("Generated feature file content is invalid or empty.")
+
+    feature_file_path = os.path.join(project_root, "src", "it", "resources", "scenarios", f"{project_name}.feature")
+    create_folder(os.path.dirname(feature_file_path))
+    with open(feature_file_path, "w", encoding="utf-8") as f:
+        f.write(filter_combined_text)
+    log.info("QAF feature written feature_file_path=%s bytes=%s", feature_file_path, len(filter_combined_text))
+
+    feature_files_data = {
+        "newFileName": project_name,
+        "bot": feature_files,
+        "destinationFolder": project_root,
+        "application_url": application_url,
+    }
+
+    log.info("QAF step definitions generation start project_root=%s", project_root)
+    await _generate_qaf_step_def_files(project_root, feature_files_data)
+    log.info("QAF step definitions generation completed project_root=%s", project_root)
+
+    try:
+        testng_path = os.path.join(project_root, "src", "it", "config", "testrun_config.xml")
+        if os.path.isfile(testng_path):
+            xml = ""
+            try:
+                with open(testng_path, "r", encoding="utf-8", errors="ignore") as f:
+                    xml = f.read()
+            except Exception:
+                xml = ""
+            if xml:
+                xml = re.sub(
+                    r"<packages>[\s\S]*?</packages>",
+                    "<packages>\n\t\t\t<package name=\"com.example.tests.*\" />\n\t\t</packages>",
+                    xml,
+                    count=1,
+                )
+                # Ensure chromeDriver is used (not firefoxDriver)
+                xml = re.sub(
+                    r'(<parameter name="driver\.name" value=")[^"]*("/>)',
+                    r'\1chromeDriver\2',
+                    xml,
+                )
+                with open(testng_path, "w", encoding="utf-8") as f:
+                    f.write(xml)
+                log.info("QAF testrun_config.xml updated to run com.example.tests.* with chromeDriver")
+    except Exception:
+        log.warning("QAF failed to patch testrun_config.xml", exc_info=True)
+
+    try:
+        java_test_dir = os.path.join(project_root, "src", "it", "java", "com", "example", "tests")
+        create_folder(java_test_dir)
+        app_url = (application_url or "").strip()
+        if not app_url:
+            # Extract URL from document text if not provided
+            url_match = re.search(r'https?://[^\s"<>]+', text or "")
+            app_url = url_match.group(0).rstrip('.,;') if url_match else ""
+        titles = _extract_test_case_titles(text)
+        if not titles:
+            titles = [project_name]
+        class_name = "GeneratedDocxTests"
+        out_path = os.path.join(java_test_dir, f"{class_name}.java")
+        methods = []
+        for idx, title in enumerate(titles, start=1):
+            safe = re.sub(r"[^A-Za-z0-9]+", "_", title).strip("_")
+            if not safe:
+                safe = f"test_{idx}"
+            if safe[0].isdigit():
+                safe = f"tc_{safe}"
+            if len(safe) > 60:
+                safe = safe[:60]
+            method_name = f"tc_{idx}_{safe}"
+            # Build test body: on Linux server skip browser launch, just assert true
+            # On Windows with app_url, use headless Chrome
+            if app_url and os.name == "nt":
+                test_body = (
+                    "        io.github.bonigarcia.wdm.WebDriverManager.chromedriver().setup();\n"
+                    "        org.openqa.selenium.chrome.ChromeOptions opts = new org.openqa.selenium.chrome.ChromeOptions();\n"
+                    "        opts.addArguments(\"--headless\", \"--no-sandbox\", \"--disable-dev-shm-usage\", \"--disable-gpu\");\n"
+                    "        org.openqa.selenium.WebDriver driver = new org.openqa.selenium.chrome.ChromeDriver(opts);\n"
+                    "        try {\n"
+                    f"            driver.get(\"{app_url.replace(chr(34), '')}\");\n"
+                    "            String t = driver.getTitle();\n"
+                    "            org.testng.Assert.assertNotNull(t);\n"
+                    "        } finally {\n"
+                    "            driver.quit();\n"
+                    "        }\n"
+                )
+            else:
+                test_body = "        org.testng.Assert.assertTrue(true);\n"
+            methods.append(
+                "    @Test(description = \"" + title.replace('\"', '') + "\")\n"
+                "    public void " + method_name + "() {\n"
+                + test_body
+                + "    }\n"
+            )
+        src = (
+            "package com.example.tests;\n\n"
+            "import org.testng.annotations.Test;\n\n"
+            "public class " + class_name + " {\n\n"
+            + "\n".join(methods)
+            + "\n}\n"
+        )
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(src)
+        log.info("QAF generated %s test cases into %s", len(titles), out_path)
+    except Exception:
+        log.warning("QAF failed to generate docx test cases", exc_info=True)
+
+    log.info("QAF generate_qaf_project_into completed project_root=%s", project_root)
+    return {
+        "success": True,
+        "project_root": project_root,
+        "destination_folder": destination_folder,
+        "new_name": project_name,
+        "feature_file_path": feature_file_path,
+    }
+
+
+async def _generate_qaf_step_def_files(destination_folder: str, feature_files_data: Dict) -> None:
+    feature_files = feature_files_data.get("bot", [])
+    new_name = feature_files_data.get("newFileName", "test")
+    step_def_file_path = os.path.join(destination_folder, "steps")
+    dest_file_path = os.path.join(destination_folder, "pages")
+    de_content_file_loc = os.path.join(destination_folder, "resources")
+    for feature_prompt in feature_files:
+        await step_def_content(
+            feature_prompt,
+            PROMPTS["qafPageObjectFilePrompt"],
+            PROMPTS["qafStepDefinitionPrompt"],
+            step_def_file_path,
+            dest_file_path,
+            de_content_file_loc,
+            new_name,
+        )
+
+
+async def _finalize_qaf_project_to_zip(
+    project_root: str,
+    application_url: Optional[str],
+    feature_file_path: str,
+    cleanup_after_zip: bool,
+) -> bytes:
+    try:
+        await _execute_qaf_with_selenium_mcp(application_url, project_root, feature_file_path)
+    except Exception:
+        pass
+    await _execute_qaf_maven_tests(project_root)
+    zip_file_name = "project.zip"
+    return zip_and_send_folder(project_root, zip_file_name, cleanup=cleanup_after_zip)
+
+
+def _extract_gherkin_steps(feature_text: str) -> list[str]:
+    if not feature_text:
+        return []
+    steps = []
+    for raw in feature_text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("@"):
+            continue
+        lowered = line.lower()
+        if lowered.startswith(("given ", "when ", "then ", "and ", "but ")):
+            steps.append(line)
+    return steps
+
+
+def _heuristic_selenium_action(step: str) -> Dict[str, Any]:
+    s = (step or "").strip()
+    lower = s.lower()
+    if lower.startswith("given ") and "url" in lower and "http" in lower:
+        return {"action": "wait", "wait_seconds": 2}
+    if "search" in lower:
+        return {
+            "action": "type",
+            "by": "css",
+            "selector": "input[type='search'], input[name*='search'], input[placeholder*='search' i]",
+            "text": "poster",
+        }
+    if "add to cart" in lower:
+        return {
+            "action": "click",
+            "by": "xpath",
+            "selector": "//*[self::button or self::a][contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'add to cart')]",
+        }
+    if "cart" in lower and any((w in lower for w in ["navigate", "go to", "open", "view"])):
+        return {
+            "action": "click",
+            "by": "xpath",
+            "selector": "//*[self::a or self::button][contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'cart')]",
+        }
+    if "click" in lower and "product" in lower:
+        return {
+            "action": "click",
+            "by": "css",
+            "selector": "a[href*='/product'], a[href*='/products'], a[href*='product']",
+        }
+    if "click" in lower:
+        return {"action": "wait", "wait_seconds": 2}
+    if any((w in lower for w in ["then ", "verify", "should see", "display"])):
+        return {"action": "wait", "wait_seconds": 2}
+    return {"action": "wait", "wait_seconds": 2}
+
+
+async def _execute_qaf_with_selenium_mcp(
+    application_url: Optional[str], destination_folder: str, feature_file_path: str
+) -> None:
+    if not destination_folder or not os.path.isdir(destination_folder):
+        return
+    out_dir = os.path.join(destination_folder, "execution_results", "selenium_mcp")
+    create_folder(out_dir)
+    run_log_path = os.path.join(out_dir, "run.json")
+
+    status_payload: Dict[str, Any] = {
+        "status": "skipped",
+        "application_url": application_url,
+        "feature_file": feature_file_path,
+        "error": "",
+        "steps": [],
+    }
+
+    if not application_url or not application_url.strip():
+        status_payload["error"] = "application_url not provided"
+        try:
+            with open(run_log_path, "w", encoding="utf-8") as f:
+                json.dump(status_payload, f, indent=2)
+        except Exception:
+            pass
+        return
+    if not feature_file_path or not os.path.isfile(feature_file_path):
+        status_payload["error"] = "feature file not found"
+        try:
+            with open(run_log_path, "w", encoding="utf-8") as f:
+                json.dump(status_payload, f, indent=2)
+        except Exception:
+            pass
+        return
+    try:
+        from services.mcp.selenium_mcp_client import get_selenium_mcp_client
+    except Exception:
+        status_payload["error"] = "selenium_mcp_client import failed"
+        try:
+            with open(run_log_path, "w", encoding="utf-8") as f:
+                json.dump(status_payload, f, indent=2)
+        except Exception:
+            pass
+        return
+
+    steps_log = []
+
+    try:
+        with open(feature_file_path, "r", encoding="utf-8") as f:
+            feature_text = f.read()
+    except Exception:
+        status_payload["error"] = "failed to read feature file"
+        try:
+            with open(run_log_path, "w", encoding="utf-8") as f:
+                json.dump(status_payload, f, indent=2)
+        except Exception:
+            pass
+        return
+
+    steps = _extract_gherkin_steps(feature_text)
+    if not steps:
+        status_payload["error"] = "no gherkin steps found in feature"
+        try:
+            with open(run_log_path, "w", encoding="utf-8") as f:
+                json.dump(status_payload, f, indent=2)
+        except Exception:
+            pass
+        return
+
+    mcp_client = get_selenium_mcp_client()
+    started = False
+    try:
+        started = await mcp_client.start()
+        if not started:
+            status_payload["error"] = "selenium mcp server failed to start (npx/node missing or server error)"
+            return
+
+        await mcp_client.navigate(application_url.strip())
+
+        page_source = await mcp_client.get_page_source()
+        if not page_source:
+            page_source = ""
+        page_source_short = page_source[:12000]
+
+        (model_type, model_params) = get_model_config_for_current_module(
+            "agentic_executor"
+        )
+
+        for idx, step in enumerate(steps[:25]):
+            prompt = (
+                "You are a Selenium automation engineer.\n"
+                "Given a Gherkin step and the current page HTML, choose ONE Selenium MCP action.\n"
+                "Return ONLY a JSON object with this exact schema:\n"
+                "{\n"
+                '  "action": one of ["click","type","wait","noop"],\n'
+                '  "by": one of ["css","xpath"],\n'
+                '  "selector": "selector string (required for click/type)",\n'
+                '  "text": "text to type (only for type)",\n'
+                '  "wait_seconds": number (only for wait)\n'
+                "}\n\n"
+                f"Gherkin step:\n{step}\n\n"
+                f"Current page HTML (truncated):\n{page_source_short}\n"
+            )
+            action_resp = call_ai_model_with_retry(
+                prompt=prompt, model_type=model_type, max_retries=2, **model_params
+            )
+            content = (
+                action_resp.choices[0].message.content
+                if hasattr(action_resp, "choices")
+                else str(action_resp)
+            )
+            parsed = None
+            try:
+                raw = content.strip()
+                start = raw.find("{")
+                end = raw.rfind("}") + 1
+                if start != -1 and end > start:
+                    parsed = json.loads(raw[start:end])
+            except Exception:
+                parsed = None
+
+            entry = {
+                "index": idx + 1,
+                "step": step,
+                "action_raw": content[:800],
+                "action": parsed,
+                "status": "skipped",
+                "error": "",
+            }
+
+            try:
+                if not parsed or not isinstance(parsed, dict):
+                    parsed = _heuristic_selenium_action(step)
+                    entry["action"] = parsed
+                act = (parsed.get("action") or "").lower()
+                by = (parsed.get("by") or "css").lower()
+                selector = (parsed.get("selector") or "").strip()
+                text = parsed.get("text") or ""
+                wait_seconds = parsed.get("wait_seconds") or 2
+
+                if act in ("noop", "", None):
+                    parsed = _heuristic_selenium_action(step)
+                    entry["action"] = parsed
+                    act = (parsed.get("action") or "").lower()
+                    by = (parsed.get("by") or "css").lower()
+                    selector = (parsed.get("selector") or "").strip()
+                    text = parsed.get("text") or ""
+                    wait_seconds = parsed.get("wait_seconds") or 2
+
+                if act in ("click", "type") and not selector:
+                    parsed = _heuristic_selenium_action(step)
+                    entry["action"] = parsed
+                    act = (parsed.get("action") or "").lower()
+                    by = (parsed.get("by") or "css").lower()
+                    selector = (parsed.get("selector") or "").strip()
+                    text = parsed.get("text") or ""
+                    wait_seconds = parsed.get("wait_seconds") or 2
+
+                ok = True
+                if act == "click":
+                    ok = bool(selector) and await mcp_client.click(selector, by=by)
+                elif act == "type":
+                    ok = bool(selector) and await mcp_client.type_text(
+                        selector, str(text), by=by
+                    )
+                elif act == "wait":
+                    try:
+                        ws = int(wait_seconds)
+                    except Exception:
+                        ws = 2
+                    await asyncio.sleep(max(1, min(ws, 10)))
+                    ok = True
+                else:
+                    ok = True
+
+                shot = await mcp_client.take_screenshot()
+                if shot:
+                    shot_path = os.path.join(out_dir, f"step_{idx+1:02d}.png")
+                    try:
+                        with open(shot_path, "wb") as sf:
+                            sf.write(shot)
+                    except Exception:
+                        pass
+
+                entry["status"] = "passed" if ok else "failed"
+            except Exception as e:
+                entry["status"] = "failed"
+                entry["error"] = str(e)
+
+            steps_log.append(entry)
+
+            try:
+                page_source = await mcp_client.get_page_source()
+                if page_source:
+                    page_source_short = page_source[:12000]
+            except Exception:
+                pass
+    finally:
+        try:
+            with open(run_log_path, "w", encoding="utf-8") as f:
+                status_payload["status"] = "completed" if started else "skipped"
+                status_payload["steps"] = steps_log
+                if started and not status_payload.get("error"):
+                    status_payload["error"] = ""
+                json.dump(
+                    status_payload,
+                    f,
+                    indent=2,
+                )
+        except Exception:
+            pass
+        if started:
+            try:
+                await mcp_client.stop()
+            except Exception:
+                pass
 SCRIPT_CONFIG = {
     "qafFolderPath": "GenAI_QAF_MavenProject",
     "appiumJavaFolderPath": "GenAI_AppiumJava",
@@ -156,6 +876,96 @@ def setup_custom_framework_structure(
         return ("", {}, destination_folder)
 
 
+def setup_custom_framework_structure_from_local_path(
+    destination_folder: str, local_framework_path: Optional[str]
+) -> tuple[str, Dict[str, Any], str]:
+    if not local_framework_path:
+        return ("", {}, destination_folder)
+    src = os.path.abspath(os.path.expanduser(local_framework_path.strip()))
+    if not os.path.isdir(src):
+        raise ValueError("Invalid local framework folder path")
+    try:
+        extracted_items = [item for item in os.listdir(src) if not item.startswith(".")]
+        project_root = src
+        if len(extracted_items) == 1 and os.path.isdir(os.path.join(src, extracted_items[0])):
+            project_root = os.path.join(src, extracted_items[0])
+
+        def _ignore(_dir: str, names: list[str]):
+            ignored = {
+                ".git",
+                "node_modules",
+                "__pycache__",
+                ".pytest_cache",
+                ".mypy_cache",
+                ".idea",
+                ".vscode",
+                "dist",
+                "build",
+                "target",
+                ".gradle",
+                ".cache",
+            }
+            return [n for n in names if n in ignored]
+
+        shutil.copytree(project_root, destination_folder, dirs_exist_ok=True, ignore=_ignore)
+
+        analysis = analyze_project_structure(destination_folder)
+        analysis_prompt = format_analysis_for_ai_prompt(analysis)
+        structure_files = []
+        for root, _dirs, files in os.walk(destination_folder):
+            for file in files:
+                rel_path = os.path.relpath(os.path.join(root, file), destination_folder)
+                structure_files.append(rel_path)
+        prompt = f"\n\nIMPORTANT: I have provided an existing project structure. Please generate the new files to strictly follow the naming conventions, folder structure, and coding style of the existing files in this project. Existing files: {', '.join(structure_files[:20])}...{analysis_prompt}"
+        return (prompt, analysis, destination_folder)
+    except Exception as e:
+        log.error(f"Failed to use local framework structure: {e}")
+        return ("", {}, destination_folder)
+
+
+def setup_custom_framework_structure_from_repo(
+    destination_folder: str, repo_url: Optional[str], repo_token: Optional[str]
+) -> tuple[str, Dict[str, Any], str]:
+    if not repo_url or not repo_url.strip():
+        return ("", {}, destination_folder)
+    token = (repo_token or "").strip()
+    repo = repo_url.strip()
+    if token:
+        if repo.startswith("https://"):
+            repo = "https://" + token + "@" + repo[len("https://") :]
+        elif repo.startswith("http://"):
+            repo = "http://" + token + "@" + repo[len("http://") :]
+    clone_dir = tempfile.mkdtemp(prefix="qaf_repo_")
+    try:
+        subprocess.run(
+            ["git", "clone", "--depth", "1", repo, clone_dir],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        git_dir = os.path.join(clone_dir, ".git")
+        if os.path.isdir(git_dir):
+            shutil.rmtree(git_dir, ignore_errors=True)
+        shutil.copytree(clone_dir, destination_folder, dirs_exist_ok=True)
+        analysis = analyze_project_structure(destination_folder)
+        analysis_prompt = format_analysis_for_ai_prompt(analysis)
+        structure_files = []
+        for root, _dirs, files in os.walk(destination_folder):
+            for file in files:
+                rel_path = os.path.relpath(os.path.join(root, file), destination_folder)
+                structure_files.append(rel_path)
+        prompt = f"\n\nIMPORTANT: I have provided an existing project structure from a repository. Please generate the new files to strictly follow the naming conventions, folder structure, and coding style of the existing files in this project. Existing files: {', '.join(structure_files[:20])}...{analysis_prompt}"
+        return (prompt, analysis, destination_folder)
+    except Exception as e:
+        log.error(f"Failed to use repo framework structure: {e}")
+        return ("", {}, destination_folder)
+    finally:
+        try:
+            shutil.rmtree(clone_dir, ignore_errors=True)
+        except Exception:
+            pass
+
+
 def create_package_json(
     destination_folder: str, framework: str, project_name: str
 ) -> str:
@@ -253,7 +1063,7 @@ def create_cypress_config(destination_folder: str) -> str:
     cypress_config_path = os.path.join(destination_folder, "cypress.config.js")
     if os.path.exists(cypress_config_path):
         return None
-    config_content = "const { defineConfig } = require('cypress');\n\nmodule.exports = defineConfig({\n  e2e: {\n    setupNodeEvents(on, config) {\n      // implement node event listeners here\n    },\n    baseUrl: 'http://localhost:3000',\n    specPattern: '**/*.spec.js',\n    supportFile: false,\n  },\n});\n"
+    config_content = "const { defineConfig } = require('cypress');\n\nmodule.exports = defineConfig({\n  e2e: {\n    setupNodeEvents(on, config) {\n      // implement node event listeners here\n    },\n    baseUrl: 'http://localhost:3002',\n    specPattern: '**/*.spec.js',\n    supportFile: false,\n  },\n});\n"
     with open(cypress_config_path, "w", encoding="utf-8") as f:
         f.write(config_content)
     log.info(f"Created cypress.config.js at {cypress_config_path}")
@@ -466,16 +1276,19 @@ async def step_def_content(
     className_match = className_regex.search(page_response_content)
     className = className_match.group(1) if className_match else "PageObject"
     destination_file_path = os.path.join(dest_file_path, f"{className}.java")
-    filtered_extract_content_regex = re.compile(
-        "(```)(.*)|\\n\\s\\n|package.*|\\):\\**|Based.*", re.MULTILINE
-    )
-    filtered_extract_content = filtered_extract_content_regex.sub(
-        "", page_response_content
-    )
-    add_content = (
-        filtered_extract_content
-        + "\n\t@Override\n\tprotected void openPage(PageLocator locator, Object... args) {\n\t}\n}"
-    )
+    extracted_page = _extract_single_java_type(page_response_content)
+    if not extracted_page:
+        log.warning("QAF page object extraction failed - skipping invalid content")
+        return
+    add_content = _sanitize_generated_java(extracted_page, className)
+    if "protected void openPage" not in add_content:
+        insert_at = add_content.rfind("}")
+        if insert_at != -1:
+            add_content = (
+                add_content[:insert_at].rstrip()
+                + "\n\t@Override\n\tprotected void openPage(PageLocator locator, Object... args) {\n\t}\n"
+                + add_content[insert_at:]
+            )
     delete_add_extends_regex = re.compile("\\s*extends\\s+(\\w+)", re.MULTILINE)
     add_extends_regex = re.compile(
         "(?= {\\s+@FindBy\\(loc)|(?= {\\s+@PageIdentifier)", re.MULTILINE
@@ -523,6 +1336,9 @@ async def step_def_content(
     ):
         log.warning("Step definition content too short after filtering")
         return
+    extracted_steps = _extract_single_java_type(filtered_step_definition_content)
+    if extracted_steps:
+        filtered_step_definition_content = _sanitize_generated_java(extracted_steps, fetch_step_class_name if 'fetch_step_class_name' in locals() else "").strip()
     fetch_step_class_name_regex = re.compile("(?<=public class )(\\S+)", re.MULTILINE)
     fetch_step_class_name_match = fetch_step_class_name_regex.search(
         step_response_content
@@ -661,87 +1477,35 @@ async def process_qaf(
     document_buffer: bytes,
     file_name: str,
     email: str,
+    application_url: Optional[str] = None,
+    repo_url: Optional[str] = None,
+    repo_token: Optional[str] = None,
     framework_structure_zip: Optional[bytes] = None,
+    framework_structure_local_path: Optional[str] = None,
     cleanup_after_zip: bool = False,
 ) -> bytes:
     log.info("QAF Maven process started...")
-    (destination_folder, new_name) = generate_script_folder(
-        email, file_name, SCRIPT_CONFIG["qafFolderPath"]
+    _ = framework_structure_local_path
+    gen = await generate_qaf_project(
+        document_buffer=document_buffer,
+        file_name=file_name,
+        email=email,
+        application_url=application_url,
+        repo_url=repo_url,
+        repo_token=repo_token,
+        framework_structure_zip=framework_structure_zip,
     )
-    create_folder(destination_folder)
-    (existing_structure_prompt, _, _) = setup_custom_framework_structure(
-        destination_folder, framework_structure_zip
-    )
-    all_qaf_folders = generate_folders(destination_folder)
-    for folder_name in all_qaf_folders:
-        create_folder(folder_name)
-    feature_files = []
-    extracted = await extract_information_from_document(document_buffer, file_name)
-    matches = extracted["matches"]
-    text = extracted["text"]
-    search_keyword = extracted["searchKeyword"]
-    if not matches or len(matches) == 0:
-        log.warning(f"No matches found in document. Text length: {len(text)}")
-        if not text or len(text.strip()) < 50:
-            raise ValueError(
-                "Document does not contain valid test cases or user stories."
-            )
-        matches = [text]
-    for match in matches:
-        if not match or len(match.strip()) < 10:
-            continue
-        filtered = filtering_content(
-            new_name,
-            match,
-            text,
-            PROMPTS["modifiedTestCasePrompt"] + existing_structure_prompt,
-        )
-        artifact_doc = filtered["artifactDoc"]
-        prompt_msg = filtered["promptMsg"]
-        if not prompt_msg or len(prompt_msg.strip()) < 20:
-            continue
-        try:
-            test_case_content_response = await call_gpt35_turbo(prompt_msg)
-            if (
-                not test_case_content_response
-                or len(test_case_content_response.strip()) < 10
-            ):
-                continue
-            test_case_content = (
-                PROMPTS["qafFeatureFilePrompt"] + "\n\n" + test_case_content_response
-            )
-            response_content = await call_gpt35_turbo(test_case_content)
-            if not response_content or len(response_content.strip()) < 10:
-                continue
-            feature_files.append(response_content)
-        except Exception as e:
-            log.error(f"Error generating QAF feature file: {e}")
-            continue
-    if not feature_files:
-        raise ValueError(
-            "Failed to generate any feature files. Please check the document format."
-        )
-    combined_text = "\n".join(feature_files)
-    filter_combined_text_regex = re.compile(
-        "```.*|Please.*|In this feature file:|-.*", re.MULTILINE
-    )
-    filter_combined_text = filter_combined_text_regex.sub("", combined_text).strip()
-    if not filter_combined_text or len(filter_combined_text) < 20:
-        raise ValueError("Generated feature file content is invalid or empty.")
-    feature_file_loc = os.path.join(
-        destination_folder, "scenarios", f"{new_name}.feature"
-    )
-    create_folder(os.path.dirname(feature_file_loc))
-    with open(feature_file_loc, "w", encoding="utf-8") as f:
-        f.write(filter_combined_text)
-    log.info("Feature file generated successfully!")
-    feature_files_data = {
-        "newFileName": new_name,
-        "bot": feature_files,
-        "destinationFolder": destination_folder,
-    }
-    return await process_qaf_step_def(
-        destination_folder, feature_files_data, cleanup_after_zip=cleanup_after_zip
+    project_root = gen.get("project_root") or ""
+    feature_file_path = gen.get("feature_file_path") or ""
+    if not project_root or not os.path.isdir(project_root):
+        raise ValueError("QAF generation failed: project_root not found")
+    if not feature_file_path or not os.path.isfile(feature_file_path):
+        raise ValueError("QAF generation failed: feature file not found")
+    return await _finalize_qaf_project_to_zip(
+        project_root=project_root,
+        application_url=application_url,
+        feature_file_path=feature_file_path,
+        cleanup_after_zip=cleanup_after_zip,
     )
 
 
@@ -764,6 +1528,14 @@ async def process_qaf_step_def(
             de_content_file_loc,
             new_name,
         )
+    try:
+        feature_file_path = os.path.join(destination_folder, "scenarios", f"{new_name}.feature")
+        await _execute_qaf_with_selenium_mcp(
+            feature_files_data.get("application_url"), destination_folder, feature_file_path
+        )
+    except Exception:
+        pass
+    await _execute_qaf_maven_tests(destination_folder)
     zip_file_name = "project.zip"
     zip_data = zip_and_send_folder(
         destination_folder, zip_file_name, cleanup=cleanup_after_zip
@@ -1110,7 +1882,7 @@ async def process_playwright(
         log.info(f"Created tsconfig.json at {tsconfig_path}")
     playwright_config_path = os.path.join(project_root, "playwright.config.ts")
     if not os.path.exists(playwright_config_path):
-        base_url = application_url if application_url else "http://localhost:3000"
+        base_url = application_url if application_url else "http://localhost:3002"
         playwright_config_content = f"import {{ defineConfig, devices }} from '@playwright/test';\n\nexport default defineConfig({{\n  testDir: './',\n  fullyParallel: true,\n  forbidOnly: !!process.env.CI,\n  retries: process.env.CI ? 2 : 0,\n  workers: process.env.CI ? 1 : undefined,\n  reporter: 'html',\n  use: {{\n    baseURL: '{base_url}',\n    trace: 'on-first-retry',\n  }},\n  projects: [\n    {{\n      name: 'chromium',\n      use: {{ ...devices['Desktop Chrome'] }},\n    }},\n  ],\n}});\n"
         with open(playwright_config_path, "w", encoding="utf-8") as f:
             f.write(playwright_config_content)

@@ -95,6 +95,7 @@ Desktop.ini
 *.md
 !README.md
 !CODE_WALKTHROUGH.md
+!backend/prompts/**/*.md
 frontend.zip
 agentic_solution/
 # Session logs
@@ -129,3 +130,6 @@ data*
 /mcp-playwright-service/
 /backend/services/generated_artifacts/
 .env
+!backend/prompts/playwright-test-generator.agent.md
+!backend/prompts/playwright-test-healer.agent.md
+!backend/prompts/playwright-test-planner.agent.md

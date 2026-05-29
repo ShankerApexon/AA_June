@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { apiService } from '../services/api'
+import React, { useEffect, useRef, useState } from 'react'
+import { API_BASE_URL } from '../config'
+import QafAutomationProgress from './QafAutomationProgress'
+import logger from '../utils/logger'
 
 const StatCard = ({ label, value, color }) => (
   <div className={`bg-${color}-50 border border-${color}-200 rounded-lg p-4`}>
@@ -8,24 +10,245 @@ const StatCard = ({ label, value, color }) => (
   </div>
 )
 
-const AutomationProgress = ({ sessionId, email, onComplete }) => {
-  const [progress, setProgress] = useState(0)
-  const [status, setStatus] = useState('initialized')
-  const [agents, setAgents] = useState({
-    ui_reader: { status: 'idle', details: '' },
-    generator: { status: 'idle', details: '' },
-    script_evaluator: { status: 'idle', details: '' },
-    healer: { status: 'idle', details: '' },
-    reporter: { status: 'idle', details: '' },
-  })
-  const pollTimeoutRef = useRef(null)
-  const isCompletedRef = useRef(false)
-  const pollCountRef = useRef(0)
-  const maxPollsRef = useRef(900)
-  const startTimeRef = useRef(null)
-  const maxPollingDuration = 1800000
+const PLAYWRIGHT_PASS_STATUSES = new Set(['passed', 'expected'])
+const PLAYWRIGHT_FAIL_STATUSES = new Set(['failed', 'error', 'unexpected', 'timedout', 'timeout', 'interrupted'])
+const PLAYWRIGHT_SKIP_STATUSES = new Set(['skipped'])
 
-  const agentConfig = {
+const normalizeResultStatus = (status) => String(status || '').toLowerCase().replace(/[\s_-]/g, '').trim()
+const normalizeResultName = (test) => String(test?.name || test?.test_name || '').toLowerCase().trim()
+
+/** When /status returns disk_cache, report may be a Playwright stub while JMeter data lives under agent_details. */
+function mergeJmeterReportFromAgentDetails(report, agentDetails) {
+  const r = report && typeof report === 'object' ? { ...report } : {}
+  const ad = agentDetails && typeof agentDetails === 'object' ? agentDetails : {}
+  const execD = ad.test_executor || {}
+  const repD = ad.test_reporter || {}
+  const genD = ad.test_generator || {}
+  if (r.jtl_file || r.performance_metrics) return r
+  if (!execD.jtl_file && !repD.performance_metrics) return r
+  return {
+    ...r,
+    jtl_file: execD.jtl_file,
+    jtl_filename: execD.jtl_filename,
+    html_report_dir: execD.html_report_dir,
+    html_report_index: execD.html_report_index,
+    performance_metrics: repD.performance_metrics || {},
+    bottlenecks: repD.bottlenecks ?? r.bottlenecks,
+    insights: repD.insights ?? r.insights,
+    analysis_report: repD.analysis_report || r.analysis_report,
+    test_count: genD.test_count ?? r.test_count,
+  }
+}
+
+function enrichReportFromAgentDetails(report, agentDetails) {
+  const r = report && typeof report === 'object' ? { ...report } : {}
+  const ad = agentDetails && typeof agentDetails === 'object' ? agentDetails : {}
+  const rep = ad.test_reporter || ad.reporter || {}
+  const exec = ad.test_executor || ad.script_evaluator || {}
+  const fm = rep.final_metrics
+  const reportRows = Array.isArray(r.execution_results) ? r.execution_results.length : 0
+  const reportTotal = typeof r.total_tests === 'number' && !Number.isNaN(r.total_tests) ? r.total_tests : 0
+  const looksWeak = reportRows === 0 && reportTotal === 0
+  if (fm && typeof fm === 'object') {
+    const fmRows = Array.isArray(fm.execution_results) ? fm.execution_results.length : 0
+    const fmTotal = typeof fm.total_tests === 'number' && !Number.isNaN(fm.total_tests) ? fm.total_tests : 0
+    if (looksWeak || fmRows > reportRows || fmTotal > reportTotal) {
+      for (const k of ['total_tests', 'passed', 'failed', 'healed', 'initial_failures']) {
+        if (typeof fm[k] === 'number' && !Number.isNaN(fm[k])) r[k] = fm[k]
+      }
+      if (Array.isArray(fm.execution_results) && fm.execution_results.length) r.execution_results = fm.execution_results
+      if (Array.isArray(fm.healed_tests)) r.healed_tests = fm.healed_tests
+    }
+  }
+  if (!Array.isArray(r.execution_results) || r.execution_results.length === 0) {
+    if (Array.isArray(rep.execution_results) && rep.execution_results.length) r.execution_results = rep.execution_results
+    else if (Array.isArray(exec.execution_results) && exec.execution_results.length) r.execution_results = exec.execution_results
+  }
+  if (!Array.isArray(r.healed_tests)) r.healed_tests = []
+  if (r.healed_tests.length === 0 && Array.isArray(rep.healed_tests) && rep.healed_tests.length) r.healed_tests = rep.healed_tests
+  const summary = exec.summary || {}
+  const weakNums =
+    typeof r.total_tests !== 'number' ||
+    Number.isNaN(r.total_tests) ||
+    r.total_tests === 0 ||
+    typeof r.passed !== 'number' ||
+    Number.isNaN(r.passed)
+  if (weakNums) {
+    const t = exec.total_tests ?? summary.total
+    const p = exec.passed ?? summary.passed
+    const f = exec.failed ?? summary.failed
+    if (typeof t === 'number' && !Number.isNaN(t) && t > 0) r.total_tests = t
+    if (typeof p === 'number' && !Number.isNaN(p)) r.passed = p
+    if (typeof f === 'number' && !Number.isNaN(f)) r.failed = f
+  }
+  if (typeof r.healed !== 'number' || Number.isNaN(r.healed)) {
+    r.healed = Array.isArray(r.healed_tests) ? r.healed_tests.length : 0
+  }
+  return r
+}
+
+// ===== Agent Configuration Factory =====
+const getAgentConfigByFramework = (framework = 'playwright') => {
+  // Determine if this is an API-based workflow
+  const isApiWorkflow = ['swagger', 'swagger_api', 'swagger_playwright', 'cypress_api'].includes(framework)
+
+  if (framework === 'qaf') {
+    return {
+      ui_reader: {
+        name: 'UI Reader',
+        description: 'Parses document and extracts test case information',
+        icon: '</>',
+        color: 'bg-blue-100',
+      },
+      test_generator: {
+        name: 'Generator',
+        description: 'Generates QAF feature files and step definitions',
+        icon: '</>',
+        color: 'bg-green-100',
+      },
+      test_executor: {
+        name: 'Script Evaluator',
+        description: 'Runs Maven/Selenium tests and collects results',
+        icon: '</>',
+        color: 'bg-orange-100',
+      },
+      test_healer: {
+        name: 'Healer',
+        description: 'Fixes failing locators and retries execution',
+        icon: '</>',
+        color: 'bg-yellow-100',
+      },
+      test_reporter: {
+        name: 'Reporter',
+        description: 'Generates test report and packages artifacts',
+        icon: '</>',
+        color: 'bg-indigo-100',
+      },
+    }
+  }
+
+  // HAR-based JMeter workflow (HAR file → JMeter)
+  if (framework === 'jmeter_har') {
+    return {
+      test_generator: {
+        name: 'HAR to JMX Generator',
+        description: 'Parsing HAR file and generating JMeter test scripts',
+        icon: '</>',
+        color: 'bg-green-100',
+      },
+      test_executor: {
+        name: 'Test Executor',
+        description: 'Running JMeter tests and collecting performance metrics',
+        icon: '</>',
+        color: 'bg-orange-100',
+      },
+      test_reporter: {
+        name: 'Performance Reporter',
+        description: 'Analyzing results and generating performance insights',
+        icon: '</>',
+        color: 'bg-indigo-100',
+      },
+    }
+  }
+
+  // Manual Perf workflow (DOCX steps -> HAR -> JMeter)
+  if (framework === 'jmeter_manual') {
+    return {
+      test_planner: {
+        name: 'HAR Creator',
+        description: 'Converts scenario steps from DOCX into HAR',
+        icon: '</>',
+        color: 'bg-blue-100',
+      },
+      test_generator: {
+        name: 'HAR to JMX Generator',
+        description: 'Parsing HAR file and generating JMeter test scripts',
+        icon: '</>',
+        color: 'bg-green-100',
+      },
+      test_executor: {
+        name: 'Test Executor',
+        description: 'Running JMeter tests and collecting performance metrics',
+        icon: '</>',
+        color: 'bg-orange-100',
+      },
+      test_reporter: {
+        name: 'Performance Reporter',
+        description: 'Analyzing results and generating performance insights',
+        icon: '</>',
+        color: 'bg-indigo-100',
+      },
+    }
+  }
+
+  // Swagger-based JMeter workflow (Swagger → JMeter)
+  if (framework === 'jmeter') {
+    return {
+      test_planner: {
+        name: 'Swagger Parser & Planner',
+        description: 'Parsing Swagger spec and planning performance test scenarios',
+        icon: '</>',
+        color: 'bg-blue-100',
+      },
+      test_generator: {
+        name: 'JMeter Generator',
+        description: 'Generating JMeter test scripts with LLM-enhanced assertions',
+        icon: '</>',
+        color: 'bg-green-100',
+      },
+      test_executor: {
+        name: 'Test Executor',
+        description: 'Running JMeter tests and collecting performance metrics',
+        icon: '</>',
+        color: 'bg-orange-100',
+      },
+      test_reporter: {
+        name: 'Performance Reporter',
+        description: 'Analyzing results and generating performance insights',
+        icon: '</>',
+        color: 'bg-indigo-100',
+      },
+    }
+  }
+
+  if (isApiWorkflow) {
+    // API workflow agents (Playwright/Swagger)
+    return {
+      test_planner: {
+        name: 'Planner',
+        description: 'Parsing and planning API test cases',
+        icon: '</>',
+        color: 'bg-blue-100',
+      },
+      test_generator: {
+        name: 'Generator',
+        description: 'Generates API test scripts',
+        icon: '</>',
+        color: 'bg-green-100',
+      },
+      test_executor: {
+        name: 'Executor',
+        description: 'Executes and evaluates test scripts',
+        icon: '</>',
+        color: 'bg-orange-100',
+      },
+      test_healer: {
+        name: 'Healer',
+        description: 'Attempts automated fixes for failing tests',
+        icon: '</>',
+        color: 'bg-yellow-100',
+      },
+      test_reporter: {
+        name: 'Reporter',
+        description: 'Generates comprehensive test reports',
+        icon: '</>',
+        color: 'bg-indigo-100',
+      },
+    }
+  }
+
+  // UI automation workflow agents
+  return {
     ui_reader: {
       name: 'UI Reader',
       description: 'Scans application URL and extracts UI locators',
@@ -34,7 +257,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
     },
     generator: {
       name: 'Generator',
-      description: 'Generates Playwright test scripts',
+      description: 'Generates test scripts',
       icon: '</>',
       color: 'bg-green-100',
     },
@@ -57,63 +280,302 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       color: 'bg-indigo-100',
     },
   }
+}
 
-  const getAgentDetails = (agentKey, agentDetails) => {
+// ===== Agent Name Mapping =====
+const mapBackendAgentName = (backendAgentName, isApiWorkflow = false) => {
+  if (isApiWorkflow) {
+    // API workflow mapping - backend uses test_planner, test_generator, etc.
+    return backendAgentName
+  }
+
+  // UI workflow mapping - backend uses ui_reader, generator, etc.
+  return backendAgentName
+}
+
+function AutomationProgressRouter({ sessionId, email, onComplete, framework = 'playwright' }) {
+  const fw = String(framework || 'playwright').toLowerCase()
+  if (fw === 'qaf') {
+    return (
+      <QafAutomationProgress
+        sessionId={sessionId}
+        email={email}
+        onComplete={onComplete}
+      />
+    )
+  }
+  return (
+    <DefaultAutomationProgress
+      sessionId={sessionId}
+      email={email}
+      onComplete={onComplete}
+      framework={fw}
+    />
+  )
+}
+
+const DefaultAutomationProgress = ({ sessionId, email, onComplete, framework = 'playwright' }) => {
+  const [progress, setProgress] = useState(0)
+  const [status, setStatus] = useState('initialized')
+  const normalizedFramework = String(framework || 'playwright').toLowerCase()
+  const isApiWorkflow = ['api', 'swagger', 'swagger_api', 'swagger_playwright', 'cypress_api'].includes(normalizedFramework)
+  const isJmeterWorkflow = normalizedFramework === 'jmeter' || normalizedFramework === 'jmeter_har' || normalizedFramework === 'jmeter_manual'
+  const isQafWorkflow = normalizedFramework === 'qaf'
+  const agentConfig = getAgentConfigByFramework(normalizedFramework)
+  const agentKeys = Object.keys(agentConfig)
+
+  const [agents, setAgents] = useState(() => {
+    const initialAgents = {}
+    agentKeys.forEach(key => {
+      initialAgents[key] = { status: 'idle', details: '' }
+    })
+    return initialAgents
+  })
+  const [reportData, setReportData] = useState({})  // Store report data separately
+  const [downloadBusy, setDownloadBusy] = useState(false)
+  const pollTimeoutRef = useRef(null)
+  const isCompletedRef = useRef(false)
+  const pollCountRef = useRef(0)
+  const maxPollsRef = useRef(900)
+  const startTimeRef = useRef(null)
+  const maxPollingDuration = 1800000
+  const onCompleteRef = useRef(onComplete)
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete
+  }, [onComplete])
+
+  const getAgentDetails = (agentKey, agentDetails, ctx = {}) => {
     if (!agentDetails) return ''
+    const { finalReport, reporterCompleted, workflowStatus, isJmeterWorkflow: ctxJmeter } = ctx
+    const jmeterCtx = ctxJmeter === true
 
     switch (agentKey) {
       case 'ui_reader':
+        if (agentDetails.file_name) {
+          return `Document parsed: ${agentDetails.file_name}`
+        }
         const locatorCount = agentDetails.locator_map ? Object.keys(agentDetails.locator_map).length : 0
-        return locatorCount > 0 ? `Extracted ${locatorCount} locators` : 'Processing completed'
+        return locatorCount > 0 ? `Extracted ${locatorCount} locators` : 'Document parsing complete'
+      
+      case 'test_planner':
+        // JMeter workflow: show endpoint count or test count
+        const testCount = agentDetails.total_tests || agentDetails.execution_order_sample?.length || 0
+        const jmxFile = agentDetails.jmx_file || agentDetails.jmx_filename
+        if (jmxFile) {
+          return `Parsed Swagger spec - ${testCount} endpoints planned`
+        }
+        return testCount > 0 ? `Planned ${testCount} test cases` : 'Test planning complete'
+      
       case 'generator':
-        const destinationFolder = agentDetails.destination_folder
-        return destinationFolder ? 'Test scripts generated' : 'Processing completed'
+      case 'test_generator':
+        // JMeter workflow: show JMX generation details
+        const jmxCount = agentDetails.test_count || 0
+        if (jmxCount > 0) {
+          return `Generated ${jmxCount} Test Scripts`
+        }
+        // QAF: show project generation info
+        if (agentDetails.project_root || agentDetails.feature_file_path) {
+          const featurePath = agentDetails.feature_file_path || ''
+          const featureName = featurePath ? featurePath.split(/[\/\\]/).pop() : ''
+          return featureName ? `Feature file generated: ${featureName}` : 'QAF project generated successfully'
+        }
+        const generatedCount = agentDetails.test_file ? 1 : 0
+        return generatedCount > 0 ? `Generated ${agentDetails.test_count || 1} test scripts` : 'Code generation complete'
+      
       case 'script_evaluator':
+      case 'test_executor': {
+        const useFinal =
+          agentKey === 'test_executor' &&
+          !jmeterCtx &&
+          finalReport &&
+          (reporterCompleted || workflowStatus === 'completed')
+        if (useFinal) {
+          const t = finalReport.total_tests
+          const p = finalReport.passed
+          const f = finalReport.failed
+          const h = finalReport.healed
+          const hasT = typeof t === 'number' && !Number.isNaN(t)
+          const hasP = typeof p === 'number' && !Number.isNaN(p)
+          const hasF = typeof f === 'number' && !Number.isNaN(f)
+          const hasH = typeof h === 'number' && !Number.isNaN(h)
+          if (hasT && hasP && hasF) {
+            return `Executed: ${p} passed, ${f} failed out of ${t}`
+          }
+        }
+        // QAF stores results under summary
+        const summary = agentDetails.summary || {}
+        const totalTests = agentDetails.total_tests || summary.total || 0
+        const passedTests = agentDetails.passed || summary.passed || 0
+        const failedTests = agentDetails.failed || summary.failed || 0
+        if (totalTests > 0) {
+          return `Executed: ${passedTests} passed, ${failedTests} failed out of ${totalTests}`
+        }
+        // Fallback: derive from execution_results in agentDetails
+        const execResults = agentDetails.execution_results || []
+        if (execResults.length > 0) {
+          const ep = execResults.filter(r => r.status === 'passed').length
+          const ef = execResults.filter(r => r.status !== 'passed').length
+          return `Executed: ${ep} passed, ${ef} failed out of ${execResults.length}`
+        }
         const errors = agentDetails.errors || []
-        const evaluationDetails = agentDetails.evaluation_details || {}
         if (errors.length > 0) {
-          return `Found ${errors.length} issues`
+          return `Found ${errors.length} issues during execution`
         }
-        if (evaluationDetails.stdout || evaluationDetails.stderr) {
-          return 'Tests executed successfully'
-        }
-        return 'Evaluating scripts...'
+        return 'Test execution complete'
+      }
+      
       case 'healer':
-        if (agentDetails.skipped) return 'Skipped - no failures found'
-        const healedCount = agentDetails.healed_tests ? agentDetails.healed_tests.length : 0
-        return healedCount > 0 ? `Healed ${healedCount} tests` : 'Healing completed'
-      case 'reporter':
-        const report = agentDetails.report || {}
-        const stats = report.statistics || {}
-        if (stats.total_tests !== undefined) {
-          return `Report generated: ${stats.passed || 0} passed, ${stats.failed || 0} failed`
+      case 'test_healer': {
+        if (agentDetails.skipped) return 'No failures - skipped healing'
+        const healerHealedList = Array.isArray(agentDetails.healed_tests) ? agentDetails.healed_tests : []
+        const healerPermList = Array.isArray(agentDetails.permanent_failures) ? agentDetails.permanent_failures : []
+        const fr = finalReport
+        const repDone = reporterCompleted || workflowStatus === 'completed'
+        let healedCount
+        let permFailCount
+        if (!jmeterCtx && repDone && fr) {
+          healedCount =
+            typeof fr.healed === 'number' && !Number.isNaN(fr.healed)
+              ? fr.healed
+              : (typeof agentDetails.healed_count === 'number'
+                  ? agentDetails.healed_count
+                  : healerHealedList.length)
+          permFailCount =
+            typeof fr.failed === 'number' && !Number.isNaN(fr.failed)
+              ? fr.failed
+              : (typeof agentDetails.permanent_fail_count === 'number'
+                  ? agentDetails.permanent_fail_count
+                  : healerPermList.length)
+        } else {
+          healedCount = healerHealedList.length
+            ? healerHealedList.length
+            : (typeof agentDetails.healed_count === 'number'
+                ? agentDetails.healed_count
+                : (agentDetails.healed || 0))
+          permFailCount = healerPermList.length
+            ? healerPermList.length
+            : (typeof agentDetails.permanent_fail_count === 'number'
+                ? agentDetails.permanent_fail_count
+                : (typeof agentDetails.permanent_failures === 'number' ? agentDetails.permanent_failures : 0))
         }
-        return 'Generating test reports...'
+        if (healedCount > 0 || permFailCount > 0) {
+          return `Healing complete: ${healedCount} fixed, ${permFailCount} permanent`
+        }
+        return 'Healing process complete'
+      }
+      
+      case 'reporter':
+      case 'test_reporter': {
+        // QAF stores final metrics under final_metrics
+        const finalMetrics = agentDetails.final_metrics || agentDetails.report || agentDetails.metrics || {}
+        const reportTotal = finalMetrics.total_tests || 0
+        const reportPassed = finalMetrics.passed || 0
+        const reportHealed = finalMetrics.healed || 0
+        if (reportTotal > 0) {
+          return `Report ready: ${reportPassed}/${reportTotal} tests passed (${reportHealed} healed)`
+        }
+        // Fallback: check execution_results directly on agentDetails
+        const repExecResults = agentDetails.execution_results || []
+        if (repExecResults.length > 0) {
+          const rp = repExecResults.filter(r => r.status === 'passed').length
+          return `Report ready: ${rp}/${repExecResults.length} tests passed`
+        }
+        return 'Test reports generated'
+      }
+      
       default:
-        return 'Processing completed'
+        return 'Successfully completed'
     }
   }
 
   const getRunningDetails = (agentKey) => {
     switch (agentKey) {
       case 'ui_reader':
-        return 'Scanning application UI...'
+        return normalizedFramework === 'qaf' ? 'Parsing document and extracting test cases...' : 'Scanning application UI...'
+      case 'test_planner':
+        return 'Parsing and planning API tests...'
       case 'generator':
-        return 'Generating test scripts...'
+      case 'test_generator':
+        return normalizedFramework === 'qaf'
+          ? 'Generating QAF feature files and step definitions...'
+          : 'Generating test scripts...'
       case 'script_evaluator':
-        return 'Evaluating scripts...'
+      case 'test_executor':
+        return normalizedFramework === 'qaf'
+          ? 'Running Maven/Selenium tests...'
+          : 'Executing scripts...'
       case 'healer':
+      case 'test_healer':
         return 'Healing failing tests...'
       case 'reporter':
-        return 'Generating reports...'
+      case 'test_reporter':
+        return 'Generating test reports...'
       default:
         return 'Processing...'
     }
   }
 
+  const openAllureReport = () => {
+    const allureUrl = `${API_BASE_URL}/api/workflow/allure-report/`
+    window.open(allureUrl, '_blank')
+  }
+
+  const downloadWorkflowResults = async () => {
+    const token = localStorage.getItem('assurealpha_token')
+    if (!token) {
+      alert('Please sign in again to download results.')
+      return
+    }
+    setDownloadBusy(true)
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/workflow/download/${sessionId}?email=${encodeURIComponent(email)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
+        }
+      )
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ detail: 'Download failed' }))
+        throw new Error(
+          typeof errorData.detail === 'string'
+            ? errorData.detail
+            : errorData.detail?.[0]?.msg || `HTTP ${response.status}`
+        )
+      }
+
+      let downloadFilename = 'workflow_results.zip'
+      const contentDisposition = response.headers.get('Content-Disposition')
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
+        if (filenameMatch && filenameMatch[1]) {
+          downloadFilename = filenameMatch[1].replace(/['"]/g, '')
+        }
+      }
+
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = downloadFilename.endsWith('.zip')
+        ? downloadFilename
+        : `${downloadFilename.replace(/\.zip$/i, '')}.zip`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      logger.error('Download results failed', { error: String(err) }, { component: 'AutomationProgress.jsx', action: 'downloadResults' })
+      alert(err?.message || 'Download failed')
+    } finally {
+      setDownloadBusy(false)
+    }
+  }
+
   useEffect(() => {
     if (!sessionId || !email) {
-      console.log('AutomationProgress: Missing sessionId or email, stopping', { sessionId, email })
+      logger.warn('AutomationProgress: Missing sessionId or email, stopping', { sessionId, email }, { component: 'AutomationProgress.jsx', action: 'pollEffect' })
       isCompletedRef.current = true
       pollCountRef.current = maxPollsRef.current + 1
       if (pollTimeoutRef.current) {
@@ -125,7 +587,7 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
 
     const checkSessionId = () => {
       if (!sessionId) {
-        console.log('AutomationProgress: SessionId became null, stopping polling')
+        logger.warn('AutomationProgress: SessionId became null, stopping polling', null, { component: 'AutomationProgress.jsx', action: 'checkSessionId' })
         isCompletedRef.current = true
         pollCountRef.current = maxPollsRef.current + 1
         if (pollTimeoutRef.current) {
@@ -145,253 +607,332 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       pollTimeoutRef.current = null
     }
 
-    console.log('AutomationProgress: Starting polling', { sessionId, email })
+    logger.info('AutomationProgress: Starting polling', { sessionId, email }, { component: 'AutomationProgress.jsx', action: 'pollEffect' })
 
     let isMounted = true
 
-    const pollStatus = async () => {
-      if (checkSessionId()) {
+    const processData = (data) => {
+      if (!isMounted || isCompletedRef.current) return
+
+      const adPoll = data.agent_details || {}
+      const agentPerfMetrics = adPoll.test_reporter?.performance_metrics
+      const hasAgentPerfMetrics = !!(agentPerfMetrics && Object.keys(agentPerfMetrics).length > 0)
+      const hasJmeterInAgents = !!(adPoll.test_executor?.jtl_file || hasAgentPerfMetrics)
+      const hasQafResults = !!(data.report?.execution_results?.length > 0 || data.report?.total_tests > 0)
+      const repPoll = adPoll.test_reporter || adPoll.reporter || {}
+      const execPoll = adPoll.test_executor || adPoll.script_evaluator || {}
+      const hasAgentReportHints = !!(
+        repPoll.final_metrics ||
+        (repPoll.execution_results?.length > 0) ||
+        (execPoll.execution_results?.length > 0) ||
+        execPoll.summary ||
+        typeof execPoll.total_tests === 'number'
+      )
+      if (data.report || hasJmeterInAgents || hasQafResults || hasAgentReportHints) {
+        const mergedReport = (data.status === 'completed' || hasAgentPerfMetrics)
+          ? mergeJmeterReportFromAgentDetails(data.report || {}, data.agent_details)
+          : (data.report || {})
+        setReportData(enrichReportFromAgentDetails(mergedReport, data.agent_details))
+      }
+
+      const currentStatus = data.status || 'initialized'
+      const hasAgentsData = data.agents && Object.keys(data.agents).length > 0
+      const statusLooksLikeAgentRunning =
+        currentStatus === 'running' ||
+        (typeof currentStatus === 'string' && currentStatus.endsWith('_running'))
+
+      if (currentStatus === 'not_found' || (!hasAgentsData && !statusLooksLikeAgentRunning)) {
+        setStatus('initialized')
+        setProgress(0)
+        const initialAgents = {}
+        agentKeys.forEach(key => {
+          initialAgents[key] = { status: 'idle', details: 'Waiting for workflow to start...' }
+        })
+        setAgents(initialAgents)
         return
       }
 
-      if (!isMounted || isCompletedRef.current) {
-        console.log('AutomationProgress: Polling stopped', { isMounted, isCompleted: isCompletedRef.current })
+      if (statusLooksLikeAgentRunning && !hasAgentsData) {
+        const initialAgents = {}
+        agentKeys.forEach((key, index) => {
+          if (index === 0) {
+            initialAgents[key] = { status: 'running', details: getRunningDetails(key) }
+          } else {
+            initialAgents[key] = { status: 'idle', details: 'Waiting for execution...' }
+          }
+        })
+        setAgents(initialAgents)
+        const incrementalProgress = Math.min(5 + (pollCountRef.current % 10), 15)
+        setProgress(incrementalProgress)
         return
       }
+
+      if (currentStatus === 'not_found') {
+        isCompletedRef.current = true
+        pollCountRef.current = maxPollsRef.current + 1
+        if (pollTimeoutRef.current) { clearTimeout(pollTimeoutRef.current); pollTimeoutRef.current = null }
+        const cb = onCompleteRef.current
+        if (cb) cb()
+        return
+      }
+
+      setStatus(currentStatus)
+
+      const reporterCompleted =
+        data.agents?.reporter?.completed || data.agents?.test_reporter?.completed || false
+      const detailsCtx = {
+        finalReport: data.report,
+        reporterCompleted,
+        workflowStatus: currentStatus,
+        isJmeterWorkflow,
+      }
+
+      const totalAgents = Object.keys(agentConfig).length
+      const agentKeysLocal = Object.keys(agentConfig)
+      let runningAgent = data.current_agent || null
+
+      if (!runningAgent) {
+        if (currentStatus.endsWith('_running')) {
+          runningAgent = currentStatus.replace('_running', '')
+        } else if (currentStatus === 'initialized') {
+          runningAgent = agentKeysLocal[0] || 'ui_reader'
+        }
+      }
+
+      let completedCount = 0
+      const updatedAgents = {}
+
+      agentKeysLocal.forEach((agentKey) => {
+        const agentData = data.agents?.[agentKey]
+        const agentDetails = data.agent_details?.[agentKey]
+        const isCompleted = agentData?.completed || agentData?.status === 'completed'
+        const isFailed = agentData?.failed || agentData?.status === 'failed'
+        const isRunning =
+          !isCompleted &&
+          !isFailed &&
+          (agentData?.running === true ||
+            agentData?.status === 'running' ||
+            (runningAgent === agentKey && currentStatus.endsWith('_running')))
+
+        if (isFailed) {
+          updatedAgents[agentKey] = {
+            status: 'failed',
+            details: agentData?.error || agentDetails?.error || 'Execution failed',
+            summary: { error: agentData?.error || agentDetails?.error }
+          }
+        } else if (isCompleted) {
+          updatedAgents[agentKey] = {
+            status: 'completed',
+            details: getAgentDetails(agentKey, agentDetails, detailsCtx),
+            summary: agentDetails
+          }
+          completedCount++
+        } else if (isRunning) {
+          updatedAgents[agentKey] = {
+            status: 'running',
+            details: getRunningDetails(agentKey),
+          }
+        } else {
+          updatedAgents[agentKey] = {
+            status: 'idle',
+            details: 'Waiting for execution...',
+          }
+        }
+      })
+
+      setAgents(updatedAgents)
+
+      let progressValue = 0
+      if (currentStatus === 'completed') {
+        progressValue = 100
+      } else if (runningAgent) {
+        const runningIndex = agentKeysLocal.indexOf(runningAgent)
+        const completedProgress = (completedCount / totalAgents) * 100
+        const runningAgentProgress = ((runningIndex + 0.5) / totalAgents) * 100
+        progressValue = Math.min(Math.round(Math.max(completedProgress, runningAgentProgress)), 95)
+      } else if (completedCount > 0) {
+        progressValue = Math.round((completedCount / totalAgents) * 100)
+      } else if (statusLooksLikeAgentRunning) {
+        progressValue = Math.min(5 + (pollCountRef.current % 10), 15)
+      } else if (currentStatus === 'initialized' || currentStatus.startsWith('ui_reader') || currentStatus.startsWith('generator') || currentStatus.startsWith('script_evaluator') || currentStatus.startsWith('reporter') || currentStatus.startsWith('test_planner') || currentStatus.startsWith('test_generator') || currentStatus.startsWith('test_executor') || currentStatus.startsWith('test_healer') || currentStatus.startsWith('test_reporter')) {
+        progressValue = 5
+      }
+      setProgress(progressValue)
+
+      const allAgentsCompleted = completedCount >= totalAgents && !runningAgent
+      const ad = data.agent_details || {}
+      const reportPerf = data.report?.performance_metrics
+      const adPerf = ad.test_reporter?.performance_metrics
+      const hasReportPerf = !!(reportPerf && Object.keys(reportPerf).length > 0)
+      const hasAdPerf = !!(adPerf && Object.keys(adPerf).length > 0)
+      const hasAnyPerf = hasReportPerf || hasAdPerf
+      const hasAnyJtl = !!(data.report?.jtl_file || ad.test_executor?.jtl_file)
+      const jmeterReadyToStop = !isJmeterWorkflow || hasAnyPerf || (data.status === 'completed' && hasAnyJtl)
+
+      const hasAgentFailure = Object.values(data.agents || {}).some((agent) => {
+        if (!agent || typeof agent !== 'object') return false
+        if (agent.status === 'failed') return true
+        const out = agent.output
+        return typeof out === 'object' && out && out.status === 'failed'
+      })
+
+      const qafReadyToStop = !isQafWorkflow || data.status === 'completed' || data.status === 'failed'
+      const workflowFailed = data.status === 'failed' || hasAgentFailure
+      const shouldStop = (data.status === 'completed' && jmeterReadyToStop && qafReadyToStop) ||
+        workflowFailed ||
+        data.status === 'not_found' ||
+        (reporterCompleted && jmeterReadyToStop && qafReadyToStop && !workflowFailed) ||
+        (allAgentsCompleted && jmeterReadyToStop && qafReadyToStop && !workflowFailed) ||
+        ((completedCount >= totalAgents && !runningAgent && pollCountRef.current > 3) && jmeterReadyToStop && qafReadyToStop && !workflowFailed)
+
+      if (shouldStop) {
+        isCompletedRef.current = true
+        pollCountRef.current = maxPollsRef.current + 1
+        if (pollTimeoutRef.current) { clearTimeout(pollTimeoutRef.current); pollTimeoutRef.current = null }
+        const terminalStatus = workflowFailed ? 'failed' : 'completed'
+        setStatus(terminalStatus)
+        setProgress(100)
+        if (terminalStatus === 'completed') {
+          const cb = onCompleteRef.current
+          if (cb) cb()
+        }
+        return
+      }
+
+      if (currentStatus === 'initialized' && pollCountRef.current > 10 && completedCount === 0) {
+        setProgress(Math.min(10 + (pollCountRef.current % 10), 20))
+      }
+    }
+
+    const pollStatus = async () => {
+      if (checkSessionId()) return
+      if (!isMounted || isCompletedRef.current) return
 
       pollCountRef.current += 1
       const elapsedTime = Date.now() - (startTimeRef.current || Date.now())
 
       if (pollCountRef.current > maxPollsRef.current) {
-        console.log('AutomationProgress: Max polls reached, forcing stop', { pollCount: pollCountRef.current })
         isCompletedRef.current = true
-        if (pollTimeoutRef.current) {
-          clearTimeout(pollTimeoutRef.current)
-          pollTimeoutRef.current = null
-        }
-        if (onComplete) {
-          onComplete()
-        }
+        if (pollTimeoutRef.current) { clearTimeout(pollTimeoutRef.current); pollTimeoutRef.current = null }
+        const cb = onCompleteRef.current
+        if (cb) cb()
         return
       }
 
       if (elapsedTime > maxPollingDuration) {
-        console.log('AutomationProgress: Max polling duration reached, forcing stop', { elapsedTime })
         isCompletedRef.current = true
-        if (pollTimeoutRef.current) {
-          clearTimeout(pollTimeoutRef.current)
-          pollTimeoutRef.current = null
-        }
-        if (onComplete) {
-          onComplete()
-        }
+        if (pollTimeoutRef.current) { clearTimeout(pollTimeoutRef.current); pollTimeoutRef.current = null }
+        const cb = onCompleteRef.current
+        if (cb) cb()
         return
       }
 
       try {
-        const data = await apiService.workflowStatus(sessionId, email)
-        if (!isMounted || isCompletedRef.current) {
-          return
-        }
+        const response = await fetch(
+          `${API_BASE_URL}/api/workflow/status/${sessionId}?email=${encodeURIComponent(email)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${localStorage.getItem('assurealpha_token')}`,
+            },
+            credentials: 'include',
+          }
+        )
 
-        console.log('Status data received:', data)
+        if (!response.ok) {
+          let errorData = {}
+          try { errorData = await response.json() } catch (e) {}
 
-        const currentStatus = data.status || 'initialized'
+          if (errorData.detail && typeof errorData.detail === 'string' && errorData.detail.includes("Workflow still in progress")) {
+            const initialAgents = {}
+            agentKeys.forEach((key, index) => {
+              initialAgents[key] = index === 0
+                ? { status: 'running', details: getRunningDetails(key) }
+                : { status: 'idle', details: 'Waiting for execution...' }
+            })
+            setAgents(initialAgents)
+            setStatus('running')
+            setProgress(Math.min(5 + (pollCountRef.current % 10), 15))
+          } else if (response.status === 404 && errorData.detail && typeof errorData.detail === 'string' && errorData.detail.includes("Workflow session not found")) {
+            const initialAgents = {}
+            agentKeys.forEach((key, index) => {
+              initialAgents[key] = index === 0
+                ? { status: 'running', details: getRunningDetails(key) }
+                : { status: 'idle', details: 'Waiting for execution...' }
+            })
+            setAgents(initialAgents)
+            setStatus('running')
+            setProgress(Math.min(5 + (pollCountRef.current % 10), 15))
+          } else if (response.status === 404 && pollCountRef.current > 10) {
+            isCompletedRef.current = true
+            if (pollTimeoutRef.current) { clearTimeout(pollTimeoutRef.current); pollTimeoutRef.current = null }
+            const cb = onCompleteRef.current
+            if (cb) cb()
+            return
+          } else if (response.status >= 500) {
+            isCompletedRef.current = true
+            if (pollTimeoutRef.current) { clearTimeout(pollTimeoutRef.current); pollTimeoutRef.current = null }
+            const cb = onCompleteRef.current
+            if (cb) cb()
+            return
+          }
 
-        if (currentStatus === 'not_found' || !data.agents) {
-          setStatus('initialized')
-          setProgress(0)
-          setAgents({
-            ui_reader: { status: 'idle', details: 'Waiting for workflow to start...' },
-            generator: { status: 'idle', details: 'Waiting for execution...' },
-            script_evaluator: { status: 'idle', details: 'Waiting for execution...' },
-            healer: { status: 'idle', details: 'Waiting for execution...' },
-            reporter: { status: 'idle', details: 'Waiting for execution...' },
-          })
-          if (isMounted && !isCompletedRef.current && sessionId) {
+          if (isMounted && !isCompletedRef.current) {
             pollTimeoutRef.current = setTimeout(pollStatus, 2000)
           }
           return
         }
 
-        if (currentStatus === 'not_found') {
-          console.log('AutomationProgress: Workflow not found, stopping polling')
-          isCompletedRef.current = true
-          if (pollTimeoutRef.current) {
-            clearTimeout(pollTimeoutRef.current)
-            pollTimeoutRef.current = null
-          }
-          if (onComplete) {
-            onComplete()
-          }
-          return
-        }
-
-        setStatus(currentStatus)
-
-        const totalAgents = Object.keys(agentConfig).length
-        const agentKeys = Object.keys(agentConfig)
-        let runningAgent = data.current_agent || null
-
-        if (!runningAgent) {
-          if (currentStatus.endsWith('_running')) {
-            runningAgent = currentStatus.replace('_running', '')
-          } else if (currentStatus === 'initialized') {
-            runningAgent = 'ui_reader'
-          }
-        }
-
-        let completedCount = 0
-        const updatedAgents = {}
-
-        agentKeys.forEach((agentKey, index) => {
-          const agentData = data.agents?.[agentKey]
-          const agentDetails = data.agent_details?.[agentKey]
-
-          if (agentData?.failed) {
-            updatedAgents[agentKey] = {
-              status: 'failed',
-              details: agentData.error || 'Execution failed',
-              summary: { error: agentData.error }
-            }
-          } else if (agentData?.completed) {
-            let status = 'completed'
-            // Check if the agent execution was actually successful
-            if (agentDetails && agentDetails.success === false) {
-              status = 'failed'
-            }
-
-            updatedAgents[agentKey] = {
-              status: status,
-              details: getAgentDetails(agentKey, agentDetails),
-              summary: agentDetails // Store the full details/summary
-            }
-            completedCount++
-          } else if (runningAgent === agentKey) {
-            updatedAgents[agentKey] = {
-              status: 'running',
-              details: getRunningDetails(agentKey),
-            }
-          } else {
-            const isBeforeRunning = runningAgent && agentKeys.indexOf(agentKey) < agentKeys.indexOf(runningAgent)
-            const hasCompletedBefore = agentKeys.slice(0, index).some(key => data.agents?.[key]?.completed)
-
-            if (hasCompletedBefore || isBeforeRunning) {
-              updatedAgents[agentKey] = {
-                status: 'idle',
-                details: 'Waiting for execution...',
-              }
-            } else {
-              updatedAgents[agentKey] = {
-                status: 'idle',
-                details: 'Waiting for execution...',
-              }
-            }
-          }
-        })
-
-        setAgents(updatedAgents)
-
-        let progressValue = 0
-        if (currentStatus === 'completed') {
-          progressValue = 100
-        } else if (runningAgent) {
-          const runningIndex = agentKeys.indexOf(runningAgent)
-          const completedProgress = (completedCount / totalAgents) * 100
-          const runningAgentProgress = ((runningIndex + 0.5) / totalAgents) * 100
-          progressValue = Math.min(Math.round(Math.max(completedProgress, runningAgentProgress)), 95)
-        } else if (completedCount > 0) {
-          progressValue = Math.round((completedCount / totalAgents) * 100)
-        } else if (currentStatus === 'initialized' || currentStatus.startsWith('ui_reader') || currentStatus.startsWith('generator') || currentStatus.startsWith('script_evaluator') || currentStatus.startsWith('reporter')) {
-          progressValue = 5
-        }
-
-        console.log('Progress calculation:', { completedCount, runningAgent, progressValue, currentStatus, pollCount: pollCountRef.current, reporterCompleted: data.agents?.reporter?.completed })
-        setProgress(progressValue)
-
-        const reporterCompleted = data.agents?.reporter?.completed || false
-        const allAgentsCompleted = completedCount >= totalAgents && !runningAgent
-
-        const shouldStop = data.status === 'completed' ||
-          data.status === 'failed' ||
-          data.status === 'not_found' ||
-          reporterCompleted ||
-          allAgentsCompleted ||
-          (completedCount >= 5 && !runningAgent && pollCountRef.current > 3)
-
-        if (shouldStop) {
-          console.log('AutomationProgress: Workflow should stop, stopping polling', {
-            status: data.status,
-            reporterCompleted,
-            allAgentsCompleted,
-            completedCount,
-            totalAgents,
-            runningAgent,
-            pollCount: pollCountRef.current
-          })
-          isCompletedRef.current = true
-          pollCountRef.current = maxPollsRef.current + 1
-          if (pollTimeoutRef.current) {
-            clearTimeout(pollTimeoutRef.current)
-            pollTimeoutRef.current = null
-          }
-          setStatus('completed')
-          setProgress(100)
-          if (onComplete) {
-            onComplete()
-          }
-          return
-        }
-
-        if (currentStatus === 'initialized' && pollCountRef.current > 10 && completedCount === 0) {
-          console.log('AutomationProgress: Workflow stuck in initialized state, stopping polling')
-          isCompletedRef.current = true
-          if (pollTimeoutRef.current) {
-            clearTimeout(pollTimeoutRef.current)
-            pollTimeoutRef.current = null
-          }
-          if (onComplete) {
-            onComplete()
-          }
-          return
-        }
-
-        if (checkSessionId()) {
-          return
-        }
-
-        if (isMounted && !isCompletedRef.current && sessionId) {
-          pollTimeoutRef.current = setTimeout(pollStatus, 2000)
-        } else {
-          console.log('AutomationProgress: Not scheduling next poll', { isMounted, isCompleted: isCompletedRef.current, hasSessionId: !!sessionId })
-        }
+        const data = await response.json()
+        processData(data)
       } catch (error) {
-        console.error('Error polling status:', error)
-        const status = error?.response?.status
-        if (status === 404 || status >= 500) {
-          isCompletedRef.current = true
-          if (pollTimeoutRef.current) {
-            clearTimeout(pollTimeoutRef.current)
-            pollTimeoutRef.current = null
-          }
-          if (onComplete) {
-            onComplete()
-          }
-          return
+        logger.error('Error polling status', { error: String(error) }, { component: 'AutomationProgress.jsx', action: 'pollStatus' })
+        if (checkSessionId()) return
+      }
+
+      if (isMounted && !isCompletedRef.current && sessionId) {
+        pollTimeoutRef.current = setTimeout(pollStatus, 2000)
+      }
+    }
+
+    let liveWs = null
+    let wsReconnectTimeout = null
+
+    const connectWs = () => {
+      if (!isMounted || isCompletedRef.current) return
+      try {
+        const baseUrl = API_BASE_URL || `${window.location.protocol}//${window.location.host}`
+        const wsUrl = `${baseUrl.replace(/^http/, 'ws')}/api/workflow/ws/${sessionId}?email=${encodeURIComponent(email)}`
+        liveWs = new WebSocket(wsUrl)
+        liveWs.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data)
+            if (msg.type === 'pong') return
+            processData(msg)
+          } catch (e) {}
         }
-        if (checkSessionId()) {
-          return
+        liveWs.onerror = () => {
+          liveWs = null
         }
-        if (isMounted && !isCompletedRef.current) {
-          pollTimeoutRef.current = setTimeout(pollStatus, 5000)
+        liveWs.onclose = () => {
+          liveWs = null
+          if (isMounted && !isCompletedRef.current) {
+            if (!pollTimeoutRef.current) {
+              pollTimeoutRef.current = setTimeout(pollStatus, 2000)
+            }
+            wsReconnectTimeout = setTimeout(connectWs, 3000)
+          }
+        }
+      } catch (e) {
+        if (isMounted && !isCompletedRef.current && !pollTimeoutRef.current) {
+          pollTimeoutRef.current = setTimeout(pollStatus, 2000)
         }
       }
     }
 
+    connectWs()
     pollStatus()
 
     return () => {
-      console.log('AutomationProgress: Cleanup - stopping polling', { sessionId })
       isMounted = false
       isCompletedRef.current = true
       pollCountRef.current = maxPollsRef.current + 1
@@ -399,52 +940,16 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
         clearTimeout(pollTimeoutRef.current)
         pollTimeoutRef.current = null
       }
+      if (wsReconnectTimeout) {
+        clearTimeout(wsReconnectTimeout)
+        wsReconnectTimeout = null
+      }
+      if (liveWs) {
+        liveWs.close()
+        liveWs = null
+      }
     }
-  }, [sessionId, email, onComplete])
-
-  const getStatusIcon = (agentStatus) => {
-    switch (agentStatus) {
-      case 'completed':
-        return (
-          <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-        )
-      case 'failed':
-        return (
-          <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        )
-      case 'running':
-        return (
-          <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-        )
-      case 'idle':
-        return (
-          <svg className="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        )
-      default:
-        return null
-    }
-  }
-
-  const getStatusText = (agentStatus) => {
-    switch (agentStatus) {
-      case 'completed':
-        return 'completed'
-      case 'failed':
-        return 'failed'
-      case 'running':
-        return 'running'
-      case 'idle':
-        return 'idle'
-      default:
-        return 'idle'
-    }
-  }
+  }, [sessionId, email])
 
   if (!sessionId || !email) {
     return null
@@ -478,270 +983,330 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-2">
         {Object.entries(agentConfig).map(([agentKey, config]) => {
           let agentStatus = agents[agentKey]?.status || 'idle'
-
-          if (agentKey === 'script_evaluator' && agentStatus === 'completed') {
-            const agentDetails = agents[agentKey] || {}
-            const errors = agentDetails.summary?.errors || agentDetails.summary?.error || []
-            if (errors && errors.length > 0) {
-              agentStatus = 'failed'
-            }
-          }
-
           const agentDetails = agents[agentKey]?.details || ''
           const isRunning = agentStatus === 'running'
+          const isFailed = agentStatus === 'failed'
+          const isCompleted = agentStatus === 'completed'
+          const showFullAgentName = isJmeterWorkflow
 
           return (
             <div
               key={agentKey}
               className={`flex flex-col h-[160px] overflow-hidden rounded-lg p-3 pt-4 border-2 transition-all duration-300 ${isRunning
                 ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-300 ring-opacity-50 animate-pulse'
-                : agentStatus === 'completed'
+                : isCompleted
                   ? `${config.color} border-green-500`
-                  : agentStatus === 'failed'
+                  : isFailed
                     ? `${config.color} border-red-500 bg-red-50`
                     : `${config.color} border-gray-300`
                 }`}
             >
               <div className="flex items-center justify-between mb-2 gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-2xl flex-shrink-0">{config.icon}</span>
+                  {config.icon ? <span className="text-2xl flex-shrink-0">{config.icon}</span> : null}
                   <div className="min-w-0">
-                    <div className="font-semibold text-gray-800 truncate">{config.name}</div>
-                    <div className="text-xs text-gray-600 leading-tight line-clamp-2" title={config.description}>{config.description}</div>
+                    <div className={`font-semibold text-gray-800 ${showFullAgentName ? 'text-sm leading-tight break-words' : 'truncate'}`}>{config.name}</div>
+                    <div className="text-xs text-gray-600 leading-tight line-clamp-2">{config.description}</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {getStatusIcon(agentStatus)}
-                  <span className="text-sm font-medium text-gray-700 whitespace-nowrap">
-                    {getStatusText(agentStatus)}
-                  </span>
+                <div className="flex-shrink-0 flex items-center gap-1">
+                  {isRunning && (
+                    <div className="flex items-center gap-1">
+                      <svg className="w-5 h-5 text-blue-500 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      <span className="text-xs font-medium text-blue-600">running</span>
+                    </div>
+                  )}
+                  {isCompleted && (
+                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                      Completed
+                    </span>
+                  )}
+                  {isFailed && (
+                    <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  )}
+                  {agentStatus === 'idle' && (
+                    <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  )}
                 </div>
               </div>
-
-              <div className="transition-all duration-500 mt-auto">
-                {isRunning ? (
-                  <div className="mt-2 p-2 bg-blue-100 rounded border border-blue-200">
-                    <div className="flex items-center gap-3 text-blue-800 font-mono text-sm mb-1">
-                      <div className="relative flex h-3 w-3 flex-shrink-0">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
-                      </div>
-                      <span className="font-bold truncate">{agentDetails || 'Processing...'}</span>
-                    </div>
-                    <div className="w-full bg-blue-200 h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className="bg-blue-600 h-full rounded-full"
-                        style={{
-                          animation: 'indeterminate 1.5s infinite linear',
-                          width: '30%',
-                          transformOrigin: '0% 50%',
-                        }}
-                      >
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  agentDetails && (
-                    <div className="text-xs text-gray-600 mt-2 transition-opacity duration-300 line-clamp-3 break-words overflow-hidden">
-                      {agentDetails}
-                    </div>
-                  )
-                )}
-              </div>
+              <p className={`text-sm leading-tight ${isFailed ? 'text-red-600' : 'text-gray-700'}`}>
+                {agentDetails || (isRunning ? getRunningDetails(agentKey) : agentStatus !== 'completed' && agentStatus !== 'failed' ? (isQafWorkflow && agentKey === 'test_healer' ? 'Waiting for failures to heal...' : 'Waiting for execution...') : '')}
+              </p>
             </div>
           )
         })}
       </div>
 
-      {/* Detailed Test Results Section */}
-      {status === 'completed' && (agents.script_evaluator?.status === 'completed' || agents.script_evaluator?.status === 'failed') && (agents.script_evaluator?.summary || agents.reporter?.summary) && (
-        <div className="mt-6 border-t pt-6">
-          <h4 className="text-xl font-bold text-gray-800 mb-4">
-            {agents.reporter?.status === 'completed' ? 'Final Test Execution Results' : 'Script Evaluator Execution Results'}
-          </h4>
+      {/* Report Card Section */}
+      {(status === 'completed' || status === 'failed') && (
+        <div className="mt-8 p-6 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg border-2 border-blue-200 w-full">
+          <h3 className="text-2xl font-bold text-gray-800 mb-6">Test Execution Report</h3>
+          
           {(() => {
-            const agentOutput = (agents.reporter?.status === 'completed' && agents.reporter.summary?.tests) ? agents.reporter.summary : (agents.script_evaluator?.summary || {})
-            const executionResult = agentOutput.execution_result || {}
-            // for reporter, statistics is under report.statistics
-            const nestedSummary = agentOutput.report?.statistics || agentOutput.summary || executionResult.summary || {}
-            const evaluationDetails = agentOutput.evaluation_details || {}
-
-            const stats = agentOutput.stats || nestedSummary.stats || nestedSummary || {}
-            const tests = agentOutput.tests || nestedSummary.tests || []
-            const failedTests = agentOutput.failed_tests || []
-            const errors = agentOutput.errors || []
-            const errorRaw = agentOutput.error || executionResult.error || evaluationDetails.stderr || ''
-            // Extract error message if it's an object
-            const error = typeof errorRaw === 'string'
-              ? errorRaw
-              : errorRaw?.message || errorRaw?.error?.message || (errorRaw ? JSON.stringify(errorRaw) : '')
-
-            // Calculate counts from various sources
-            // Playwright stats structure: { expected, unexpected, skipped, flaky }
-            let passed = 0
-            let failed = 0
-            let skipped = 0
-
-            // Try direct properties first
-            if (agentOutput.passed !== undefined) passed = agentOutput.passed
-            else if (nestedSummary.passed !== undefined) passed = nestedSummary.passed
-            else if (stats.expected !== undefined) passed = stats.expected
-            else if (tests.length > 0) {
-              // Count from tests array
-              passed = tests.filter(t => t.status === 'passed' || t.status === 'expected').length
+            const report = reportData
+            
+            // Detect JMeter workflow (has jtl_file or performance_metrics)
+            const isJMeterWorkflow = !!(report.jtl_file || report.performance_metrics)
+            // Do not offer ZIP download while any agent is still running (same as pre–fetch-button behavior)
+            const anyAgentRunning = agentKeys.some((key) => agents[key]?.status === 'running')
+            const showJmeterDownload = isJMeterWorkflow && !anyAgentRunning
+            
+            if (isJMeterWorkflow) {
+              // JMeter workflow - show performance metrics
+              const perfMetrics = report.performance_metrics || {}
+              const hasPerfMetrics = Object.keys(perfMetrics).length > 0
+              if (!hasPerfMetrics) {
+                return (
+                  <div className="bg-white rounded-lg p-5 border border-gray-200 shadow-sm text-gray-700">
+                    Finalizing performance metrics. Download is available once backend finishes report hydration.
+                  </div>
+                )
+              }
+              const totalTests = perfMetrics.total_requests || report.test_count || 0
+              const failedTests = perfMetrics.failed_requests || 0
+              const passedTests = totalTests - failedTests  // Calculate successful requests
+              const avgResponseTime = perfMetrics.avg_response_time || perfMetrics.avg || 0
+              const throughput = perfMetrics.throughput || 0
+              const virtualUsers =
+                perfMetrics.virtual_users != null && perfMetrics.virtual_users !== ''
+                  ? perfMetrics.virtual_users
+                  : null
+              const rampUpSec =
+                perfMetrics.ramp_up_seconds != null && perfMetrics.ramp_up_seconds !== ''
+                  ? perfMetrics.ramp_up_seconds
+                  : null
+              
+              return (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+                    <div className="bg-white rounded-lg p-5 border-l-4 border-blue-500 shadow-sm">
+                      <div className="text-3xl font-bold text-blue-600">{totalTests}</div>
+                      <div className="text-sm font-medium text-gray-700 mt-1">Total Requests</div>
+                    </div>
+                    <div className="bg-white rounded-lg p-5 border-l-4 border-green-500 shadow-sm">
+                      <div className="text-3xl font-bold text-green-600">{passedTests}</div>
+                      <div className="text-sm font-medium text-gray-700 mt-1">Successful</div>
+                    </div>
+                    <div className="bg-white rounded-lg p-5 border-l-4 border-red-500 shadow-sm">
+                      <div className="text-3xl font-bold text-red-600">{failedTests}</div>
+                      <div className="text-sm font-medium text-gray-700 mt-1">Failed</div>
+                    </div>
+                    <div className="bg-white rounded-lg p-5 border-l-4 border-purple-500 shadow-sm">
+                      <div className="text-3xl font-bold text-purple-600">{Math.round(avgResponseTime)}ms</div>
+                      <div className="text-sm font-medium text-gray-700 mt-1">Avg Response</div>
+                    </div>
+                    <div className="bg-white rounded-lg p-5 border-l-4 border-teal-500 shadow-sm">
+                      <div className="text-3xl font-bold text-teal-600">
+                        {virtualUsers != null ? virtualUsers : '—'}
+                      </div>
+                      <div className="text-sm font-medium text-gray-700 mt-1">Virtual users</div>
+                    </div>
+                    <div className="bg-white rounded-lg p-5 border-l-4 border-amber-500 shadow-sm">
+                      <div className="text-3xl font-bold text-amber-600">
+                        {rampUpSec != null ? `${rampUpSec}s` : '—'}
+                      </div>
+                      <div className="text-sm font-medium text-gray-700 mt-1">Ramp-up</div>
+                    </div>
+                  </div>
+                  
+                  {/* Performance Metrics Details */}
+                  <div className="bg-white rounded-lg p-5 border border-gray-200 shadow-sm">
+                    <div className="flex justify-between items-center mb-3">
+                      <h4 className="text-lg font-semibold text-gray-800">Performance Metrics</h4>
+                      {showJmeterDownload && (
+                      <button
+                        type="button"
+                        disabled={downloadBusy}
+                        onClick={downloadWorkflowResults}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center gap-2 text-sm font-medium shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        {downloadBusy ? 'Downloading…' : 'Download Results'}
+                      </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div><span className="font-medium text-gray-700">Virtual users:</span> <span className="text-teal-600 font-semibold">{virtualUsers != null ? virtualUsers : '—'}</span></div>
+                      <div><span className="font-medium text-gray-700">Ramp-up:</span> <span className="text-amber-600 font-semibold">{rampUpSec != null ? `${rampUpSec} s` : '—'}</span></div>
+                      <div><span className="font-medium text-gray-700">Success Rate:</span> <span className="text-green-600 font-semibold">{perfMetrics.success_rate || 0}%</span></div>
+                      <div><span className="font-medium text-gray-700">Throughput:</span> <span className="text-blue-600 font-semibold">{throughput.toFixed(2)} req/sec</span></div>
+                      <div><span className="font-medium text-gray-700">Min Response:</span> <span className="text-gray-600">{Math.round(perfMetrics.min_response_time || perfMetrics.min || 0)}ms</span></div>
+                      <div><span className="font-medium text-gray-700">Max Response:</span> <span className="text-gray-600">{Math.round(perfMetrics.max_response_time || perfMetrics.max || 0)}ms</span></div>
+                      <div><span className="font-medium text-gray-700">Median (50th):</span> <span className="text-gray-600">{Math.round(perfMetrics.median_response_time || perfMetrics.median || perfMetrics.p_50 || 0)}ms</span></div>
+                      <div><span className="font-medium text-gray-700">95th Percentile:</span> <span className="text-orange-600 font-semibold">{Math.round(perfMetrics.p_95 || perfMetrics.p95 || 0)}ms</span></div>
+                    </div>
+                  </div>
+                </>
+              )
             }
+            
+            // Playwright workflow - show test execution results
+            const executionResults = report.execution_results || []
+            const healedTestsList = report.healed_tests || []
+            const permanentFailuresList = Array.isArray(report.permanent_failures)
+              ? report.permanent_failures
+              : []
+            const healedTestNames = new Set()
+            healedTestsList.forEach(test => {
+              const testName = normalizeResultName(test)
+              if (testName) healedTestNames.add(testName)
+            })
 
-            if (agentOutput.failed !== undefined) failed = agentOutput.failed
-            else if (nestedSummary.failed !== undefined) failed = nestedSummary.failed
-            else if (stats.unexpected !== undefined) failed = stats.unexpected
-            else if (failedTests.length > 0) failed = failedTests.length
-            else if (tests.length > 0) {
-              // Count from tests array
-              failed = tests.filter(t => t.status === 'failed' || t.status === 'unexpected' || t.status === 'error').length
+            let inferredPassed = 0
+            let inferredFailed = 0
+            let inferredSkipped = 0
+            executionResults.forEach((result) => {
+              const rawStatus = normalizeResultStatus(result.status)
+              if (PLAYWRIGHT_PASS_STATUSES.has(rawStatus)) inferredPassed += 1
+              else if (PLAYWRIGHT_FAIL_STATUSES.has(rawStatus)) inferredFailed += 1
+              else if (PLAYWRIGHT_SKIP_STATUSES.has(rawStatus)) inferredSkipped += 1
+              else inferredFailed += 1
+            })
+
+            const inferredTotal = executionResults.length
+            const inferredHealed = healedTestsList.length
+            const inferredSum = inferredPassed + inferredFailed + inferredSkipped
+            const num = (v, fallback) =>
+              typeof v === 'number' && !Number.isNaN(v) ? v : fallback
+            const permanentFailureCount = permanentFailuresList.length
+            let totalTests = num(report.total_tests, inferredTotal)
+            let passedTests = num(report.passed, inferredPassed)
+            let failedTests = num(report.failed, inferredFailed)
+            const healedTests = num(report.healed, inferredHealed)
+            if (inferredTotal > 0 && inferredSum === inferredTotal) {
+              totalTests = inferredTotal
+              passedTests = inferredPassed
+              failedTests = inferredFailed
             }
-
-            if (agentOutput.skipped !== undefined) skipped = agentOutput.skipped
-            else if (nestedSummary.skipped !== undefined) skipped = nestedSummary.skipped
-            else if (stats.skipped !== undefined) skipped = stats.skipped
-            else if (tests.length > 0) {
-              // Count from tests array
-              skipped = tests.filter(t => t.status === 'skipped').length
+            if (permanentFailureCount > 0) {
+              failedTests = permanentFailureCount
+              passedTests = Math.max(0, totalTests - failedTests)
             }
-
-            const total = passed + failed + skipped
-
-
-            const executionFailed = agentOutput.success === false || (errors && errors.length > 0)
-            const hasError = error && error.trim().length > 0 || (errors && errors.length > 0)
-
-            // Combine tests from summary and failed_tests for display
-            let allTests = [...tests]
-            if (failedTests.length > 0 && tests.length === 0) {
-              // If we only have failed_tests, use those
-              allTests = failedTests.map(ft => ({
-                name: ft.name || ft.title || 'Unknown Test',
-                status: ft.status || 'failed',
-                duration: ft.duration || 0,
-                error: ft.error || ft.message || ''
-              }))
-            }
-
+            
             return (
               <>
-                {executionFailed && (
-                  <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 mb-4">
-                    <div className="flex items-start gap-3">
-                      <svg className="w-6 h-6 text-orange-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                      </svg>
-                      <div className="flex-1">
-                        <div className="font-semibold text-orange-800 mb-1">Test Execution Failed</div>
-                        <p className="text-sm text-orange-700">
-                          {hasError ? error : 'The test execution did not complete successfully. Tests may have been interrupted or failed to run.'}
-                        </p>
-                        {agentOutput.test_folder && (
-                          <div className="text-xs text-orange-600 mt-2">
-                            Test folder: <code className="bg-orange-100 px-1.5 py-0.5 rounded">{agentOutput.test_folder}</code>
-                          </div>
-                        )}
-                      </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                  <div className="bg-white rounded-lg p-5 border-l-4 border-blue-500 shadow-sm">
+                    <div className="text-3xl font-bold text-blue-600">{totalTests}</div>
+                    <div className="text-sm font-medium text-gray-700 mt-1">Total Tests</div>
+                  </div>
+                  <div className="bg-white rounded-lg p-5 border-l-4 border-green-500 shadow-sm">
+                    <div className="text-3xl font-bold text-green-600">{passedTests}</div>
+                    <div className="text-sm font-medium text-gray-700 mt-1">Passed</div>
+                  </div>
+                  <div className="bg-white rounded-lg p-5 border-l-4 border-red-500 shadow-sm">
+                    <div className="text-3xl font-bold text-red-600">{failedTests}</div>
+                    <div className="text-sm font-medium text-gray-700 mt-1">Failed</div>
+                  </div>
+                  <div className="bg-white rounded-lg p-5 border-l-4 border-yellow-500 shadow-sm">
+                    <div className="text-3xl font-bold text-yellow-600">{healedTests}</div>
+                    <div className="text-sm font-medium text-gray-700 mt-1">Healed</div>
+                  </div>
+                </div>
+
+                {/* Individual Test Results Table */}
+                {executionResults && executionResults.length > 0 && (
+                  <div className="mb-6 bg-white rounded-lg overflow-hidden border border-gray-200 shadow-sm">
+                    <div className="px-6 py-4 bg-gray-50 border-b border-gray-200">
+                      <h4 className="text-lg font-semibold text-gray-800">Individual Test Results</h4>
+                      <p className="text-sm text-gray-600 mt-1">Detailed execution results for each test case</p>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full">
+                        <tbody className="bg-white divide-y divide-gray-200">
+                          {executionResults.map((result, index) => {
+                            const sanitizeTestName = (name) => {
+                              if (!name) return name
+                              let cleaned = name
+                              const replacements = {
+                                'â€"': '-',
+                                'â€–': '-',
+                                'â€™': "'",
+                                'â€œ': '"',
+                                'â€': '',
+                                'â': '',
+                                '\u201c': '"',
+                                '\u201d': '"',
+                                '\u2018': "'",
+                                '\u2019': "'",
+                                '\u2013': '-',
+                                '\u2014': '-',
+                              }
+                              for (const [from, to] of Object.entries(replacements)) {
+                                cleaned = cleaned.replaceAll(from, to)
+                              }
+                              cleaned = cleaned.replace(/[""'']/g, '')
+                              return cleaned.trim()
+                            }
+                            
+                            const rawTestName = sanitizeTestName(result.test_name || result.name || `Test ${index + 1}`)
+                            
+                            // Check if test name already has TC prefix (from executor)
+                            const tcPrefixMatch = rawTestName.match(/^TC_\d{3}\s+(.+)$/)
+                            const hasExistingTC = tcPrefixMatch !== null
+                            const displayTestName = hasExistingTC ? rawTestName : `TC_${String(index + 1).padStart(3, '0')} ${rawTestName}`
+                            
+                            // Match against raw name (without TC prefix) since healedTestNames uses backend names
+                            const rawNameNormalized = rawTestName.toLowerCase().trim()
+                            const isHealed = healedTestNames.has(rawNameNormalized) || healedTestNames.has(displayTestName.toLowerCase().trim())
+                            const rawStatus = normalizeResultStatus(result.status)
+                            let testStatus = rawStatus
+                            if (!PLAYWRIGHT_PASS_STATUSES.has(testStatus) && !PLAYWRIGHT_FAIL_STATUSES.has(testStatus) && !PLAYWRIGHT_SKIP_STATUSES.has(testStatus)) {
+                              testStatus = 'failed'
+                            }
+                            
+                            const isPassedStatus = PLAYWRIGHT_PASS_STATUSES.has(testStatus)
+                            const isFailedStatus = PLAYWRIGHT_FAIL_STATUSES.has(testStatus)
+                            const statusBgColor = isPassedStatus ? 'bg-green-100' : 
+                                                isFailedStatus ? 'bg-red-100' : 'bg-yellow-100'
+                            const statusTextColor = isPassedStatus ? 'text-green-700' : 
+                                                  isFailedStatus ? 'text-red-700' : 'text-yellow-700'
+                            const statusLabel = isHealed && isPassedStatus
+                              ? 'Healed'
+                              : (isFailedStatus ? 'Failed' : testStatus.charAt(0).toUpperCase() + testStatus.slice(1))
+                            
+                            return (
+                              <tr key={index} className={isPassedStatus ? 'bg-green-50' : isFailedStatus ? 'bg-red-50' : 'bg-yellow-50'}>
+                                <td className="px-6 py-4 text-sm font-medium text-gray-900">
+                                  {displayTestName}
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap text-center">
+                                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${statusBgColor} ${statusTextColor}`}>
+                                    {statusLabel}
+                                  </span>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 )}
-
-                {/* <div className="grid grid-cols-3 gap-4 mb-6">
-                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                    <div className="text-3xl font-bold text-green-600">{passed}</div>
-                    <div className="text-sm text-gray-600">Passed</div>
-                  </div>
-                  <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                    <div className="text-3xl font-bold text-red-600">{failed}</div>
-                    <div className="text-sm text-gray-600">Failed</div>
-                  </div>
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                    <div className="text-3xl font-bold text-gray-600">{skipped}</div>
-                    <div className="text-sm text-gray-600">Skipped</div>
-                  </div>
-                </div> */}
-                <div className="grid grid-cols-3 gap-4 mb-6">
-                  <StatCard label="Passed" value={passed} color="green" />
-                  <StatCard label="Failed" value={failed} color="red" />
-                  <StatCard label="Skipped" value={skipped} color="gray" />
-                </div>
-                {error && (
-                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
-                    <div className="font-semibold text-yellow-700 mb-1">Note:</div>
-                    <p className="text-sm text-yellow-600">{error}</p>
-                  </div>
-                )}
-
-                {allTests.length > 0 && (
-                  <div className="space-y-2">
-                    <h5 className="font-semibold text-gray-700 mb-3">Individual Test Cases:</h5>
-                    {allTests.map((test, index) => {
-                      const isPassed = test.status === 'passed' || test.status === 'expected'
-                      const isFailed = test.status === 'failed' || test.status === 'unexpected' || test.status === 'error'
-                      const isSkipped = test.status === 'skipped'
-
-                      return (
-                        <div
-                          key={index}
-                          className={`p-3 rounded-lg border ${isPassed
-                            ? 'bg-green-50 border-green-200'
-                            : isFailed
-                              ? 'bg-red-50 border-red-200'
-                              : 'bg-gray-50 border-gray-200'
-                            }`}
-                        >
-                          <div className="flex items-start justify-between">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2">
-                                {isPassed && (
-                                  <svg className="w-5 h-5 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                  </svg>
-                                )}
-                                {isFailed && (
-                                  <svg className="w-5 h-5 text-red-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                  </svg>
-                                )}
-                                {isSkipped && (
-                                  <svg className="w-5 h-5 text-gray-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                  </svg>
-                                )}
-                                <span className="font-medium text-gray-800">{test.name || `Test ${index + 1}`}</span>
-                              </div>
-                              {test.duration && (
-                                <div className="text-xs text-gray-500 mt-1 ml-7">
-                                  Duration: {(test.duration / 1000).toFixed(2)}s
-                                </div>
-                              )}
-                              {test.error && (
-                                <div className="text-xs text-red-500 mt-1 ml-7 max-w-xl truncate">
-                                  Error: {typeof test.error === 'string'
-                                    ? test.error
-                                    : test.error?.message || test.error?.error?.message || JSON.stringify(test.error)}
-                                </div>
-                              )}
-                            </div>
-                            <div>
-                              <span
-                                className={`px-2 py-1 rounded text-xs font-medium ${isPassed
-                                  ? 'bg-green-100 text-green-800'
-                                  : isFailed
-                                    ? 'bg-red-100 text-red-800'
-                                    : 'bg-gray-100 text-gray-800'
-                                  }`}
-                              >
-                                {test.status}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
+                
+                {/* Action Buttons for Cypress/Playwright */}
+                {/* Only show Allure Report button for Cypress API workflows */}
+                {normalizedFramework === 'cypress_api' && (
+                  <div className="flex gap-3 mt-6">
+                    <button
+                      type="button"
+                      onClick={openAllureReport}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors flex items-center gap-2 text-sm font-medium shadow-sm"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                      </svg>
+                      View Allure Report
+                    </button>
                   </div>
                 )}
               </>
@@ -753,5 +1318,4 @@ const AutomationProgress = ({ sessionId, email, onComplete }) => {
   )
 }
 
-export default AutomationProgress
-
+export default AutomationProgressRouter

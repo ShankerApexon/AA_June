@@ -1,7 +1,8 @@
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import logger from '../utils/logger'
 
-function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }) {
+function TestCaseTable({ results, preset, onTestCaseEdit, onTestCaseDelete, editedTestCases = {} }) {
   const [expandedStories, setExpandedStories] = useState({})
   // Parse the results to extract test cases with user story information
   const getTestCases = () => {
@@ -24,7 +25,7 @@ function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }
             // Check for duplicates using test_case_id
             const testCaseId = testCase.test_case_id || testCase['Test Case ID'] || ''
             if (testCaseId && seenTestCaseIds.has(testCaseId)) {
-              console.log(`Skipping duplicate test case: ${testCaseId}`)
+              logger.info(`Skipping duplicate test case: ${testCaseId}`, null, { component: 'TestCaseTable.jsx' })
               return // Skip duplicate
             }
             if (testCaseId) {
@@ -57,7 +58,7 @@ function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }
         try {
           testCaseData = JSON.parse(testCaseData)
         } catch (e) {
-          console.error('Failed to parse test_case_json:', e)
+          logger.error('Failed to parse test_case_json:', { error: String(e) }, { component: 'TestCaseTable.jsx' })
         }
       }
 
@@ -95,7 +96,7 @@ function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }
         try {
           testCaseData = JSON.parse(testCaseData)
         } catch (e) {
-          console.error('Failed to parse test_case:', e)
+          logger.error('Failed to parse test_case:', { error: String(e) }, { component: 'TestCaseTable.jsx' })
         }
       }
 
@@ -170,7 +171,7 @@ function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }
       })
     }
 
-    console.log(`✅ Extracted ${allTestCases.length} unique test cases (after deduplication)`)
+    logger.info(` Extracted ${allTestCases.length} unique test cases (after deduplication)`, null, { component: 'TestCaseTable.jsx' })
     return allTestCases
   }
 
@@ -179,11 +180,11 @@ function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }
 
   // Debug: Log test cases structure
   if (testCases.length > 0) {
-    console.log('Extracted test cases:', testCases.length)
-    console.log('First test case structure:', testCases[0])
+    logger.info('Extracted test cases:', testCases.length, { component: 'TestCaseTable.jsx' })
+    logger.info('First test case structure:', testCases[0], { component: 'TestCaseTable.jsx' })
   } else if (results) {
-    console.log('No test cases extracted. Results structure:', Object.keys(results))
-    console.log('Sample results:', JSON.stringify(results, null, 2).substring(0, 1000))
+    logger.info('No test cases extracted. Results structure:', Object.keys(results), { component: 'TestCaseTable.jsx' })
+    logger.info('Sample results:', JSON.stringify(results, null, 2).substring(0, 1000), { component: 'TestCaseTable.jsx' })
   }
 
   // Extract user story title from results
@@ -517,6 +518,7 @@ function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }
                         <th className="px-3 py-3 text-left text-xs font-bold text-gray-800 uppercase tracking-wider min-w-[200px]">
                           Expected Result
                         </th>
+                        <th className="px-3 py-3 w-12" />
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
@@ -653,6 +655,21 @@ function TestCaseTable({ results, preset, onTestCaseEdit, editedTestCases = {} }
                                 rows="3"
                                 placeholder="Enter expected result"
                               />
+                            </td>
+                            <td className="px-3 py-3 w-12">
+                              {onTestCaseDelete && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    onTestCaseDelete(storyId, index)
+                                  }}
+                                  className="p-1 text-red-600 hover:bg-red-50 rounded transition-colors"
+                                  aria-label="Delete test case"
+                                >
+                                  <Trash2 className="h-5 w-5" />
+                                </button>
+                              )}
                             </td>
                           </tr>
                         )

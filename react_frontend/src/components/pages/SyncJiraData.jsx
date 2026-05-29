@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle, Database, Info, Loader, RefreshCw, Trash2 } f
 import React, { useEffect, useState } from 'react'
 import { apiService } from '../../services/api'
 import Toast from '../Toast'
+import logger from '../../utils/logger'
 
 function SyncJiraData() {
   const [jiraConfig, setJiraConfig] = useState(null)
@@ -23,6 +24,7 @@ function SyncJiraData() {
   const [pulledProjectIndexKeys, setPulledProjectIndexKeys] = useState(new Set())
 
   useEffect(() => {
+    logger.info('SyncJiraData page loaded', null, { component: 'SyncJiraData.jsx', action: 'mount' })
     loadJiraConfig()
     loadAvailableProjects()
     loadAvailableIndices()
@@ -33,7 +35,7 @@ function SyncJiraData() {
       const config = await apiService.getJiraConfig()
       setJiraConfig(config.active_instance)
     } catch (err) {
-      console.error('Failed to load Jira config:', err)
+      logger.error('Failed to load Jira config:', { error: String(err) }, { component: 'SyncJiraData.jsx' })
     }
   }
 
@@ -43,35 +45,36 @@ function SyncJiraData() {
       const response = await apiService.getJiraProjects()
       setAvailableProjects(response.projects || [])
     } catch (err) {
-      console.error('Failed to load projects:', err)
+      logger.error('Failed to load projects:', { error: String(err) }, { component: 'SyncJiraData.jsx' })
+      logger.warn('[UI] ERROR', { message: String('Failed to load available projects') }, { component: 'SyncJiraData.jsx' })
       setError('Failed to load available projects')
     } finally {
       setLoading(false)
     }
   }
 
-  const loadAvailableIndices = async () => {
-    setLoadingIndices(true)
-    try {
-      const response = await apiService.getAvailableIndexes()
-      if (response.success && response.indexes) {
-        const indices = response.indexes.map(idx => idx.name || idx)
-        setAvailableIndices(indices)
+const loadAvailableIndices = async () => {
+  setLoadingIndices(true)
+  try {
+    const response = await apiService.getAvailableIndexes()
+    if (response.success && response.indexes) {
+      setAvailableIndices(response.indexes)  // ← store full objects
 
-        const defaultIndexResponse = await apiService.getDefaultIndex()
-        if (defaultIndexResponse.success && defaultIndexResponse.default_index) {
-          const defaultIdx = defaultIndexResponse.default_index
-          if (indices.includes(defaultIdx)) {
-            setIndexName(defaultIdx)
-          } else if (indices.length > 0) {
-            setIndexName(indices[0])
-          }
-        } else if (indices.length > 0) {
-          setIndexName(indices[0])
-        }
+      const defaultIndexResponse = await apiService.getDefaultIndex()
+      const defaultIdx = defaultIndexResponse.success && defaultIndexResponse.default_index
+        ? defaultIndexResponse.default_index
+        : null
+
+      const names = response.indexes.map(i => i.name || i)
+      if (defaultIdx && names.includes(defaultIdx)) {
+        setIndexName(defaultIdx)
+      } else if (response.indexes.length > 0) {
+        setIndexName(response.indexes[0].name || response.indexes[0])
       }
+    }
     } catch (err) {
-      console.error('Failed to load indices:', err)
+      logger.error('Failed to load indices:', { error: String(err) }, { component: 'SyncJiraData.jsx' })
+      logger.warn('[UI] ERROR', { message: String('Failed to load available indices') }, { component: 'SyncJiraData.jsx' })
       setError('Failed to load available indices')
     } finally {
       setLoadingIndices(false)
@@ -79,46 +82,54 @@ function SyncJiraData() {
   }
 
   const handlePull = async () => {
+    logger.info('Pulling Jira data', null, { component: 'SyncJiraData.jsx', action: 'handlePull' })
     if (!projectKey.trim()) {
       setError('Please select or enter a Jira project key')
+      logger.error('[UI] ERROR', { message: String('Please select or enter a Jira project key') }, { component: 'SyncJiraData.jsx' })
       setToast({ message: 'Please select or enter a Jira project key', type: 'error', show: true })
       return
     }
 
     if (!indexName.trim()) {
       setError('Please select or enter an index name')
+      logger.error('[UI] ERROR', { message: String('Please select or enter an index name') }, { component: 'SyncJiraData.jsx' })
       setToast({ message: 'Please select or enter an index name', type: 'error', show: true })
       return
     }
 
     setPulling(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'SyncJiraData.jsx' })
     setSuccess('')
     setResult(null)
 
     try {
       const response = await apiService.pullJiraToIndex({
         project_key: projectKey,
-        index_name: indexName,
+        index_name: indexName.split('__')[0],
         pull_mode: pullMode
       })
 
       if (response.success) {
         setResult(response)
         const successMsg = response.message || 'Successfully pulled and indexed data from Jira!'
+        logger.info('[UI] SUCCESS', { message: String(successMsg) }, { component: 'SyncJiraData.jsx' })
         setSuccess(successMsg)
+        logger.info('[UI] SUCCESS', { message: String(successMsg) }, { component: 'SyncJiraData.jsx' })
         setToast({ message: successMsg, type: 'success', show: true })
         setPulledProjectIndexKeys(prev => new Set([...prev, `${projectKey}_${indexName}`]))
       } else {
         const errorMsg = response.message || 'Pull completed with warnings'
         setError(errorMsg)
+        logger.warn('[UI] WARNING', { message: String(errorMsg) }, { component: 'SyncJiraData.jsx' })
         setToast({ message: errorMsg, type: 'warning', show: true })
         setResult(response)
       }
     } catch (err) {
-      console.error('Pull error:', err)
+      logger.error('Pull error:', { error: String(err) }, { component: 'SyncJiraData.jsx' })
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to pull from Jira'
       setError(errorMsg)
+      logger.error('[UI] ERROR', { message: String('Pull from Jira failed') }, { component: 'SyncJiraData.jsx' })
       setToast({ message: 'Pull from Jira failed', type: 'error', show: true })
     } finally {
       setPulling(false)
@@ -126,24 +137,29 @@ function SyncJiraData() {
   }
 
   const handleClearIndex = async () => {
+    logger.info('Clearing Jira index', null, { component: 'SyncJiraData.jsx', action: 'handleClearIndex' })
     if (clearConfirm !== 'DELETE') {
       setError('Please type DELETE to confirm')
+      logger.error('[UI] ERROR', { message: String('Please type DELETE to confirm') }, { component: 'SyncJiraData.jsx' })
       setToast({ message: 'Please type DELETE to confirm', type: 'error', show: true })
       return
     }
 
     setClearing(true)
     setError('')
+    logger.info('[UI] SUCCESS', { message: String('') }, { component: 'SyncJiraData.jsx' })
     setSuccess('')
 
     try {
       const response = await apiService.clearIndex({
-        index_name: indexName
+        index_name: indexName.split('__')[0]
       })
 
       if (response.success) {
         const successMsg = response.message || 'Index cleared successfully'
+        logger.info('[UI] SUCCESS', { message: String(successMsg) }, { component: 'SyncJiraData.jsx' })
         setSuccess(successMsg)
+        logger.info('[UI] SUCCESS', { message: String(successMsg) }, { component: 'SyncJiraData.jsx' })
         setToast({ message: successMsg, type: 'success', show: true })
         setClearConfirm('')
         setPulledProjectIndexKeys(prev => {
@@ -154,12 +170,14 @@ function SyncJiraData() {
       } else {
         const errorMsg = response.message || 'Clear operation completed with warnings'
         setError(errorMsg)
+        logger.warn('[UI] WARNING', { message: String(errorMsg) }, { component: 'SyncJiraData.jsx' })
         setToast({ message: errorMsg, type: 'warning', show: true })
       }
     } catch (err) {
-      console.error('Clear error:', err)
+      logger.error('Clear error:', { error: String(err) }, { component: 'SyncJiraData.jsx' })
       const errorMsg = err.response?.data?.detail || err.message || 'Failed to clear index'
       setError(errorMsg)
+      logger.error('[UI] ERROR', { message: String('Clear index failed') }, { component: 'SyncJiraData.jsx' })
       setToast({ message: 'Clear index failed', type: 'error', show: true })
     } finally {
       setClearing(false)
@@ -276,8 +294,8 @@ function SyncJiraData() {
               >
                 <option value="">Select an index...</option>
                 {availableIndices.map((idx) => (
-                  <option key={idx} value={idx}>
-                    {idx}
+                  <option key={`${idx.name || idx}_${idx.type || ''}`} value={`${idx.name || idx}__${idx.type || ''}`}>
+                    {idx.name || idx} {idx.type ? `(${idx.type})` : ''}
                   </option>
                 ))}
               </select>
